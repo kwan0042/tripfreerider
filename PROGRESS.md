@@ -39,7 +39,7 @@ Pages (hash routes, sidebar layout, small type 13px):
 
 ## Plan / checklist
 1. [x] Write v2 migration `supabase/migrations/20261208000000_tfr_multitrip.sql` (schema tfr + public.tfr_* RPCs)
-2. [ ] Apply migration (+ tfr.config table and tfr_config() RPC for the Mapbox token) to Supabase; run security advisors
+2. [x] Apply migration (+ tfr.config table and tfr_config() RPC for the Mapbox token) to Supabase; run security advisors
 3. [ ] Seed Iceland trip (id `iceland-2027`, edit password hash copied from `trip.secret`, latest 9-day itinerary with Mapbox routes)
 4. [ ] Frontend: `src/app/` (index.html template, app.css, app.js, sw.js) + `tools/build.py` -> root `index.html`, `assets/app.<hash>.js|css`, `sw.js`, `manifest.webmanifest`
 5. [ ] vercel.json: cache headers, CSP (self, supabase, api.mapbox.com, events.mapbox.com, frankfurter), noindex; disable preview deploys for the work branch
@@ -50,7 +50,9 @@ Pages (hash routes, sidebar layout, small type 13px):
 ## Status
 Rule from the user: after EVERY finished step, update this file first, then commit and push to GitHub (branch `claude/v2-planner`).
 
-- 2026-12-07: step 2 IN PROGRESS: user approved; applying the migration via Supabase MCP apply_migration (name tfr_multitrip).
+- 2026-12-07: step 2 DONE. Migration `tfr_multitrip` applied; Mapbox token inserted into tfr.config; trips row `iceland-2027` created (edit_hash copied from trip.secret).
+  Security advisors: only expected findings (RLS on with no policies = intended, tables reachable only via SECURITY DEFINER RPCs; tfr_* RPCs executable by anon = intended, every RPC checks a session token or password itself).
+- NEXT: step 3 seed day/meta docs for iceland-2027 (script `tools/seed_iceland.py` -> `supabase/seed_iceland.sql`).
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
 
 ## Data model (docs in tfr.docs, per trip)
