@@ -116,6 +116,19 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     const navs = await A.evaluate(st => [TFR.MB.navUrl(st), TFR.MB.navUrl({ lat: 64.1, lon: -21.9 })], bon);
     ok(new URL(navs[0]).searchParams.get('destination') === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland' && new URL(navs[1]).searchParams.get('destination') === '64.10000,-21.90000',
       '導航 sends Google the name + address (coordinates only when there is no address)');
+    /* 須預約 stops join 待辦清單 by themselves; ticking there (or in the itinerary's 須預約 card) marks the stop 已預約 */
+    const bonTag = () => A.evaluate(() => TFR.T.days()[0].stops.find(s => s.name === 'Bónus').tag);
+    await A.evaluate(id => TFR.T.setStop(TFR.T.days()[0].id, id, { tag: 'need' }), bon.id);
+    await A.goto(BASE + '#/t/' + trip + '/checklist'); await settle(A);
+    const bkRow = () => A.locator('li.bkrow', { hasText: '預約 Bónus（第 1 天）' });
+    ok(await bkRow().count() === 1 && /預約/.test(await bkRow().locator('.pill').innerText()), '須預約 stop is listed in 待辦清單 automatically');
+    await bkRow().locator('input[type=checkbox]').check(); await settle(A);
+    ok(await bonTag() === 'bk' && await bkRow().locator('input:checked').count() === 1, 'ticking it in 待辦清單 marks the stop 已預約 (stays listed as done)');
+    await bkRow().locator('input[type=checkbox]').uncheck(); await settle(A);
+    ok(await bonTag() === 'need', 'unticking turns it back to 須預約');
+    await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
+    await A.locator('.card.warn label', { hasText: 'Bónus' }).locator('input').click(); await settle(A);   // the stop then leaves the card
+    ok(await bonTag() === 'bk', 'ticking the itinerary 須預約 card marks the stop 已預約');
     await A.unroute(/api\.mapbox\.com\/directions/);
 
     /* 3. 乙 enters with code + trip password, then 「你是誰？」 -> 我是新成員 */

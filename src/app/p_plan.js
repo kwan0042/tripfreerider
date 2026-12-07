@@ -65,7 +65,7 @@ PAGES.overview = page => {
   else if (D.diff(today, m.end || m.start) >= 0) cd = h('div', { class: 'v' }, '旅程進行中');
   else cd = h('div', { class: 'v' }, '已完成');
   /* todos */
-  const mine = myTodos(), done = mine.filter(t => t.done).length;
+  const mine = myTodos().concat(T.bookings()), done = mine.filter(t => t.done).length;
   /* budget */
   const cur = m.cur || 'HKD', spent = T.all('exp').filter(e => !e.hidden && (e.split || 'all') === 'all').reduce((a, e) => a + (+e.base || 0), 0);
   const total = +(m.budget && m.budget.total) || 0;
@@ -92,10 +92,8 @@ PAGES.overview = page => {
   mapBox.append(h('div', { class: 'row between small cap' }, h('span', null, '全程路線・約 ' + kmTxt(km)), h('span', { class: 'lnk' }, '開啟地圖')));
 
   /* needs attention: open todos + stops that still need booking */
-  const need = mine.filter(t => !t.done).map(t => ({ kind: t.scope === 'p' ? 'p' : 'g', text: t.text, due: t.due || '', href: '#/t/' + id + '/checklist' }));
-  days.forEach((d, i) => (d.stops || []).forEach(s => {
-    if (s.tag === 'need' && !s.done) need.push({ kind: 'b', text: '預約 ' + s.name + '（第 ' + (i + 1) + ' 天）', due: T.dayDate(i), href: '#/t/' + id + '/itinerary/' + (i + 1), book: 1 });
-  }));
+  const need = mine.filter(t => !t.done).map(t => t.book ? { kind: 'b', text: t.text, due: t.due, href: '#/t/' + id + '/itinerary/' + (t.day + 1), book: 1 }
+    : { kind: t.scope === 'p' ? 'p' : 'g', text: t.text, due: t.due || '', href: '#/t/' + id + '/checklist' });
   need.sort((a, b) => (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0);
   const dueTxt = x => x.book ? '尚未預約' : x.due ? (x.due < today ? '已過期・' : '') + D.md(x.due) + '前' : '未設期限';
   const todoCard = h('section', { class: 'card col ov-need' },
@@ -276,7 +274,10 @@ PAGES.itinerary = (page, args) => {
     h('a', { class: 'small', href: '#/t/' + id + '/checklist' }, '於待辦清單新增'));
   const need = stops.filter(s => s.tag === 'need');
   page.append(h('div', { class: 'split' }, h('div', { class: 'main' }, main), h('aside', { class: 'aside' }, mapA, todoBox,
-    need.length ? h('div', { class: 'card warn' }, h('h3', null, '須預約'), h('ul', { class: 'small', style: 'margin:4px 0 0;padding-left:18px' }, need.map(s => h('li', null, s.name)))) : null)));
+    need.length ? h('div', { class: 'card warn col', style: 'gap:6px' }, h('h3', null, '須預約'),
+      need.map(s => h('label', { class: 'row top small' }, h('input', { type: 'checkbox', disabled: !ed, 'aria-label': '已預約 ' + s.name,
+        onchange: () => setStops(stops.map(y => y.id === s.id ? Object.assign({}, y, { tag: 'bk' }) : y)) }), h('span', { class: 'grow' }, s.name))),
+      h('p', { class: 'tiny muted' }, '已自動列入待辦清單；剔選即改為「已預約」。')) : null)));
 };
 const swap = (a, x, y) => { const b = a.slice(); [b[x], b[y]] = [b[y], b[x]]; return b; };
 

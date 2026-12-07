@@ -50,6 +50,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   #side { position: fixed; z-index: 40; left: 0; top: 0; width: 260px; transform: translateX(-100%); transition: transform .2s; box-shadow: 0 0 24px rgba(0,0,0,.15); }
   body.nav-open #side { transform: none; }
   .page { padding: 14px 14px 40px; }
+  /* app-like: no visible scrollbars on phones/tablets (content still scrolls) */
+  html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
+  ::-webkit-scrollbar { display: none; }
 }
 
 /* page header */
@@ -96,7 +99,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--pri); marg
 .chip { height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid var(--line2); background: var(--card); }
 .chip[aria-selected=true], .chip.on { border-color: var(--ink); background: var(--ink); color: #fff; }
 .pill { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--soft); color: var(--ink2); white-space: nowrap; }
-.pill.g { background: var(--priL); color: var(--pri2); } .pill.p { background: var(--orgL); color: var(--orgD); }
+.pill.g { background: var(--priL); color: var(--pri2); } .pill.p { background: var(--orgL); color: var(--orgD); } .pill.b { background: var(--redL); color: var(--red); }
 .tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .tag.need { background: var(--redL); color: var(--red); } .tag.bk { background: var(--grnL); color: var(--grn); } .tag.opt { background: var(--soft); color: var(--mut); }
 .av { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-weight: 600; flex: none; }

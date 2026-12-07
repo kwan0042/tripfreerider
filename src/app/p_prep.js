@@ -45,7 +45,7 @@ PAGES.checklist = page => {
   const st = UI.checklist = UI.checklist || { tab: 'all' };
   const today = D.today(), soon = D.add(today, 7);
   const all = T.all('todo');
-  const G = all.filter(x => x.scope !== 'p'), P = all.filter(isMine);
+  const G = all.filter(x => x.scope !== 'p').concat(T.bookings()), P = all.filter(isMine);   // 須預約 stops join the group list
   const vis = st.tab === 'g' ? G : st.tab === 'p' ? P : G.concat(P);
 
   /* add form */
@@ -68,7 +68,23 @@ PAGES.checklist = page => {
   const groups = [['over', '已過期'], ['soon', '未來七日內'], ['later', '稍後'], ['none', '未定期限'], ['past', '已完成（期限已過）']];
   const key = x => !D.valid(x.due) ? 'none' : x.due < today ? (x.done ? 'past' : 'over') : x.due <= soon ? 'soon' : 'later';
   const sorted = vis.slice().sort((a, b) => (a.done - b.done) || String(a.due || '9').localeCompare(String(b.due || '9')) || String(a.text).localeCompare(String(b.text)));
+  /* a stop to book: tick = 已預約 (untick = 須預約 again); the text opens that day of the itinerary */
+  const bookRow = x => {
+    const can = T.canEdit;
+    let who;
+    if (x.who) who = h('span', { class: 'row', style: 'gap:5px' }, avatar(x.who, 20), h('span', { class: 'small ell' }, x.who));
+    else who = can && !x.done ? claimBtn(() => T.setStop(x.dayId, x.stop, { bkwho: T.me })) : h('span', { class: 'muted small' }, x.done ? '' : '未分配');
+    const overdue = !x.done && D.valid(x.due) && x.due < today;
+    return h('li', { class: 'trow bkrow' },
+      h('input', { type: 'checkbox', checked: !!x.done, disabled: !can, 'aria-label': x.text, onchange: () => T.setStop(x.dayId, x.stop, { tag: x.done ? 'need' : 'bk' }) }),
+      h('a', { class: 'txt grow plain' + (x.done ? ' done-text' : ''), href: '#/t/' + T.id + '/itinerary/' + (x.day + 1) }, x.text),
+      h('span', { class: 'pill b' }, '預約'),
+      h('span', { class: 'whocol' }, who),
+      h('span', { class: 'duecol small' + (overdue ? ' err' : ' muted') }, x.done ? '已預約' : D.short(x.due)),
+      h('span', { class: 'morepad' }));
+  };
   const row = x => {
+    if (x.book) return bookRow(x);
     const can = canTouch(x);
     const edit = () => editTodo(x);
     let who;
@@ -93,7 +109,7 @@ PAGES.checklist = page => {
 
   const gd = G.filter(x => x.done).length, pd = P.filter(x => x.done).length;
   add(page, [
-    pageHead('待辦清單', '「全團」由大家分工完成；「個人」只屬於你，其他成員只會看到完成進度。',
+    pageHead('待辦清單', '「全團」由大家分工完成；「個人」只屬於你，其他成員只會看到完成進度。行程中標記為「須預約」的景點會自動列入，剔選即改為「已預約」。',
       seg([['all', h('span', null, '全部 ', h('span', { class: 'cnt' }, G.length + P.length))], ['g', h('span', null, '全團 ', h('span', { class: 'cnt' }, G.length))], ['p', h('span', null, '我的個人 ', h('span', { class: 'cnt' }, P.length))]],
         st.tab, v => { st.tab = v; App.render(); }, '篩選')),
     readOnlyNote(),

@@ -143,6 +143,17 @@ User decisions (2026-12-07):
   (Mapbox full_address), stops/stay/from added from search store it, and navUrl sends `nav` (falls back to coordinates for places
   without it: typed-by-name or older data, e.g. the iceland-2027 seed). e2e: +2 checks (search + directions mocked) -> 63/63 PASS. Deployed.
 
+- 2026-12-07: 須預約 -> 待辦清單 (user: 「未預約item check左都會自行加入待辦清單」). Read as: a stop tagged 須預約 appears in 待辦清單 by itself.
+  Done as a DERIVED list (no todo docs, so nothing to keep in sync or orphan): `T.bookings()` (core.js) = stops tagged need (not
+  ticked 已去) or bk -> {text:'預約 <name>（第 N 天）', due: that day, done: tag==='bk', who: stop.bkwho}. Checklist page shows them in
+  全團 (pill 預約, li.bkrow; tick = tag 'bk', untick = 'need', 由我負責 sets stop.bkwho, text links to the day). Overview 待辦完成 +
+  需要處理 and the sidebar badge count them; the itinerary 須預約 card has checkboxes (tick = 已預約). `T.setStop(dayId, stopId, patch)`.
+  Calendar / .ics unchanged (they still show only real todos).
+- 2026-12-07: user: 「md以下唔要scroll bar」 -> scrollbars hidden below 860px (app.css media query; content still scrolls) and in all
+  6 preview artboards. User also asked whether every page has its own md+/md- view: today it is one responsive layout (860px
+  breakpoint: sidebar -> drawer + top bar, cards stack); only 6 phone screens are in the preview so far.
+  e2e: +4 checks -> 67/67 PASS.
+
 ## Next request from the user (2026-12-07, after PIN login) — PREVIEW SHOWN, WAITING FOR APPROVAL
 User asked (show a preview first, then build):
 1. Below md (phone/tablet) the app must feel like an app, easy to use.
@@ -174,7 +185,7 @@ Open questions asked: shared = named lists (as drawn) vs "share my list with X";
 
 ## Data model (docs in tfr.docs, per trip)
 - `meta/trip`: {name, dest, start:'YYYY-MM-DD', end, cur (settle currency), transport, budget:{total, cats:{name:amount}}}
-- `day/dNN` (d01, d02, ...): {title, start:'08:00', note, from?:{name,lon,lat}, stay:{name,lon,lat}, stops:[{id,name,lon,lat,dur,tag:''|'bk'|'need'|'opt',note,done}], route:{sig,km,min,legs:[[km,min]],poly}}
+- `day/dNN` (d01, d02, ...): {title, start:'08:00', note, from?:{name,lon,lat,nav?}, stay:{name,lon,lat,nav?}, stops:[{id,name,lon,lat,nav?,dur,tag:''|'bk'|'need'|'opt',bkwho?,note,done}], route:{sig,km,min,legs:[[km,min]],poly}}
 - `todo/<id>`: {text, scope:'g'|'p', owner (server-set for p), who (assignee for g), due:'YYYY-MM-DD', done}
 - `pack/<id>`: {name, qty, scope, owner, who, cat, done, note}
 - `exp/<id>`: {date, item, cat, payer, amt, ccy, rate, base (amount in trip currency), split:'all'|'self'}

@@ -180,6 +180,20 @@ const T = {
   meta() { return this.doc('meta', 'trip') || { name: '未命名旅程', start: D.today(), end: D.today(), cur: 'HKD' }; },
   days() { return this.all('day'); },
   dayDate(i) { return D.add(this.meta().start, i); },
+  /* stops tagged 須預約 / 已預約 shown as group todos in 待辦清單 (done = 已預約); a 須預約 stop already ticked 已去 is left out */
+  bookings() {
+    const out = [];
+    this.days().forEach((d, i) => (d.stops || []).forEach(s => {
+      if (s.tag !== 'bk' && !(s.tag === 'need' && !s.done)) return;
+      out.push({ id: 'bk-' + d.id + '-' + s.id, book: 1, day: i, dayId: d.id, stop: s.id, name: s.name, scope: 'g',
+        text: '預約 ' + s.name + '（第 ' + (i + 1) + ' 天）', due: this.dayDate(i), done: s.tag === 'bk', who: s.bkwho || '' });
+    }));
+    return out;
+  },
+  setStop(dayId, stopId, patch) {
+    const d = this.doc('day', dayId); if (!d) return;
+    this.update('day', dayId, { stops: (d.stops || []).map(y => y.id === stopId ? Object.assign({}, y, patch) : y) });
+  },
   people() {                                   // joined members + names planned at creation
     const s = new Set(this.members.map(m => m.name));
     for (const n of (this.meta().people || [])) s.add(n);
@@ -356,7 +370,7 @@ const App = {
   sidebar() {
     const nav = $('#side'); if (!nav) return;
     const m = T.meta(), r = App.route;
-    const todos = T.all('todo').filter(t => !t.done && (t.scope !== 'p' || t.owner === T.me)).length;
+    const todos = T.all('todo').filter(t => !t.hidden && !t.done && (t.scope !== 'p' || t.owner === T.me)).length + T.bookings().filter(b => !b.done).length;
     const pack = T.all('pack').filter(t => !t.hidden && !t.done && (t.scope !== 'p' || t.owner === T.me)).length;
     const badges = { itinerary: T.days().length + ' 天', checklist: todos || '', packing: pack || '' };
     $('#topname').textContent = m.name;
