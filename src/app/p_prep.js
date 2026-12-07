@@ -1,0 +1,776 @@
+'use strict';
+/* Trip pages for preparation and sharing: checklist (待辦), packing (行李), budget (預算與分帳), info (資訊), members (成員與設定).
+   Personal items (scope 'p') of other members arrive from the server as {scope:'p', owner, done, hidden:true}: only progress is shown. */
+
+/* ---------- shared helpers ---------- */
+const isMine = x => x.scope === 'p' && !x.hidden && (!x.owner || x.owner === T.me);
+const canTouch = x => T.canEdit && !x.hidden && (x.scope !== 'p' || !x.owner || x.owner === T.me);
+const pct = (a, b) => b > 0 ? Math.round(a / b * 100) : 0;
+const bar = (a, b, cls) => h('div', { class: 'prog' + (cls ? ' ' + cls : ''), role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': b, 'aria-valuenow': a }, h('i', { style: 'width:' + clamp(pct(a, b), 0, 100) + '%' }));
+const sel = (opts, cur, a) => h('select', Object.assign({ class: 'in' }, a || {}), opts.map(o => Array.isArray(o) ? h('option', { value: o[0], selected: o[0] === cur }, o[1]) : h('option', { value: o, selected: o === cur }, o)));
+const scopePill = s => h('span', { class: 'pill ' + (s === 'p' ? 'p' : 'g') }, s === 'p' ? '個人' : '全團');
+const whoPill = n => h('span', { class: 'who', style: 'background:' + colorOf(n), title: n }, n);
+const claimBtn = fn => h('button', { type: 'button', class: 'claim', onclick: fn }, '由我負責');
+const moreBtn = (label, fn) => h('button', { type: 'button', class: 'btn ghost icon more', 'aria-label': label, title: label, onclick: fn }, '⋯');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function resync() { for (let i = 0; i < 30 && T.busy; i++) await sleep(150); await T.sync(); }
+/* progress of other members' personal items (hidden on the server): [[owner, done, total]] */
+function othersProgress(coll) {
+  const m = {};
+  for (const x of T.all(coll)) if (x.scope === 'p' && x.owner && x.owner !== T.me) { const o = m[x.owner] = m[x.owner] || [0, 0]; o[1]++; if (x.done) o[0]++; }
+  return Object.keys(m).sort().map(k => [k, m[k][0], m[k][1]]);
+}
+function othersCard(coll, title, emptyText) {
+  const rows = othersProgress(coll);
+  return h('div', { class: 'card' }, h('h2', null, title),
+    rows.length ? h('ul', { class: 'list others' }, rows.map(([n, d, t]) => h('li', null, avatar(n, 22), h('span', { class: 'grow' }, n),
+      h('span', { class: 'mini' }, bar(d, t, d === t ? 'ok' : '')), h('span', { class: 'muted small nowrap' }, d + ' / ' + t + ' 完成'))))
+      : h('p', { class: 'muted small' }, emptyText),
+    h('p', { class: 'tiny muted', style: 'margin-top:6px' }, '個人項目只有本人看到內容，其他成員只會看到完成進度。'));
+}
+function tplCard(what, intro) {
+  const keys = Object.keys(TEMPLATES);
+  const s = sel(keys.map(k => [k, TEMPLATES[k].label + '：' + TEMPLATES[k].desc]), UI.tpl || keys[0], { 'aria-label': '範本', onchange: e => { UI.tpl = e.target.value; } });
+  return h('div', { class: 'card info' }, h('h2', { style: 'color:var(--pri2)' }, '從範本加入'),
+    h('p', { class: 'small', style: 'margin:4px 0 8px' }, intro),
+    h('div', { class: 'row' }, s, h('button', { type: 'button', class: 'btn pri sm', onclick: () => {
+      const n = applyTemplate(s.value, what);
+      toast(n ? '已加入 ' + n + ' 個項目' : '範本中的項目已全部存在，沒有新增項目');
+    } }, '加入')));
+}
+function emptyBox(text) { return h('div', { class: 'card empty' }, text); }
+
+/* ======================= 待辦清單 ======================= */
+PAGES.checklist = page => {
+  const st = UI.checklist = UI.checklist || { tab: 'all' };
+  const today = D.today(), soon = D.add(today, 7);
+  const all = T.all('todo');
+  const G = all.filter(x => x.scope !== 'p'), P = all.filter(isMine);
+  const vis = st.tab === 'g' ? G : st.tab === 'p' ? P : G.concat(P);
+
+  /* add form */
+  let addForm = null;
+  if (T.canEdit) {
+    const t = h('input', { class: 'in', id: 'td-text', placeholder: '新增待辦，例如「預約餐廳」', maxlength: 200, style: 'flex:1 1 220px' });
+    const sc = sel([['g', '全團'], ['p', '個人']], st.tab === 'p' ? 'p' : 'g', { 'aria-label': '類別', onchange: e => { st.newScope = e.target.value; } });
+    if (st.newScope) sc.value = st.newScope;
+    const du = h('input', { class: 'in', type: 'date', 'aria-label': '期限' });
+    addForm = h('form', { class: 'card addbar', onsubmit: e => {
+      e.preventDefault();
+      const text = t.value.trim(); if (!text) { t.focus(); return; }
+      const scope = sc.value;
+      T.set('todo', uid(), scope === 'p' ? { text, scope, owner: T.me, who: '', due: du.value || '', done: false } : { text, scope, who: '', due: du.value || '', done: false });
+      setTimeout(() => { const n = $('#td-text'); if (n) n.focus(); }, 0);
+    } }, h('label', { class: 'sr', for: 'td-text' }, '新增待辦'), t, sc, du, h('button', { type: 'submit', class: 'btn pri' }, '新增'));
+  }
+
+  /* groups by due date */
+  const groups = [['over', '已過期'], ['soon', '未來七日內'], ['later', '稍後'], ['none', '未定期限'], ['past', '已完成（期限已過）']];
+  const key = x => !D.valid(x.due) ? 'none' : x.due < today ? (x.done ? 'past' : 'over') : x.due <= soon ? 'soon' : 'later';
+  const sorted = vis.slice().sort((a, b) => (a.done - b.done) || String(a.due || '9').localeCompare(String(b.due || '9')) || String(a.text).localeCompare(String(b.text)));
+  const row = x => {
+    const can = canTouch(x);
+    const edit = () => editTodo(x);
+    let who;
+    if (x.scope === 'p') who = h('span', { class: 'muted small' }, '只有你');
+    else if (x.who) who = h('span', { class: 'row', style: 'gap:5px' }, avatar(x.who, 20), h('span', { class: 'small ell' }, x.who));
+    else who = can ? claimBtn(() => T.update('todo', x.id, { who: T.me })) : h('span', { class: 'muted small' }, '未分配');
+    const overdue = !x.done && D.valid(x.due) && x.due < today;
+    return h('li', { class: 'trow' },
+      h('input', { type: 'checkbox', checked: !!x.done, disabled: !can, 'aria-label': x.text, onchange: () => T.update('todo', x.id, { done: !x.done }) }),
+      can ? h('button', { type: 'button', class: 'txt grow' + (x.done ? ' done-text' : ''), onclick: edit }, x.text)
+        : h('span', { class: 'txt grow' + (x.done ? ' done-text' : '') }, x.text),
+      scopePill(x.scope),
+      h('span', { class: 'whocol' }, who),
+      h('span', { class: 'duecol small' + (overdue ? ' err' : ' muted') }, x.done ? '完成' : D.valid(x.due) ? D.short(x.due) : '—'),
+      can ? moreBtn('編輯「' + x.text + '」', edit) : h('span', { class: 'morepad' }));
+  };
+  const lists = groups.map(([k, label]) => {
+    const items = sorted.filter(x => key(x) === k);
+    if (!items.length) return null;
+    return h('section', { class: 'card tgroup' }, h('h2', { class: 'gh' }, label, h('span', { class: 'muted' }, ' ' + items.length)), h('ul', { class: 'list' }, items.map(row)));
+  }).filter(Boolean);
+
+  const gd = G.filter(x => x.done).length, pd = P.filter(x => x.done).length;
+  add(page, [
+    pageHead('待辦清單', '「全團」由大家分工完成；「個人」只屬於你，其他成員只會看到完成進度。',
+      seg([['all', h('span', null, '全部 ', h('span', { class: 'cnt' }, G.length + P.length))], ['g', h('span', null, '全團 ', h('span', { class: 'cnt' }, G.length))], ['p', h('span', null, '我的個人 ', h('span', { class: 'cnt' }, P.length))]],
+        st.tab, v => { st.tab = v; App.render(); }, '篩選')),
+    readOnlyNote(),
+    h('div', { class: 'split' },
+      h('div', { class: 'main' }, addForm,
+        lists.length ? lists : emptyBox(st.tab === 'p' ? '你未有個人待辦。個人待辦只有你看到內容。' : '未有待辦事項。' + (T.canEdit ? '可在上方新增，或從右方範本加入常用項目。' : ''))),
+      h('aside', { class: 'aside' },
+        h('div', { class: 'card col', style: 'gap:10px' }, h('h2', null, '進度'),
+          h('div', null, h('div', { class: 'row between small' }, h('span', null, '全團'), h('span', null, gd + ' / ' + G.length)), bar(gd, G.length)),
+          h('div', null, h('div', { class: 'row between small' }, h('span', null, '我的個人待辦'), h('span', null, pd + ' / ' + P.length)), bar(pd, P.length, 'org'))),
+        othersCard('todo', '其他成員的個人待辦', '其他成員暫時未有個人待辦。'),
+        T.canEdit ? tplCard('todo', '加入範本中的常用待辦，已有的項目會自動略過。') : null))
+  ]);
+};
+
+function editTodo(x) {
+  const t = h('input', { class: 'in', value: x.text, maxlength: 200 });
+  const sc = sel([['g', '全團'], ['p', '個人（只有你看到）']], x.scope === 'p' ? 'p' : 'g');
+  const people = T.people();
+  const who = sel([['', '未分配']].concat(people.map(n => [n, n])).concat(x.who && !people.includes(x.who) ? [[x.who, x.who]] : []), x.who || '');
+  const whoF = field('負責人', who);
+  const du = h('input', { class: 'in', type: 'date', value: x.due || '' });
+  const dn = h('input', { type: 'checkbox', checked: !!x.done });
+  const sync = () => { whoF.style.display = sc.value === 'p' ? 'none' : ''; };
+  sc.addEventListener('change', sync); sync();
+  modal('編輯待辦', h('div', { class: 'col' }, field('內容', t), h('div', { class: 'grid', style: '--min:150px' }, field('類別', sc), whoF, field('期限', du)),
+    h('label', { class: 'row' }, dn, '已完成')), [
+    { label: '刪除', cls: 'danger', fn: () => { T.del('todo', x.id); toast('已刪除待辦'); } },
+    { label: '取消' },
+    { label: '儲存', cls: 'pri', fn: () => {
+      const text = t.value.trim(); if (!text) { t.focus(); return false; }
+      const d = { text, scope: sc.value, who: sc.value === 'p' ? '' : who.value, due: du.value || '', done: dn.checked };
+      if (sc.value === 'p') d.owner = T.me;
+      T.update('todo', x.id, d);
+    } }]);
+}
+
+/* ======================= 行李 ======================= */
+const PACK_CATS = ['證件及金錢', '衣物', '電子產品', '盥洗及個人', '藥物', '其他'];
+function catPicker(cur, cats) {
+  const NEW = '__new';
+  const list = Array.from(new Set(cats.concat(cur ? [cur] : []).concat(['其他'])));
+  const s = sel(list.map(c => [c, c]).concat([[NEW, '＋ 新類別…']]), cur || list[0], { 'aria-label': '類別' });
+  const nw = h('input', { class: 'in', placeholder: '新類別名稱', maxlength: 30, 'aria-label': '新類別名稱', style: 'display:none' });
+  s.addEventListener('change', () => { nw.style.display = s.value === NEW ? '' : 'none'; if (s.value === NEW) nw.focus(); });
+  return { el: h('span', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, s, nw), get value() { return s.value === NEW ? (nw.value.trim() || '其他') : s.value; } };
+}
+PAGES.packing = page => {
+  const st = UI.packing = UI.packing || { tab: 'g' };
+  const all = T.all('pack');
+  const G = all.filter(x => x.scope !== 'p'), P = all.filter(isMine);
+  const isG = st.tab === 'g';
+  const cur = isG ? G : P, done = cur.filter(x => x.done).length;
+  const usedCats = Array.from(new Set(P.map(x => x.cat || '其他')));
+  const cats = Array.from(new Set(PACK_CATS.filter(c => usedCats.includes(c)).concat(usedCats).concat(PACK_CATS)));
+
+  let addRow = null;
+  if (T.canEdit) {
+    const n = h('input', { class: 'in', id: 'pk-name', placeholder: isG ? '新增全團物品，例如「急救包」' : '新增個人物品', maxlength: 100, style: 'flex:1 1 180px' });
+    const q = h('input', { class: 'in qty', value: '1', maxlength: 10, 'aria-label': '數量', title: '數量' });
+    const cp = isG ? null : catPicker(st.lastCat || usedCats[0] || '證件及金錢', cats);
+    addRow = h('form', { class: 'addbar', onsubmit: e => {
+      e.preventDefault();
+      const name = n.value.trim(); if (!name) { n.focus(); return; }
+      const qty = q.value.trim() || '1';
+      if (isG) T.set('pack', uid(), { name, qty, scope: 'g', who: '', cat: '', done: false, note: '' });
+      else { st.lastCat = cp.value; T.set('pack', uid(), { name, qty, scope: 'p', owner: T.me, who: '', cat: cp.value, done: false, note: '' }); }
+      setTimeout(() => { const x = $('#pk-name'); if (x) x.focus(); }, 0);
+    } }, h('label', { class: 'sr', for: 'pk-name' }, '新增物品'), n, q, cp ? cp.el : null, h('button', { type: 'submit', class: 'btn pri' }, '新增'),
+      h('button', { type: 'button', class: 'btn', onclick: packTemplateModal }, '從範本加入'));
+  }
+
+  let body;
+  if (isG) {
+    const items = G.slice().sort((a, b) => (a.done - b.done) || String(a.name).localeCompare(String(b.name)));
+    body = items.length ? h('section', { class: 'card ptable' },
+      h('div', { class: 'phead' }, h('span', { class: 'cb' }), h('span', { class: 'grow' }, '物品'), h('span', { class: 'qcol' }, '數量'), h('span', { class: 'ccol' }, '負責攜帶'), h('span', { class: 'morepad' })),
+      h('ul', { class: 'list' }, items.map(x => {
+        const can = canTouch(x), edit = () => editPack(x, cats);
+        return h('li', null,
+          h('input', { type: 'checkbox', checked: !!x.done, disabled: !can, 'aria-label': x.name, onchange: () => T.update('pack', x.id, { done: !x.done }) }),
+          h('span', { class: 'grow' }, can ? h('button', { type: 'button', class: 'txt' + (x.done ? ' done-text' : ''), onclick: edit }, x.name) : h('span', { class: x.done ? 'done-text' : '' }, x.name),
+            x.note ? h('span', { class: 'tiny muted', style: 'display:block' }, x.note) : null),
+          h('span', { class: 'qcol muted' }, x.qty || '1'),
+          h('span', { class: 'ccol' }, x.who ? whoPill(x.who) : can ? claimBtn(() => T.update('pack', x.id, { who: T.me })) : h('span', { class: 'muted small' }, '未有人認領')),
+          can ? moreBtn('編輯「' + x.name + '」', edit) : h('span', { class: 'morepad' }));
+      }))) : emptyBox('未有全團物品。全團物品是大家共用的東西，例如急救包、車用充電器，由一人認領攜帶。');
+  } else {
+    const byCat = {};
+    for (const x of P) (byCat[x.cat || '其他'] = byCat[x.cat || '其他'] || []).push(x);
+    const order = cats.filter(c => byCat[c]);
+    body = order.length ? h('section', { class: 'grid', style: '--min:240px' }, order.map(c => {
+      const items = byCat[c].sort((a, b) => (a.done - b.done) || String(a.name).localeCompare(String(b.name)));
+      return h('div', { class: 'card pcat' },
+        h('div', { class: 'row between' }, h('h2', null, c), h('span', { class: 'tiny muted' }, items.filter(x => x.done).length + ' / ' + items.length)),
+        h('ul', { class: 'list' }, items.map(x => {
+          const can = canTouch(x), edit = () => editPack(x, cats);
+          return h('li', null,
+            h('input', { type: 'checkbox', class: 'org', checked: !!x.done, disabled: !can, 'aria-label': x.name, onchange: () => T.update('pack', x.id, { done: !x.done }) }),
+            h('span', { class: 'grow' }, can ? h('button', { type: 'button', class: 'txt' + (x.done ? ' done-text' : ''), onclick: edit }, x.name) : x.name,
+              x.note ? h('span', { class: 'tiny muted', style: 'display:block' }, x.note) : null),
+            h('span', { class: 'small muted' }, x.qty && x.qty !== '1' ? x.qty : ''),
+            can ? moreBtn('編輯「' + x.name + '」', edit) : null);
+        })));
+    })) : emptyBox('你未有個人行李項目。可在上方新增，或從範本加入常用物品。個人物品只有你看到內容。');
+  }
+
+  add(page, [
+    pageHead('行李清單', '「全團」是大家共用的物品，由一人認領負責攜帶；「個人」是你自己要帶的物品。',
+      seg([['g', h('span', null, '全團 ', h('span', { class: 'cnt' }, G.length))], ['p', h('span', null, '個人 ', h('span', { class: 'cnt' }, P.length))]], st.tab, v => { st.tab = v; App.render(); }, '篩選')),
+    readOnlyNote(),
+    h('div', { class: 'card packbar' },
+      h('div', { class: 'progwrap' }, h('div', { class: 'row between small' }, h('span', null, isG ? '全團物品' : '我的個人物品'), h('span', null, done + ' / ' + cur.length + ' 已準備')), bar(done, cur.length, isG ? '' : 'org')),
+      addRow),
+    body,
+    othersCard('pack', '其他成員的個人行李', '其他成員暫時未有個人行李項目。')
+  ]);
+};
+function packTemplateModal() {
+  const keys = Object.keys(TEMPLATES);
+  const s = sel(keys.map(k => [k, TEMPLATES[k].label + '：' + TEMPLATES[k].desc]), UI.tpl || keys[0]);
+  modal('從範本加入', h('div', { class: 'col' }, field('範本', s), h('p', { class: 'small muted' }, '範本包括全團物品及你的個人物品；已有的項目會自動略過。')), [
+    { label: '取消' },
+    { label: '加入', cls: 'pri', fn: () => { UI.tpl = s.value; const n = applyTemplate(s.value, 'pack'); toast(n ? '已加入 ' + n + ' 個項目' : '範本中的項目已全部存在，沒有新增項目'); } }]);
+}
+function editPack(x, cats) {
+  const n = h('input', { class: 'in', value: x.name, maxlength: 100 });
+  const q = h('input', { class: 'in', value: x.qty || '1', maxlength: 10 });
+  const note = h('input', { class: 'in', value: x.note || '', maxlength: 200, placeholder: '例如：冰島使用歐洲 F 型插座' });
+  const dn = h('input', { type: 'checkbox', checked: !!x.done });
+  const isP = x.scope === 'p';
+  const people = T.people();
+  const who = sel([['', '未有人認領']].concat(people.map(p => [p, p])).concat(x.who && !people.includes(x.who) ? [[x.who, x.who]] : []), x.who || '');
+  const cp = isP ? catPicker(x.cat || '其他', cats) : null;
+  modal('編輯物品', h('div', { class: 'col' }, field('物品', n), h('div', { class: 'grid', style: '--min:140px' }, field('數量', q), isP ? field('類別', cp.el) : field('負責攜帶', who)),
+    field('備註', note), h('label', { class: 'row' }, dn, '已準備')), [
+    { label: '刪除', cls: 'danger', fn: () => { T.del('pack', x.id); toast('已刪除物品'); } },
+    { label: '取消' },
+    { label: '儲存', cls: 'pri', fn: () => {
+      const name = n.value.trim(); if (!name) { n.focus(); return false; }
+      const d = { name, qty: q.value.trim() || '1', note: note.value.trim(), done: dn.checked };
+      if (isP) d.cat = cp.value; else d.who = who.value;
+      T.update('pack', x.id, d);
+    } }]);
+}
+
+/* ======================= 預算與分帳 ======================= */
+const round2 = v => Math.round((Number(v) || 0) * 100) / 100;
+const sym = c => (CCY[c] || [0, c + ' '])[1];
+const baseOf = e => Number.isFinite(Number(e.base)) && e.base !== '' && e.base != null ? Number(e.base) : round2((Number(e.amt) || 0) * (Number(e.rate) || 0));
+const splitOf = e => e.split === 'self' || e.split === 'settle' ? e.split : 'all';
+function rateTxt(v) {
+  const a = Math.abs(v);
+  return a >= 1000 ? Math.round(v).toLocaleString('en-US') : a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : String(Number(v.toPrecision(3)));
+}
+const EXP_CATS = ['住宿', '交通', '租車及油費', '餐飲', '活動及門票', '購物', '其他'];
+/* exchange rates: cached copy right away, today's rates once per page load */
+const FXS = { fx: undefined, req: false };
+function fxGet() {
+  if (FXS.fx === undefined) { const c = LS.get('tfr.fx'); FXS.fx = c && c.rates ? Object.assign({}, c, c.day === D.today() ? {} : { stale: true }) : null; }
+  if (!FXS.req) {
+    FXS.req = true;
+    FX.load().then(v => { FXS.fx = v || FXS.fx || null; if (App.route.trip && App.route.name === 'budget') App.changed(true); });
+  }
+  return FXS.fx;
+}
+function expCats() {
+  const b = (T.meta().budget || {}).cats || {};
+  return Array.from(new Set(Object.keys(b).concat(T.all('exp').filter(e => splitOf(e) !== 'settle').map(e => e.cat).filter(Boolean)).concat(EXP_CATS)));
+}
+/* balances: paid (shared spending), net (+ = should receive), suggested transfers (greedy, fewest transfers) */
+function settleCalc(exps, people) {
+  const names = Array.from(new Set(people.concat(exps.filter(e => splitOf(e) !== 'self').flatMap(e => [e.payer, e.to]).filter(Boolean))));
+  const paid = {}, net = {};
+  names.forEach(p => { paid[p] = 0; net[p] = 0; });
+  let total = 0;
+  for (const e of exps) {
+    const b = baseOf(e), s = splitOf(e);
+    if (s === 'all' && e.payer) { paid[e.payer] += b; net[e.payer] += b; total += b; }
+    else if (s === 'settle' && e.payer && e.to) { net[e.payer] += b; net[e.to] -= b; }
+  }
+  const share = names.length ? total / names.length : 0;
+  names.forEach(p => { net[p] -= share; });
+  const cr = names.filter(p => net[p] >= 0.01).map(p => ({ n: p, v: net[p] }));
+  const db = names.filter(p => net[p] <= -0.01).map(p => ({ n: p, v: -net[p] }));
+  const out = [];
+  for (let k = 0; k < 200; k++) {
+    cr.sort((a, b) => b.v - a.v); db.sort((a, b) => b.v - a.v);
+    if (!cr.length || !db.length || cr[0].v < 0.01 || db[0].v < 0.01) break;
+    const x = Math.min(cr[0].v, db[0].v);
+    out.push({ from: db[0].n, to: cr[0].n, amt: round2(x) });
+    cr[0].v -= x; db[0].v -= x;
+    if (cr[0].v < 0.01) cr.shift();
+    if (db[0].v < 0.01) db.shift();
+  }
+  return { names, paid, net, share, total, transfers: out };
+}
+
+PAGES.budget = page => {
+  const st = UI.budget = UI.budget || { tab: 'l', more: false };
+  const m = T.meta(), cur = m.cur || 'HKD', people = T.people(), n = Math.max(1, people.length);
+  const fx = fxGet();
+  const exps = T.all('exp').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b._at || '').localeCompare(String(a._at || '')));
+  const want = LS.get('tfr.dccy.' + T.id, cur);
+  const dr0 = FX.rate(fx, cur, want), dr = dr0 || 1, dc = dr0 ? want : cur;
+  const f = (v, exact) => money(v * dr, dc, exact);
+  const used = Array.from(new Set(exps.map(e => e.ccy).filter(c => c && CCY[c])));
+
+  /* display currency */
+  const chips = Array.from(new Set([cur, 'HKD', 'CAD', 'ISK', 'EUR', 'USD'].concat(used)));
+  const dsel = h('div', { class: 'seg ccyseg', role: 'group', 'aria-label': '顯示貨幣' }, chips.map(c => h('button', {
+    type: 'button', 'aria-pressed': c === dc ? 'true' : 'false', title: CCY[c] ? CCY[c][0] + ' ' + c : c, disabled: c !== cur && !FX.rate(fx, cur, c),
+    onclick: () => { LS.set('tfr.dccy.' + T.id, c); App.render(); }
+  }, CCY[c] ? CCY[c][0] : c)));
+
+  /* today's rates */
+  const rel = Array.from(new Set([cur].concat(used, ['CAD', 'EUR']))).filter(c => c !== dc).slice(0, 4);
+  const pairs = rel.map(c => { const r = FX.rate(fx, c, dc); if (!r) return null; return r >= 0.1 ? sym(c) + '1 = ' + sym(dc) + rateTxt(r) : sym(dc) + '1 = ' + sym(c) + rateTxt(1 / r); }).filter(Boolean);
+  const rateBar = h('div', { class: 'card ratebar' },
+    icon('M4 7h13l-3-3M20 17H7l3 3'), h('b', null, '今日匯率'),
+    fx ? pairs.map((p, i) => [i ? h('span', { class: 'sepbar', 'aria-hidden': 'true' }, '|') : null, h('span', { class: 'nowrap' }, p)]) : h('span', { class: 'err' }, '未能取得匯率（可能已離線），金額暫以結算貨幣 ' + cur + ' 顯示。'),
+    h('span', { class: 'grow' }),
+    fx ? h('span', { class: 'muted' + (fx.stale ? ' stale' : '') }, '來源：' + fx.src + '・' + fx.date + (fx.stale ? '・未能更新，使用上次取得的匯率' : '・每日更新一次')) : null,
+    (!fx || fx.stale) ? h('button', { type: 'button', class: 'btn link sm', onclick: () => { FXS.req = false; App.render(); } }, '重試') : null);
+
+  /* totals */
+  const bud = m.budget || {}, total = Number(bud.total) || 0;
+  const shared = exps.filter(e => splitOf(e) === 'all'), personal = exps.filter(e => splitOf(e) === 'self');
+  const spent = shared.reduce((a, e) => a + baseOf(e), 0), pers = personal.reduce((a, e) => a + baseOf(e), 0);
+  const left = total - spent;
+  const stat = (k, v, s, cls, act) => h('div', { class: 'card stat' }, h('div', { class: 'row between' }, h('span', { class: 'k' }, k), act || null), h('span', { class: 'v' + (cls ? ' ' + cls : '') }, v), s ? h('span', { class: 's' }, s) : null);
+  const editB = T.canEdit ? h('button', { type: 'button', class: 'btn link sm', onclick: editBudget }, '編輯') : null;
+  const stats = h('div', { class: 'grid stats', style: '--min:160px' },
+    stat('總預算', total ? f(total) : '未設定', total ? '以' + CCY[cur][0] + '計算' : (T.canEdit ? '按「編輯」設定總預算' : ''), '', editB),
+    stat('已支出', f(spent), (total ? '佔預算 ' + pct(spent, total) + '%' : '全團支出') + (pers ? '・另有個人支出 ' + f(pers) : '')),
+    stat('剩餘', total ? f(left) : '—', total && left < 0 ? '已超出預算' : '', total ? (left < 0 ? 'neg' : 'pos') : ''),
+    stat('每人平均', f(spent / n), n + ' 人平分全團支出'));
+
+  /* by category */
+  const bc = bud.cats || {};
+  const catSpent = {};
+  shared.forEach(e => { const c = e.cat || '其他'; catSpent[c] = (catSpent[c] || 0) + baseOf(e); });
+  const catNames = Array.from(new Set(Object.keys(bc).concat(Object.keys(catSpent))));
+  const catCard = h('section', { class: 'card bcats' },
+    h('div', { class: 'row between' }, h('h2', null, '按類別'), T.canEdit ? h('button', { type: 'button', class: 'btn link sm', onclick: editBudget }, '設定類別預算') : null),
+    catNames.length ? catNames.map(c => {
+      const s = catSpent[c] || 0, b = Number(bc[c]) || 0, r = b ? s / b : 0;
+      return h('div', { class: 'bcat' },
+        h('div', { class: 'row between small' }, h('b', null, c), h('span', { class: 'muted' }, f(s) + ' / ' + (b ? f(b) : '未設預算'))),
+        h('div', { class: 'prog thick' + (r > 1 ? ' red' : r > 0.9 ? ' org' : '') }, h('i', { style: 'width:' + (b && s > 0 ? Math.max(1, Math.min(100, Math.round(r * 100))) : 0) + '%' })));
+    }) : h('p', { class: 'muted small' }, '新增全團支出或設定類別預算後，會在此按類別顯示。'));
+
+  /* list / settle */
+  const tabs = seg([['l', '支出明細'], ['s', '結算']], st.tab, v => { st.tab = v; App.render(); }, '檢視');
+  let body;
+  const LIMIT = 10;
+  if (st.tab === 'l') {
+    const rows = st.more ? exps : exps.slice(0, LIMIT);
+    body = exps.length ? [h('div', { class: 'tscroll' }, h('table', { class: 'tbl' },
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, '日期'), h('th', { scope: 'col' }, '項目'), h('th', { scope: 'col' }, '付款人'), h('th', { scope: 'col' }, '分攤'), h('th', { scope: 'col', class: 'r' }, '金額'), T.canEdit ? h('th', { scope: 'col' }, h('span', { class: 'sr' }, '操作')) : null)),
+      h('tbody', null, rows.map(e => {
+        const s = splitOf(e), b = baseOf(e);
+        return h('tr', { class: s === 'settle' ? 'settle' : '' },
+          h('td', { class: 'muted nowrap' }, D.valid(e.date) ? D.short(e.date) : '—'),
+          h('td', null, h('b', { class: 'it' }, e.item || '（未命名）'), h('span', { class: 'muted', style: 'display:block' }, e.cat || '其他')),
+          h('td', null, s === 'settle' ? h('span', { class: 'row nowrap', style: 'gap:4px' }, avatar(e.payer, 20), e.payer, ' → ', e.to)
+            : h('span', { class: 'row nowrap', style: 'gap:6px' }, avatar(e.payer || '?', 20), e.payer || '—')),
+          h('td', null, s === 'all' ? h('span', { class: 'pill g' }, '全團 ' + n + ' 人') : s === 'self' ? h('span', { class: 'pill p' }, '個人') : h('span', { class: 'pill' }, '結算')),
+          h('td', { class: 'r nowrap' }, h('b', { class: 'it' }, f(b, true)), e.ccy && e.ccy !== dc ? h('span', { class: 'muted', style: 'display:block' }, money(e.amt, e.ccy, true)) : null),
+          T.canEdit ? h('td', { class: 'r' }, moreBtn('編輯「' + (e.item || '') + '」', () => s === 'settle' ? delSettle(e) : editExp(e))) : null);
+      })))),
+    exps.length > LIMIT ? h('button', { type: 'button', class: 'btn sm', style: 'align-self:center', onclick: () => { st.more = !st.more; App.render(); } }, st.more ? '只顯示最近 ' + LIMIT + ' 筆' : '顯示全部 ' + exps.length + ' 筆') : null]
+      : h('p', { class: 'empty' }, '未有支出記錄。' + (T.canEdit ? '按「＋ 新增支出」開始記錄，可用任何貨幣輸入。' : ''));
+  } else {
+    const sc = settleCalc(exps, people);
+    body = h('div', { class: 'col', style: 'gap:12px' },
+      h('p', { class: 'small muted' }, '只計算「全團」支出，由 ' + sc.names.length + ' 人平分（每人 ' + f(sc.share, true) + '）；個人支出不計算在內。'),
+      h('div', { class: 'grid', style: '--min:130px;gap:8px' }, sc.names.map(p => {
+        const v = sc.net[p];
+        return h('div', { class: 'bal' }, h('div', { class: 'row', style: 'gap:6px' }, avatar(p, 20), h('b', { class: 'ell' }, p)),
+          h('div', { class: 'tiny muted' }, '已付 ' + f(sc.paid[p])),
+          h('div', { class: 'b ' + (Math.abs(v) < 0.01 ? 'muted' : v > 0 ? 'pos' : 'owe') }, Math.abs(v) < 0.01 ? '已結清' : (v > 0 ? '應收 ' : '應付 ') + f(Math.abs(v), true)));
+      })),
+      h('h3', null, '建議轉賬（最少次數）'),
+      sc.transfers.length ? sc.transfers.map(t => h('div', { class: 'xfer' },
+        avatar(t.from, 22), h('b', null, t.from), h('span', { role: 'img', 'aria-label': '付款予', class: 'muted' }, icon('M5 12h14M13 6l6 6-6 6', 18)), avatar(t.to, 22), h('b', { class: 'grow' }, t.to),
+        h('b', { class: 'nowrap' }, f(t.amt, true)), dc !== cur ? h('span', { class: 'tiny muted nowrap' }, '（' + money(t.amt, cur, true) + '）') : null,
+        T.canEdit ? h('button', { type: 'button', class: 'btn sm', onclick: () => confirmBox('標示已付', t.from + ' 已付給 ' + t.to + ' ' + money(t.amt, cur, true) + '？此結算記錄會加入支出明細，但不計入支出總額。', '確認已付', () => {
+          T.set('exp', uid(), { date: D.today(), item: t.from + ' 付給 ' + t.to, cat: '結算', payer: t.from, to: t.to, amt: t.amt, ccy: cur, rate: 1, base: t.amt, split: 'settle' });
+          toast('已記錄結算');
+        }) }, '標示已付') : null))
+        : h('p', { class: 'muted' }, sc.total ? '所有人已結清，毋須轉賬。' : '未有全團支出。'));
+  }
+
+  add(page, [
+    pageHead('預算與分帳', '支出以原幣記錄，按當日匯率換算為結算貨幣（' + CCY[cur][0] + ' ' + cur + '）；每位成員可選擇自己的顯示貨幣。',
+      dsel, T.canEdit ? h('button', { type: 'button', class: 'btn pri', onclick: () => editExp(null) }, '＋ 新增支出') : null),
+    readOnlyNote(),
+    rateBar,
+    !dr0 && want !== cur ? h('p', { class: 'note' }, '未能取得 ' + want + ' 匯率，暫以結算貨幣 ' + cur + ' 顯示。') : null,
+    stats,
+    h('div', { class: 'split' },
+      catCard,
+      h('section', { class: 'card col explist' },
+        h('div', { class: 'row between wrap' }, tabs, st.tab === 'l' && exps.length ? h('span', { class: 'small muted' }, '共 ' + exps.length + ' 筆' + (exps.length > LIMIT && !st.more ? '・顯示最近 ' + LIMIT + ' 筆' : '')) : null),
+        body))
+  ]);
+};
+
+function delSettle(e) {
+  confirmBox('刪除結算記錄', '刪除「' + (e.item || '') + '」（' + money(e.amt, e.ccy, true) + '）？刪除後結算會重新計算。', '刪除', () => { T.del('exp', e.id); toast('已刪除'); }, true);
+}
+function editExp(e) {
+  const m = T.meta(), cur = m.cur || 'HKD', isNew = !e;
+  e = e || {};
+  const err = h('p', { class: 'err small', role: 'alert' });
+  const date = h('input', { class: 'in', type: 'date', value: e.date || D.today() });
+  const item = h('input', { class: 'in', value: e.item || '', maxlength: 100, placeholder: '例如：Bónus 超市' });
+  const cp = catPicker(e.cat || '餐飲', expCats());
+  const people = T.people();
+  const payer = sel(people.concat(e.payer && !people.includes(e.payer) ? [e.payer] : []).map(p => [p, p]), e.payer || T.me);
+  const amt = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: e.amt != null ? e.amt : '', placeholder: '0' });
+  const ccy = h('select', { class: 'in' }, ccyOptions(e.ccy || LS.get('tfr.lccy.' + T.id, cur)));
+  const split = sel([['all', '全團平分'], ['self', '個人（不分攤）']], e.split === 'self' ? 'self' : 'all');
+  const prev = h('p', { class: 'small muted' });
+  const manual = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: 'any' });
+  const manualF = field('', manual, '未能取得今日匯率（可能已離線），請手動輸入。');
+  let rate = null;
+  const upd = () => {
+    const c = ccy.value, a = parseFloat(amt.value) || 0;
+    const keep = !isNew && c === e.ccy && Number(e.rate) > 0;
+    rate = c === cur ? 1 : keep ? Number(e.rate) : FX.rate(fxGet(), c, cur);
+    manualF.firstChild.textContent = '匯率：1 ' + c + ' = ? ' + cur;
+    manualF.style.display = rate ? 'none' : '';
+    prev.textContent = c === cur ? '' : rate ? '≈ ' + money(a * rate, cur, true) + '（1 ' + c + ' = ' + rateTxt(rate) + ' ' + cur + '，' + (keep ? '記錄時的匯率' : '今日匯率') + '）' : '';
+  };
+  amt.addEventListener('input', upd); ccy.addEventListener('change', upd); upd();
+  modal(isNew ? '新增支出' : '編輯支出', h('div', { class: 'col' },
+    h('div', { class: 'grid', style: '--min:150px' }, field('日期', date), field('類別', cp.el)),
+    field('項目', item),
+    h('div', { class: 'grid', style: '--min:120px' }, field('金額', amt), field('貨幣', ccy)),
+    prev, manualF,
+    h('div', { class: 'grid', style: '--min:150px' }, field('付款人', payer), field('分攤', split)),
+    err), [
+    isNew ? null : { label: '刪除', cls: 'danger', fn: () => { T.del('exp', e.id); toast('已刪除支出'); } },
+    { label: '取消' },
+    { label: '儲存', cls: 'pri', fn: () => {
+      err.textContent = '';
+      const a = parseFloat(amt.value), c = ccy.value;
+      if (!item.value.trim()) { err.textContent = '請輸入項目。'; item.focus(); return false; }
+      if (!(a > 0)) { err.textContent = '請輸入金額。'; amt.focus(); return false; }
+      if (!D.valid(date.value)) { err.textContent = '請選擇日期。'; return false; }
+      upd();
+      let r = rate;
+      if (!r) { r = parseFloat(manual.value); if (!(r > 0)) { err.textContent = '請輸入匯率。'; manual.focus(); return false; } }
+      r = Number(Number(r).toPrecision(8));
+      LS.set('tfr.lccy.' + T.id, c);
+      const d = { date: date.value, item: item.value.trim(), cat: cp.value, payer: payer.value, amt: round2(a), ccy: c, rate: r, base: round2(round2(a) * r), split: split.value };
+      if (isNew) T.set('exp', uid(), d); else T.update('exp', e.id, d);
+      toast(isNew ? '已新增支出' : '已更新支出');
+    } }].filter(Boolean));
+}
+function editBudget() {
+  const m = T.meta(), cur = m.cur || 'HKD', b = m.budget || {}, bc = b.cats || {};
+  const tot = h('input', { class: 'in', type: 'number', min: '0', step: '1', value: b.total || '', placeholder: '0' });
+  const names = Array.from(new Set(Object.keys(bc).concat(T.all('exp').filter(e => splitOf(e) === 'all').map(e => e.cat || '其他'))));
+  const rows = names.map(c => ({ c, el: h('input', { class: 'in', type: 'number', min: '0', step: '1', value: bc[c] || '', placeholder: '未設定', 'aria-label': c + ' 預算' }) }));
+  const nn = h('input', { class: 'in', placeholder: '新類別，例如「油費」', maxlength: 30, 'aria-label': '新類別名稱' });
+  const nv = h('input', { class: 'in', type: 'number', min: '0', step: '1', placeholder: '金額', 'aria-label': '新類別預算' });
+  modal('編輯預算', h('div', { class: 'col' },
+    field('總預算（' + CCY[cur][0] + ' ' + cur + '）', tot, '留空則以各類別預算的總和計算。'),
+    h('h3', null, '類別預算'),
+    rows.map(r => h('div', { class: 'row' }, h('span', { class: 'grow' }, r.c), h('span', { style: 'width:140px' }, r.el))),
+    h('div', { class: 'row' }, h('span', { class: 'grow' }, nn), h('span', { style: 'width:140px' }, nv)),
+    h('p', { class: 'small muted' }, '金額以結算貨幣 ' + cur + ' 計算；把金額清空可移除該類別的預算。')), [
+    { label: '取消' },
+    { label: '儲存', cls: 'pri', fn: () => {
+      const cats = {};
+      rows.forEach(r => { const v = parseFloat(r.el.value); if (v > 0) cats[r.c] = round2(v); });
+      if (nn.value.trim() && parseFloat(nv.value) > 0) cats[nn.value.trim()] = round2(parseFloat(nv.value));
+      let total = parseFloat(tot.value);
+      if (!(total > 0)) total = Object.values(cats).reduce((a, v) => a + v, 0);
+      T.update('meta', 'trip', { budget: { total: round2(total), cats } });
+      toast('已更新預算');
+    } }]);
+}
+
+/* ======================= 資訊 ======================= */
+const INFO_CATS = ['預約確認', '交通', '住宿', '實用資訊', '文件', '緊急聯絡'];
+const safeUrl = u => { u = String(u || '').trim(); if (!u) return ''; if (/^www\./i.test(u)) u = 'https://' + u; return /^https?:\/\/[^\s]+$/i.test(u) ? u : null; };
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
+function infoFields(x) {
+  x = x || {};
+  const c = sel(INFO_CATS, x.cat || INFO_CATS[0], { 'aria-label': '分類' });
+  const t = h('input', { class: 'in', value: x.title || '', maxlength: 100 });
+  const b = h('textarea', { class: 'in', rows: 4, maxlength: 4000 }, x.body || '');
+  const u = h('input', { class: 'in', type: 'text', inputmode: 'url', autocomplete: 'off', value: x.url || '', maxlength: 500, placeholder: 'https://' });
+  const err = h('p', { class: 'err small', role: 'alert' });
+  const read = () => {
+    err.textContent = '';
+    if (!t.value.trim()) { err.textContent = '請輸入標題。'; t.focus(); return null; }
+    const url = safeUrl(u.value);
+    if (url === null) { err.textContent = '連結需以 http:// 或 https:// 開頭。'; u.focus(); return null; }
+    return { cat: c.value, title: t.value.trim(), body: b.value.trim(), url, pin: !!x.pin };
+  };
+  return { els: [field('分類', c), field('標題', t), field('內容', b), field('連結（選填，例如雲端硬碟上的確認書）', u), err], read, reset: () => { t.value = ''; b.value = ''; u.value = ''; } };
+}
+PAGES.info = page => {
+  const st = UI.info = UI.info || { cat: '全部', q: '' };
+  const all = T.all('info').sort((a, b) => (!!b.pin - !!a.pin) || String(b._at || '').localeCompare(String(a._at || '')));
+  const grid = h('section', { class: 'grid infogrid', style: '--min:260px' });
+  const card = x => {
+    const can = T.canEdit;
+    const url = safeUrl(x.url);
+    const menu = can ? h('details', { class: 'menu' }, h('summary', { 'aria-label': '更多操作', title: '更多操作' }, '⋯'),
+      h('div', { class: 'menu-pop' },
+        h('button', { type: 'button', onclick: () => editInfo(x) }, '編輯'),
+        h('button', { type: 'button', onclick: () => T.update('info', x.id, { pin: !x.pin }) }, x.pin ? '取消置頂' : '置頂'),
+        h('button', { type: 'button', class: 'err', onclick: () => confirmBox('刪除資訊', '刪除「' + x.title + '」？', '刪除', () => { T.del('info', x.id); toast('已刪除'); }, true) }, '刪除'))) : null;
+    return h('article', { class: 'card icard' + (x.pin ? ' pinned' : '') },
+      h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'pill' + (x.cat === '緊急聯絡' ? ' p' : '') }, x.cat || '其他'), x.pin ? h('span', { class: 'tiny b', style: 'color:var(--pri2)' }, '已置頂') : null, h('span', { class: 'grow' }), menu),
+      h('h2', null, x.title),
+      x.body ? h('p', { class: 'ibody small' }, x.body) : null,
+      url ? h('a', { class: 'ilink small', href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1', 14), h('span', { class: 'ell' }, hostOf(url))) : null,
+      h('div', { class: 'tiny muted iby' }, (x._by || '') + (x._at ? '・' + agoIso(x._at) : '')));
+  };
+  const draw = () => {
+    const q = st.q.trim().toLowerCase();
+    const rows = all.filter(x => (st.cat === '全部' || x.cat === st.cat) && (!q || [x.title, x.body, x.url, x.cat].join(' ').toLowerCase().includes(q)));
+    grid.textContent = '';
+    add(grid, [rows.length ? rows.map(card) : h('p', { class: 'empty' }, all.length ? '沒有符合的資訊。' : '未有資訊。可加入預約確認、航班、住宿地址及緊急聯絡等資料。')]);
+  };
+  draw();
+  const chips = h('div', { class: 'chips', role: 'tablist', 'aria-label': '分類' }, ['全部'].concat(INFO_CATS).map(c => h('button', {
+    type: 'button', class: 'chip', role: 'tab', 'aria-selected': st.cat === c ? 'true' : 'false', onclick: () => { st.cat = c; App.render(); }
+  }, c)));
+  const search = h('label', { class: 'search' }, icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', 14), h('span', { class: 'sr' }, '搜尋資訊'),
+    h('input', { type: 'search', placeholder: '搜尋資訊', value: st.q, oninput: e => { st.q = e.target.value; draw(); } }));
+  let form = null;
+  if (T.canEdit) {
+    const F = infoFields(null);
+    form = h('form', { class: 'card col', onsubmit: e => {
+      e.preventDefault();
+      const d = F.read(); if (!d) return;
+      T.set('info', uid(), d); F.reset(); toast('已儲存');
+    } }, h('h2', null, '新增資訊'), F.els, h('p', { class: 'tiny muted' }, '不設檔案上載；文件請放在雲端硬碟並貼上連結。請勿在此儲存護照號碼、密碼等敏感資料。'),
+      h('div', { class: 'row end' }, h('button', { type: 'submit', class: 'btn pri' }, '儲存')));
+  }
+  const sos = all.filter(x => x.cat === '緊急聯絡');
+  add(page, [
+    pageHead('資訊', '預約確認、交通、緊急聯絡等資料集中於此，所有成員可查看及新增，離線時亦可閱讀。', search),
+    readOnlyNote(),
+    chips,
+    h('div', { class: 'split' },
+      h('div', { class: 'main' }, grid),
+      h('aside', { class: 'aside' }, form,
+        h('div', { class: 'card warn' }, h('h2', null, '緊急電話'),
+          sos.length ? h('ul', { class: 'sos small' }, sos.map(x => h('li', null, h('b', null, x.title), x.body ? h('span', { class: 'ibody', style: 'display:block' }, x.body.split('\n')[0]) : null)))
+            : h('p', { class: 'small', style: 'margin-top:4px' }, '歐洲及多數國家的緊急電話為 ', h('b', null, '112'), '；請在此加入當地緊急電話及領事館資料（分類選「緊急聯絡」）。')),
+        T.canEdit ? null : h('p', { class: 'tiny muted' }, '請勿在此儲存護照號碼、密碼等敏感資料。')))
+  ]);
+};
+function editInfo(x) {
+  const F = infoFields(x);
+  modal('編輯資訊', h('div', { class: 'col' }, F.els), [
+    { label: '取消' },
+    { label: '儲存', cls: 'pri', fn: () => { const d = F.read(); if (!d) return false; T.update('info', x.id, d); toast('已更新'); } }]);
+}
+
+/* ======================= 成員與設定 ======================= */
+PAGES.members = page => {
+  const m = T.meta(), ed = T.canEdit;
+  const joined = T.members.slice();
+  const planned = (m.people || []).filter(n => !joined.some(x => x.name === n));
+  const fail = e => toast(errText(e), 'err');
+  const setRole = async (name, role) => {
+    try { await rpc('tfr_member_set', { p_token: T.token, p_name: name, p_role: role }); if (role === null) dropPlanned(name); toast(role === null ? '已移除 ' + name : '已更新權限'); }
+    catch (e) { fail(e); }
+    await resync(); App.render();
+  };
+  const dropPlanned = name => { const p = T.meta().people || []; if (p.includes(name)) T.update('meta', 'trip', { people: p.filter(x => x !== name) }); };
+  const memRow = x => {
+    const me = x.name === T.me;
+    let role;
+    if (ed && !me) role = sel([['edit', '可編輯'], ['view', '只可檢視']], x.role, { class: 'in sm', 'aria-label': x.name + ' 的權限', onchange: e => setRole(x.name, e.target.value) });
+    else role = h('span', { class: 'pill' + (x.role === 'edit' ? ' g' : '') }, x.role === 'edit' ? '可編輯' : '只可檢視');
+    return h('li', null, avatar(x.name, 32),
+      h('span', { class: 'grow' }, h('b', null, x.name), me ? h('span', { class: 'muted small' }, '（你）') : null,
+        h('span', { class: 'tiny muted', style: 'display:block' }, me ? '此裝置' : '最後上線：' + (agoIso(x.seen) || '—'))),
+      role,
+      ed && !me ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + x.name, title: '移除成員', onclick: () => confirmBox('移除成員', '移除「' + x.name + '」？對方的所有裝置會即時登出；如對方仍知道密碼，可以再次加入。對方的個人待辦及行李項目會保留。', '移除', () => setRole(x.name, null), true) }, '×') : null);
+  };
+  const planRow = n => h('li', null, avatar(n, 32),
+    h('span', { class: 'grow' }, h('b', null, n), h('span', { class: 'tiny muted', style: 'display:block' }, '預計同行者，尚未以連結加入')),
+    h('span', { class: 'pill' }, '尚未加入'),
+    ed ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + n, title: '移除', onclick: () => confirmBox('移除預計同行者', '從成員名單移除「' + n + '」？', '移除', () => dropPlanned(n), true) }, '×') : null);
+  let addPlanned = null;
+  if (ed) {
+    const nn = h('input', { class: 'in grow', placeholder: '新增預計同行者名稱（方便分配待辦及分帳）', maxlength: 30, 'aria-label': '新增預計同行者' });
+    addPlanned = h('form', { class: 'row', style: 'margin-top:8px', onsubmit: e => {
+      e.preventDefault();
+      const v = nn.value.trim(); if (!v) return;
+      if (T.people().includes(v)) { toast('名單中已有「' + v + '」'); return; }
+      T.update('meta', 'trip', { people: (T.meta().people || []).concat([v]) });
+    } }, nn, h('button', { type: 'submit', class: 'btn' }, '新增'));
+  }
+  const membersCard = h('section', { class: 'card' },
+    h('div', { class: 'row between wrap' }, h('h2', null, '成員（' + (joined.length + planned.length) + '）'), h('span', { class: 'small muted' }, '成員以名稱識別，毋須註冊帳戶')),
+    h('ul', { class: 'list mlist' }, joined.map(memRow), planned.map(planRow)), addPlanned);
+
+  add(page, [
+    pageHead('成員與設定', '管理同行成員、分享方式及旅程資料。'),
+    readOnlyNote(),
+    h('div', { class: 'split' },
+      h('div', { class: 'main' }, membersCard, ed ? settingsCard() : tripSummary(), publicCard()),
+      h('aside', { class: 'aside' },
+        h('section', { class: 'card col' }, h('h2', null, '邀請同行者'),
+          h('p', { class: 'small muted' }, '分享連結，對方輸入密碼及名稱即可加入。'),
+          h('div', { class: 'row' }, h('code', { class: 'code grow' }, shareLink(T.id)), h('button', { type: 'button', class: 'btn pri', onclick: () => shareModal(T.id) }, '分享'))),
+        ed ? passCard() : null,
+        dangerCard()))
+  ]);
+};
+function tripSummary() {
+  const m = T.meta();
+  return h('section', { class: 'card col' }, h('h2', null, '旅程設定'),
+    h('dl', { class: 'kv small' }, [['旅程名稱', m.name], ['目的地', m.dest || '—'], ['日期', D.range(m.start, m.end)], ['交通方式', m.transport || '—'], ['結算貨幣', (CCY[m.cur] ? CCY[m.cur][0] + ' ' : '') + (m.cur || 'HKD')]].map(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
+}
+function settingsCard() {
+  const m = T.meta();
+  const days = Math.max(1, D.valid(m.start) && D.valid(m.end) ? D.diff(m.start, m.end) + 1 : T.days().length || 1);
+  const name = h('input', { class: 'in', value: m.name || '', maxlength: 60 });
+  const dest = h('input', { class: 'in', value: m.dest || '', maxlength: 40 });
+  const start = h('input', { class: 'in', type: 'date', value: m.start || '' });
+  const end = h('input', { class: 'in', value: D.valid(m.start) ? D.ymd(D.add(m.start, days - 1)) : '', readonly: true, tabindex: '-1' });
+  start.addEventListener('input', () => { end.value = D.valid(start.value) ? D.ymd(D.add(start.value, days - 1)) : ''; });
+  const tr = sel(Array.from(new Set(['自駕', '公共交通', '步行為主', '其他'].concat(m.transport ? [m.transport] : []))), m.transport || '自駕');
+  const cur = h('select', { class: 'in' }, ccyOptions(m.cur || 'HKD'));
+  const err = h('p', { class: 'err small', role: 'alert' });
+  const btn = h('button', { type: 'submit', class: 'btn pri' }, '儲存設定');
+  const save = async () => {
+    err.textContent = '';
+    const nm = name.value.trim();
+    if (!nm) { err.textContent = '請輸入旅程名稱。'; return; }
+    if (!D.valid(start.value)) { err.textContent = '請選擇出發日期。'; return; }
+    const d = { name: nm, dest: dest.value.trim(), start: start.value, end: D.add(start.value, days - 1), transport: tr.value };
+    const old = m.cur || 'HKD', nc = cur.value;
+    if (nc === old) { T.update('meta', 'trip', d); toast('已儲存設定'); return; }
+    confirmBox('更改結算貨幣', '所有支出、結算記錄及預算會按今日匯率由 ' + old + ' 重新換算為 ' + nc + '。確定更改？', '更改並重新換算', async () => {
+      btn.disabled = true;
+      const fx = await FX.load();
+      btn.disabled = false;
+      const exps = T.all('exp');
+      const need = Array.from(new Set(exps.map(e => e.ccy || old).concat([old])));
+      const miss = need.filter(c => !FX.rate(fx, c, nc));
+      if (miss.length) { toast('未能取得今日匯率（' + miss.join('、') + '），暫時不能更改結算貨幣。請連線後再試。', 'err'); return; }
+      const k = FX.rate(fx, old, nc);
+      for (const e of exps) {
+        const r = Number(Number(FX.rate(fx, e.ccy || old, nc)).toPrecision(8));
+        T.update('exp', e.id, { rate: r, base: round2((Number(e.amt) || 0) * r) });
+      }
+      const b = m.budget || {}, cats = {};
+      for (const c in b.cats || {}) cats[c] = Math.round((Number(b.cats[c]) || 0) * k);
+      T.update('meta', 'trip', Object.assign(d, { cur: nc, budget: { total: Math.round((Number(b.total) || 0) * k), cats } }));
+      LS.set('tfr.lccy.' + T.id, nc);
+      toast('已更改結算貨幣並重新換算 ' + exps.length + ' 筆記錄');
+    });
+  };
+  return h('form', { class: 'card col', style: 'gap:10px', onsubmit: e => { e.preventDefault(); save(); } }, h('h2', null, '旅程設定'),
+    h('div', { class: 'grid', style: '--min:180px;gap:10px' },
+      field('旅程名稱', name), field('目的地', dest), field('出發日期', start), field('回程日期（按行程日數自動計算）', end),
+      field('交通方式', tr), field('結算貨幣', cur, '分帳以此貨幣計算；更改後所有支出會按今日匯率重新換算。')),
+    h('p', { class: 'tiny muted' }, '旅程共 ' + days + ' 天。更改出發日期後，每日行程的日期會一併移動；待辦期限及支出日期維持不變。'),
+    err, h('div', { class: 'row end' }, btn));
+}
+function passCard() {
+  const askPass = (title, intro, kind, okLabel) => {
+    const p1 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
+    const p2 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
+    const err = h('p', { class: 'err small', role: 'alert' });
+    modal(title, h('div', { class: 'col' }, h('p', { class: 'small' }, intro), field('新密碼（最少 4 個字元）', p1), field('再次輸入新密碼', p2), err), [
+      { label: '取消' },
+      { label: okLabel, cls: 'pri', fn: async () => {
+        err.textContent = '';
+        if (p1.value.length < 4) { err.textContent = '密碼最少 4 個字元。'; return false; }
+        if (p1.value !== p2.value) { err.textContent = '兩次輸入的密碼不相同。'; return false; }
+        try { await rpc('tfr_set_pass', { p_token: T.token, p_kind: kind, p_new: p1.value }); toast('已更新密碼'); await resync(); }
+        catch (e) { err.textContent = errText(e); return false; }
+      } }]);
+  };
+  return h('section', { class: 'card col' }, h('h2', null, '密碼'),
+    h('div', { class: 'row between' }, h('span', null, '編輯密碼'),
+      h('button', { type: 'button', class: 'btn sm', onclick: () => askPass('更改編輯密碼', '更改後，除了此裝置外，所有成員（包括可編輯及只可檢視的成員）的裝置都會登出，需要輸入新密碼才可再次進入。請記得把新密碼告知同行者。', 'edit', '更改密碼') }, '更改')),
+    h('div', { class: 'row between' }, h('span', null, '檢視密碼 ', h('span', { class: 'tiny muted' }, T.hasView ? '已設定' : '未設定')),
+      h('span', { class: 'row', style: 'gap:6px' },
+        T.hasView ? h('button', { type: 'button', class: 'btn sm', onclick: () => confirmBox('移除檢視密碼', '移除後不能再以檢視密碼進入，所有「只可檢視」的裝置會即時登出。', '移除', async () => {
+          try { await rpc('tfr_set_pass', { p_token: T.token, p_kind: 'view', p_new: '' }); toast('已移除檢視密碼'); await resync(); App.render(); } catch (e) { toast(errText(e), 'err'); }
+        }, true) }, '移除') : null,
+        h('button', { type: 'button', class: 'btn sm', onclick: () => askPass(T.hasView ? '更改檢視密碼' : '設定檢視密碼', '持有檢視密碼的人只能查看行程，不能修改。' + (T.hasView ? '更改後，現有「只可檢視」的裝置會登出。' : ''), 'view', '儲存') }, T.hasView ? '更改' : '設定'))),
+    h('p', { class: 'tiny muted' }, '密碼不會顯示或儲存於此裝置。更改編輯密碼後，其他成員需重新輸入新密碼。'));
+}
+function publicCard() {
+  const p = T.pub || {}, ed = T.canEdit;
+  const opts = p.opts;
+  const editors = T.members.filter(x => x.role === 'edit').map(x => x.name);
+  const votes = p.votes || {};
+  const agreed = editors.filter(n => votes[n] === true).length;
+  const status = !opts ? ['目前：私人', ''] : p.public ? ['已公開', 'on'] : ['等待同意 ' + agreed + ' / ' + editors.length, 'wait'];
+  const never = h('div', { class: 'never small' }, h('b', null, '一律不會公開：'), '預約編號及確認書、待辦、行李、支出明細、資訊頁內容、成員名單及密碼。');
+  const doRpc = async (fn, args, msg) => {
+    try { await rpc(fn, Object.assign({ p_token: T.token }, args)); if (msg) toast(msg); } catch (e) { toast(errText(e), 'err'); }
+    await resync(); App.render();
+  };
+  let body;
+  if (!opts) {
+    const st = UI.pubForm = UI.pubForm || { notes: true, stays: false, author: 'anon', budget: 'none' };
+    const cb = (k, label) => h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: st[k], disabled: !ed, onchange: e => { st[k] = e.target.checked; } }), label);
+    const rd = (v, label, hint) => h('label', { class: 'row top' }, h('input', { type: 'radio', name: 'pubbud', checked: st.budget === v, disabled: !ed, onchange: () => { st.budget = v; }, style: 'margin-top:3px' }),
+      h('span', null, label, hint ? h('span', { class: 'tiny muted', style: 'display:block' }, hint) : null));
+    body = [
+      h('p', { class: 'small muted' }, '公開後，其他人可在首頁「探索公開行程」查看並複製你的行程。必須全體可編輯成員同意才會公開；任何可編輯成員可隨時撤回，行程會即時轉回私人。'),
+      h('div', { class: 'grid', style: '--min:220px;gap:14px' },
+        h('fieldset', { class: 'fs' }, h('legend', null, '公開內容'),
+          h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: true, disabled: true }), '每日景點及路線（必定包括）'),
+          cb('notes', '景點備註'), cb('stays', '住宿名稱'),
+          h('label', { class: 'row' }, '作者顯示為', sel([['anon', '匿名旅人'], ['name', T.me]], st.author, { class: 'in sm', disabled: !ed, onchange: e => { st.author = e.target.value; } }))),
+        h('fieldset', { class: 'fs' }, h('legend', null, '預算參考'),
+          rd('none', '不顯示'), rd('range', '只顯示每人金額範圍', '例如「每人約 HK$10,000 – 15,000」，不顯示實際金額及明細'))),
+      never,
+      ed ? h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn pri', onclick: () => doRpc('tfr_pub_request', { p_opts: { notes: !!st.notes, stays: !!st.stays, author: st.author, budget: st.budget } }, '已提出公開申請，等待其他成員同意') }, '申請公開'))
+        : h('p', { class: 'small muted' }, '只有可編輯的成員可以申請公開。')];
+  } else {
+    const myVote = votes[T.me];
+    const isEditor = editors.includes(T.me);
+    body = [
+      h('p', { class: 'small muted' }, (p.by || '有成員') + ' 已申請公開此旅程。' + (p.public ? '全體可編輯成員已同意，行程現已公開。' : '必須全體可編輯成員同意才會公開。')),
+      h('div', { class: 'small' }, h('b', null, '公開內容：'), ['每日景點及路線', opts.notes ? '景點備註' : null, opts.stays ? '住宿名稱' : null].filter(Boolean).join('、'),
+        '；作者顯示為', opts.author === 'name' ? '「' + (p.by || '') + '」' : '「匿名旅人」', '；預算參考：', opts.budget === 'range' ? '只顯示每人金額範圍' : '不顯示'),
+      never,
+      h('div', null, h('div', { class: 'small b', style: 'margin-bottom:4px' }, '成員同意（' + agreed + ' / ' + editors.length + '）'),
+        h('div', { class: 'grid votes', style: '--min:150px;gap:6px' }, editors.map(n => {
+          const v = votes[n];
+          return h('span', { class: 'vote ' + (v === true ? 'yes' : v === false ? 'no' : 'wait') }, n + '・' + (v === true ? '已同意' : v === false ? '不同意' : '待回覆') + (n === p.by ? '（申請人）' : ''));
+        }))),
+      h('div', { class: 'row wrap' },
+        isEditor && myVote !== true ? h('button', { type: 'button', class: 'btn pri', onclick: () => doRpc('tfr_pub_vote', { p_agree: true }, '已同意公開') }, '同意') : null,
+        isEditor && myVote !== false ? h('button', { type: 'button', class: 'btn', onclick: () => doRpc('tfr_pub_vote', { p_agree: false }, '已表示不同意') }, '不同意') : null,
+        p.public ? h('a', { class: 'btn', href: '#/p/' + T.id, target: '_blank', rel: 'noopener' }, '預覽公開頁面') : h('span', { class: 'btn', 'aria-disabled': 'true', title: '公開後才可預覽', style: 'opacity:.5;cursor:not-allowed' }, '預覽公開頁面'),
+        ed ? h('button', { type: 'button', class: 'btn danger', onclick: () => confirmBox('撤回公開', '撤回後行程會即時轉回私人，所有同意記錄會清除。', '撤回', () => doRpc('tfr_pub_request', { p_opts: null }, '已撤回，行程現為私人'), true) }, p.public ? '撤回公開' : '撤回申請') : null)];
+  }
+  return h('section', { class: 'card col', style: 'gap:12px' },
+    h('div', { class: 'row between wrap' }, h('h2', null, '公開分享'), h('span', { class: 'pubst ' + status[1] }, status[0])),
+    body);
+}
+function dangerCard() {
+  const out = () => confirmBox('登出此裝置', '登出後此裝置會刪除這個旅程的記錄，下次需重新輸入密碼。', '登出', async () => {
+    try { await rpc('tfr_logout', { p_token: T.token }); } catch (e) { }
+    MY.drop(T.id); T.close(); App.go('#/');
+  });
+  const del = () => {
+    const name = T.meta().name || '';
+    const inp = h('input', { class: 'in', autocomplete: 'off', 'aria-label': '輸入旅程名稱' });
+    const err = h('p', { class: 'err small', role: 'alert' });
+    modal('刪除旅程', h('div', { class: 'col' },
+      h('p', null, '旅程的所有資料（行程、待辦、行李、支出、資訊及成員）會永久刪除，所有成員都不能再進入，無法復原。'),
+      field('請輸入旅程名稱「' + name + '」確認', inp), err), [
+      { label: '取消' },
+      { label: '永久刪除', cls: 'danger', fn: async () => {
+        err.textContent = '';
+        if (inp.value.trim() !== name.trim()) { err.textContent = ERR.bad_confirm; return false; }
+        try { await rpc('tfr_delete', { p_token: T.token, p_confirm: inp.value.trim() }); }
+        catch (e) { err.textContent = errText(e); return false; }
+        const id = T.id; MY.drop(id); T.close(); toast('旅程已刪除'); App.go('#/');
+      } }]);
+  };
+  return h('section', { class: 'card col danger-zone' }, h('h2', null, '危險區域'),
+    h('button', { type: 'button', class: 'btn', onclick: out }, '登出此裝置'),
+    T.canEdit ? h('button', { type: 'button', class: 'btn danger', onclick: del }, '刪除此旅程') : null,
+    h('p', { class: 'tiny muted' }, T.canEdit ? '刪除旅程需輸入旅程名稱確認，所有成員的資料會一併刪除。' : '只有可編輯成員可以刪除旅程。'));
+}
