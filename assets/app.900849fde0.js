@@ -1,0 +1,2339 @@
+(() => {
+'use strict';
+/* tripfreerider v2 — core: helpers, storage, Supabase RPC, trip store + sync, router, shell.
+   Pages register themselves in PAGES (see p_*.js). Everything is plain DOM, no framework. */
+
+const SB = 'https://gxpprixomvlkwqqlbuiu.supabase.co';
+const SBK = 'sb_publishable_mCKiEiIk7m_cEN1QMNGPcA_DGthWRj2';
+const PAGES = {};          // name -> function (main element) ; trip pages get T loaded
+const UI = {};             // per-page UI state that survives re-renders, e.g. UI.itin = {day: 0}
+
+/* ---------- tiny helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const PROPS = new Set(['value', 'checked', 'selected', 'disabled', 'indeterminate', 'open']);
+function h(tag, a, ...kids) {
+  const el = tag === 'svg' || tag === 'path' || tag === 'circle' ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
+  if (a) for (const k in a) {
+    const v = a[k];
+    if (v == null || v === false) continue;
+    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k === 'class') el.setAttribute('class', v);
+    else if (k === 'style') el.style.cssText = v;
+    else if (k === 'html') el.innerHTML = v;          // trusted static markup only (icons)
+    else if (PROPS.has(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  return add(el, kids);
+}
+function add(el, kids) {
+  for (const k of kids.flat(9)) if (k != null && k !== false) el.append(k.nodeType ? k : String(k));
+  return el;
+}
+function icon(d, size = 16) {
+  return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, h('path', { d }));
+}
+const uid = () => Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 7);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
+
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* quota */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { } }
+};
+
+/* ---------- dates (all 'YYYY-MM-DD' strings, treated as calendar dates) ---------- */
+const WD = ['日', '一', '二', '三', '四', '五', '六'];
+const D = {
+  p(s) { const [y, m, d] = String(s || '').split('-').map(Number); return new Date(Date.UTC(y || 1970, (m || 1) - 1, d || 1)); },
+  s(dt) { return dt.toISOString().slice(0, 10); },
+  add(s, n) { const x = D.p(s); x.setUTCDate(x.getUTCDate() + n); return D.s(x); },
+  diff(a, b) { return Math.round((D.p(b) - D.p(a)) / 864e5); },          // b - a in days
+  today() { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); },
+  md(s) { const x = D.p(s); return (x.getUTCMonth() + 1) + '月' + x.getUTCDate() + '日'; },
+  ymd(s) { const x = D.p(s); return x.getUTCFullYear() + '年' + D.md(s); },
+  wd(s) { return '（' + WD[D.p(s).getUTCDay()] + '）'; },
+  short(s) { const x = D.p(s); return (x.getUTCMonth() + 1) + '/' + x.getUTCDate(); },
+  valid(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || ''); },
+  range(a, b) { if (!D.valid(a)) return ''; if (!D.valid(b) || a === b) return D.ymd(a); return D.ymd(a) + ' 至 ' + (a.slice(0, 4) === b.slice(0, 4) ? D.md(b) : D.ymd(b)); }
+};
+const hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.round(m) % 60).padStart(2, '0');
+const toMin = s => { const [a, b] = String(s || '0:0').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
+const dur = m => { m = Math.round(m || 0); return (m >= 60 ? Math.floor(m / 60) + ' 小時' : '') + (m % 60 ? (m >= 60 ? ' ' : '') + (m % 60) + ' 分鐘' : (m ? '' : '0 分鐘')); };
+
+/* ---------- money ---------- */
+const CCY = {
+  HKD: ['港幣', 'HK$'], CAD: ['加幣', 'CA$'], ISK: ['冰島克朗', 'ISK '], EUR: ['歐元', '€'], USD: ['美元', 'US$'],
+  JPY: ['日圓', '¥'], GBP: ['英鎊', '£'], TWD: ['新台幣', 'NT$'], CNY: ['人民幣', 'CN¥'], AUD: ['澳元', 'A$'],
+  KRW: ['韓圜', '₩'], THB: ['泰銖', '฿'], SGD: ['新加坡元', 'S$'], CHF: ['瑞士法郎', 'CHF '], NOK: ['挪威克朗', 'NOK '],
+  NZD: ['紐西蘭元', 'NZ$'], MYR: ['馬幣', 'RM ']
+};
+const NODEC = new Set(['ISK', 'JPY', 'KRW']);
+function money(v, ccy, exact) {
+  v = Number(v) || 0;
+  const dec = NODEC.has(ccy) ? 0 : (exact && Math.abs(v) < 1000 && v % 1 ? 2 : 0);
+  const s = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  return (v < 0 ? '−' : '') + ((CCY[ccy] || [0, ccy + ' '])[1]) + s;
+}
+const ccyOptions = sel => Object.keys(CCY).map(c => h('option', { value: c, selected: c === sel }, CCY[c][0] + ' ' + c));
+
+/* ---------- people ---------- */
+const PAL = ['#1D6FB0', '#B4530A', '#2F7D4F', '#6B4FA0', '#A23B5B', '#0F766E', '#7A5C12', '#475569'];
+function colorOf(name) { let x = 0; for (const c of String(name || '')) x = (x * 31 + c.codePointAt(0)) >>> 0; return PAL[x % PAL.length]; }
+const ini = n => Array.from(String(n || '?'))[0].toUpperCase();
+const avatar = (n, size = 24) => h('span', { class: 'av', title: n, style: `width:${size}px;height:${size}px;font-size:${Math.round(size * .45)}px;background:${colorOf(n)}` }, ini(n));
+
+/* ---------- toast / modal ---------- */
+function toast(msg, kind) {
+  const t = h('div', { class: 'toast' + (kind ? ' ' + kind : ''), role: 'status' }, msg);
+  $('#toasts').append(t);
+  setTimeout(() => t.remove(), 3800);
+}
+function modal(title, body, actions) {
+  const prev = document.activeElement;
+  const close = () => { bg.remove(); document.removeEventListener('keydown', esc); if (prev && prev.focus) prev.focus(); };
+  const esc = e => { if (e.key === 'Escape') close(); };
+  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    h('h2', null, title), body,
+    h('div', { class: 'row end', style: 'margin-top:14px' }, (actions || []).map(a => h('button', {
+      type: 'button', class: 'btn ' + (a.cls || ''), onclick: async () => { if (a.fn && (await a.fn()) === false) return; close(); }
+    }, a.label))));
+  const bg = h('div', { class: 'modal-bg', onclick: e => { if (e.target === bg) close(); } }, box);
+  document.body.append(bg);
+  document.addEventListener('keydown', esc);
+  const f = box.querySelector('input,select,textarea,button'); if (f) f.focus();
+  return close;
+}
+function confirmBox(title, text, okLabel, fn, danger) {
+  modal(title, h('p', null, text), [{ label: '取消' }, { label: okLabel, cls: danger ? 'danger' : 'pri', fn }]);
+}
+
+/* ---------- Supabase RPC ---------- */
+const ERR = {
+  bad_session: '登入已失效，請重新輸入密碼。', read_only: '你只有檢視權限。', locked: '嘗試次數過多，請 15 分鐘後再試。',
+  bad_pass: '密碼需為 4 至 100 個字元。', not_yours: '這是其他成員的個人項目，不能修改。', too_large: '資料太大，未能儲存。',
+  too_many: '此旅程的項目數量已達上限。', offline: '未能連線，變更已暫存於此裝置。', bad_confirm: '輸入的名稱不符。',
+  no_request: '目前沒有公開申請。', last_editor: '旅程最少要有一位可編輯的成員。', bad_data: '資料格式不正確。', try_again: '請再試一次。',
+  not_found: '找不到項目。'
+};
+const errText = e => ERR[e && e.message] || ('發生錯誤：' + ((e && e.message) || e));
+async function rpc(fn, args) {
+  let r;
+  try {
+    r = await fetch(SB + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SBK, 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) });
+  } catch (e) { const x = new Error('offline'); x.offline = true; throw x; }
+  const t = await r.text();
+  let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { }
+  if (!r.ok) {
+    const x = new Error((j && j.message) || ('http_' + r.status)); x.status = r.status;
+    if (r.status >= 500 && !(j && j.code === 'P0001')) x.offline = true;
+    throw x;
+  }
+  return j;
+}
+
+/* ---------- trips remembered on this device ---------- */
+const MY = {
+  list() { return LS.get('tfr.trips', []); },
+  put(t) { const l = MY.list().filter(x => x.id !== t.id); l.unshift(Object.assign({}, MY.get(t.id) || {}, t)); LS.set('tfr.trips', l.slice(0, 50)); },
+  get(id) { return MY.list().find(x => x.id === id); },
+  drop(id) { LS.set('tfr.trips', MY.list().filter(x => x.id !== id)); LS.del('tfr.s.' + id); LS.del('tfr.c.' + id); LS.del('tfr.q.' + id); },
+  session(id) { return LS.get('tfr.s.' + id); },
+  setSession(id, s) { LS.set('tfr.s.' + id, s); }
+};
+
+/* ---------- the open trip (store + sync) ---------- */
+const T = {
+  id: null, token: null, me: '', role: 'view', rev: 0, docs: {}, members: [], pub: null, hasView: false, q: [],
+  status: 'ok', syncedAt: 0, busy: false,
+  get canEdit() { return this.role === 'edit'; },
+  open(id) {
+    const s = MY.session(id);
+    if (!s) return false;
+    if (this.id === id && this.token === s.token) return true;
+    const c = LS.get('tfr.c.' + id, {});
+    Object.assign(this, { id, token: s.token, me: s.name, role: s.role, rev: c.rev || 0, docs: c.docs || {}, members: c.members || [], pub: c.pub || null, hasView: !!c.hasView, q: LS.get('tfr.q.' + id, []), status: 'ok', syncedAt: c.at || 0 });
+    return true;
+  },
+  close() { this.id = null; this.token = null; },
+  persist() { LS.set('tfr.c.' + this.id, { rev: this.rev, docs: this.docs, members: this.members, pub: this.pub, hasView: this.hasView, at: this.syncedAt }); LS.set('tfr.q.' + this.id, this.q); },
+  doc(c, i) { const x = this.docs[c + '/' + i]; return x && x.d ? x.d : null; },
+  info(c, i) { return this.docs[c + '/' + i] || null; },          // {d, r, b (by), u (updated), p (pending)}
+  all(c) {
+    const out = [];
+    for (const k in this.docs) {
+      const x = this.docs[k];
+      if (!x.d || k.slice(0, k.indexOf('/')) !== c) continue;
+      out.push(Object.assign({}, x.d, { id: k.slice(c.length + 1), _by: x.b, _at: x.u }));
+    }
+    return out.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  },
+  meta() { return this.doc('meta', 'trip') || { name: '未命名旅程', start: D.today(), end: D.today(), cur: 'HKD' }; },
+  days() { return this.all('day'); },
+  dayDate(i) { return D.add(this.meta().start, i); },
+  people() {                                   // joined members + names planned at creation
+    const s = new Set(this.members.map(m => m.name));
+    for (const n of (this.meta().people || [])) s.add(n);
+    return Array.from(s);
+  },
+  write(c, i, data, mode = 'set') {
+    if (!this.canEdit) { toast(ERR.read_only, 'err'); return; }
+    const k = c + '/' + i, old = this.docs[k];
+    let nd = mode === 'delete' ? null : mode === 'update' ? Object.assign({}, (old && old.d) || {}, data) : data;
+    if (nd && (c === 'todo' || c === 'pack') && nd.scope === 'p') nd = Object.assign({}, nd, { owner: this.me });
+    this.docs[k] = { d: nd, r: old ? old.r : 0, b: this.me, u: new Date().toISOString(), p: 1 };
+    this.q.push({ c, i, d: mode === 'delete' ? null : data, m: mode });
+    this.persist();
+    App.changed();
+    this.flush();
+  },
+  set(c, i, d) { this.write(c, i, d, 'set'); },
+  update(c, i, d) { this.write(c, i, d, 'update'); },
+  del(c, i) { this.write(c, i, null, 'delete'); },
+  async flush() {
+    if (this.flushing || !this.q.length) return;
+    this.flushing = true; const id = this.id;
+    try {
+      while (this.q.length && this.id === id) {
+        const w = this.q[0];
+        try {
+          const rev = await rpc('tfr_write', { p_token: this.token, p_coll: w.c, p_id: w.i, p_data: w.d, p_mode: w.m });
+          if (this.id !== id) break;
+          this.q.shift();
+          const x = this.docs[w.c + '/' + w.i];
+          if (x && !this.q.some(o => o.c === w.c && o.i === w.i)) { x.r = rev; delete x.p; }
+          this.status = 'ok';
+        } catch (e) {
+          if (e.offline) { this.status = 'offline'; break; }
+          this.q.shift();
+          toast(errText(e), 'err');
+          if (e.message === 'bad_session') { this.expired(); break; }
+          this.rev = 0;                       // server refused: reload everything to undo the local change
+        }
+        this.persist();
+      }
+    } finally { this.flushing = false; }
+    App.sidebarStatus();
+    if (this.rev === 0) this.sync();
+  },
+  async sync() {
+    if (!this.id || this.busy) return;
+    if (this.q.length) { await this.flush(); if (this.q.length) return; }
+    this.busy = true; const id = this.id;
+    try {
+      const since = this.rev;
+      const r = await rpc('tfr_sync', { p_token: this.token, p_since: since });
+      if (this.id !== id) return;
+      let changed = false;
+      if (since === 0) { this.docs = {}; changed = true; }
+      for (const x of r.docs) {
+        const k = x.c + '/' + x.i, cur = this.docs[k];
+        if (cur && cur.p) continue;                 // our newer local write is still queued
+        this.docs[k] = { d: x.d, r: x.r, b: x.b, u: x.u };
+        changed = true;
+      }
+      if (JSON.stringify(r.members) !== JSON.stringify(this.members) || JSON.stringify(r.pub) !== JSON.stringify(this.pub) || r.role !== this.role || r.hasView !== this.hasView) changed = true;
+      Object.assign(this, { rev: r.rev, members: r.members, pub: r.pub, hasView: r.hasView, role: r.role, me: r.name, status: 'ok', syncedAt: Date.now() });
+      MY.setSession(id, { token: this.token, name: r.name, role: r.role });
+      const m = this.meta();
+      MY.put({ id, name: m.name, dest: m.dest, start: m.start, end: m.end, n: this.people().length, role: r.role });
+      this.persist();
+      if (changed) App.changed(true);
+    } catch (e) {
+      if (e.message === 'bad_session') this.expired();
+      else this.status = 'offline';
+    } finally { this.busy = false; App.sidebarStatus(); }
+  },
+  expired() {
+    LS.del('tfr.s.' + this.id);
+    const id = this.id; this.close();
+    toast(ERR.bad_session, 'err');
+    App.go('#/j/' + id);
+  }
+};
+
+/* ---------- route signature (must match tools/seed_iceland.py) ---------- */
+function fnv(s) {
+  let h1 = 0x811c9dc5;
+  const b = new TextEncoder().encode(s);
+  for (let i = 0; i < b.length; i++) { h1 ^= b[i]; h1 = Math.imul(h1, 0x01000193) >>> 0; }
+  return h1.toString(16).padStart(8, '0');
+}
+/* start point of day index i: day.from, else previous day's stay */
+function dayStart(days, i) { return (days[i] && days[i].from) || (i > 0 && days[i - 1].stay) || null; }
+function dayPoints(days, i) {
+  const d = days[i], s = dayStart(days, i), pts = [];
+  if (s && s.lon != null) pts.push([s.lon, s.lat]);
+  for (const x of d.stops || []) if (x.lon != null) pts.push([x.lon, x.lat]);
+  if (d.stay && d.stay.lon != null) pts.push([d.stay.lon, d.stay.lat]);
+  return pts;
+}
+const routeSig = pts => fnv(pts.map(p => Number(p[0]).toFixed(5) + ',' + Number(p[1]).toFixed(5)).join(';'));
+
+/* ---------- app: router + shell ---------- */
+const NAV = [
+  ['規劃', [['overview', '總覽', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z'],
+    ['itinerary', '行程', 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01'],
+    ['calendar', '日曆', 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4'],
+    ['map', '地圖', 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14']]],
+  ['準備', [['checklist', '待辦清單', 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11'],
+    ['packing', '行李', 'M6 7h12v13H6zM9 7V4h6v3M6 12h12'],
+    ['budget', '預算', 'M3 7h18v12H3zM3 11h18M7 15h4']]],
+  ['共享', [['info', '資訊', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01'],
+    ['members', '成員與設定', 'M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 20v-1a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8']]]
+];
+const TITLES = { overview: '總覽', itinerary: '行程', calendar: '日曆', map: '地圖', checklist: '待辦清單', packing: '行李', budget: '預算', info: '資訊', members: '成員與設定' };
+
+const App = {
+  route: { name: 'home', args: [] },
+  pending: false,
+  go(hash) { if (location.hash === hash) App.render(); else location.hash = hash; },
+  parse() {
+    const p = (location.hash || '#/').replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+    if (!p.length) return { name: 'home', args: [] };
+    if (p[0] === 'new') return { name: 'create', args: [] };
+    if (p[0] === 'p' && p[1]) return { name: 'public', args: [p[1]] };
+    if (p[0] === 'j' && p[1]) return { name: 'join', args: [p[1]] };
+    if (p[0] === 't' && p[1]) return { name: TITLES[p[2]] ? p[2] : 'overview', trip: p[1], args: p.slice(3) };
+    return { name: 'home', args: [] };
+  },
+  render() {
+    const r = App.route = App.parse();
+    const root = $('#app');
+    App.pending = false;
+    if (r.trip) {
+      if (!T.open(r.trip)) { App.go('#/j/' + r.trip); return; }
+      document.title = TITLES[r.name] + '・' + T.meta().name + '・TripFreeRider';
+      let main = $('#main');
+      if (!main || root.dataset.shell !== T.id) {
+        root.textContent = '';
+        root.dataset.shell = T.id;
+        add(root, [
+          h('div', { class: 'topbar' },
+            h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': '開啟選單', onclick: () => document.body.classList.toggle('nav-open') }, icon('M4 6h16M4 12h16M4 18h16')),
+            h('b', { id: 'topname' })),
+          h('nav', { id: 'side', 'aria-label': '旅程導覽' }),
+          h('main', { id: 'main', tabindex: '-1' })]);
+        main = $('#main');
+        T.sync();
+      }
+      document.body.classList.remove('nav-open');
+      App.sidebar();
+      const keep = App.lastPage === r.name + r.trip ? window.scrollY : 0;
+      main.textContent = '';
+      const page = h('div', { class: 'page page-' + r.name });
+      main.append(page);
+      try { PAGES[r.name](page, r.args); } catch (e) { console.error(e); page.append(h('p', { class: 'err' }, '此頁未能顯示：' + e.message)); }
+      window.scrollTo(0, keep);
+      App.lastPage = r.name + r.trip;
+    } else {
+      T.close();
+      root.dataset.shell = '';
+      root.textContent = '';
+      const page = h('div', { class: 'page solo page-' + r.name });
+      root.append(page);
+      document.title = 'TripFreeRider・自由行規劃';
+      try { PAGES[r.name](page, r.args); } catch (e) { console.error(e); page.append(h('p', { class: 'err' }, '此頁未能顯示：' + e.message)); }
+      App.lastPage = r.name;
+    }
+  },
+  /* data changed: re-render unless the user is typing in the page */
+  changed(fromServer) {
+    if (!T.id || !App.route.trip) return;
+    const a = document.activeElement;
+    if (fromServer && a && $('#main') && $('#main').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') { App.pending = true; return; }
+    App.render();
+  },
+  sidebar() {
+    const nav = $('#side'); if (!nav) return;
+    const m = T.meta(), r = App.route;
+    const todos = T.all('todo').filter(t => !t.done && (t.scope !== 'p' || t.owner === T.me)).length;
+    const pack = T.all('pack').filter(t => !t.hidden && !t.done && (t.scope !== 'p' || t.owner === T.me)).length;
+    const badges = { itinerary: T.days().length + ' 天', checklist: todos || '', packing: pack || '' };
+    $('#topname').textContent = m.name;
+    nav.textContent = '';
+    add(nav, [
+      h('a', { href: '#/', class: 'brand' }, 'TripFreeRider'),
+      h('a', { href: '#/', class: 'tripcard', title: '切換旅程' },
+        h('b', null, m.name),
+        h('span', null, (D.valid(m.start) ? D.md(m.start) + ' – ' + D.md(m.end) : '') + '・' + T.people().length + ' 人')),
+      NAV.map(([sec, items]) => h('div', { class: 'navsec' }, h('div', { class: 'navh' }, sec),
+        items.map(([id, label, d]) => h('a', { href: '#/t/' + T.id + '/' + id, 'aria-current': r.name === id ? 'page' : null },
+          icon(d), h('span', { class: 'grow' }, label), h('span', { class: 'badge' }, badges[id] || ''))))),
+      h('div', { class: 'grow' }),
+      h('div', { class: 'navfoot' },
+        h('div', { id: 'syncst', class: 'syncst' }),
+        h('div', { class: 'row' }, avatar(T.me, 28), h('span', { class: 'grow', style: 'font-weight:500' }, T.me, T.canEdit ? '' : h('span', { class: 'muted small' }, '（只可檢視）')),
+          h('button', { type: 'button', class: 'btn link sm', onclick: () => confirmBox('登出此旅程', '登出後此裝置會刪除這個旅程的記錄，下次需重新輸入密碼。', '登出', async () => { try { await rpc('tfr_logout', { p_token: T.token }); } catch (e) { } MY.drop(T.id); T.close(); App.go('#/'); }) }, '登出')))
+    ]);
+    App.sidebarStatus();
+  },
+  sidebarStatus() {
+    const el = $('#syncst'); if (!el) return;
+    const n = T.q.length;
+    let cls = 'ok', txt = '已同步・' + ago(T.syncedAt);
+    if (T.status === 'offline') { cls = 'off'; txt = '離線' + (n ? '・' + n + ' 項未上載' : '・顯示已儲存資料'); }
+    else if (n) { cls = 'busy'; txt = '同步中…'; }
+    el.className = 'syncst ' + cls;
+    el.textContent = '';
+    add(el, [h('i'), txt]);
+  }
+};
+function ago(t) {
+  if (!t) return '未同步';
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return '剛剛';
+  if (s < 3600) return Math.floor(s / 60) + ' 分鐘前';
+  if (s < 86400) return Math.floor(s / 3600) + ' 小時前';
+  return Math.floor(s / 86400) + ' 日前';
+}
+function agoIso(iso) { return iso ? ago(Date.parse(iso)) : ''; }
+
+/* shared page header */
+function pageHead(title, sub, ...actions) {
+  return h('div', { class: 'ph' }, h('div', null, h('h1', null, title), sub ? h('p', { class: 'sub' }, sub) : null),
+    actions.length ? h('div', { class: 'row wrap' }, actions) : null);
+}
+/* segmented control: opts [[value,label]], cur, onpick */
+function seg(opts, cur, onpick, label) {
+  return h('div', { class: 'seg', role: 'tablist', 'aria-label': label || '' }, opts.map(([v, l]) =>
+    h('button', { type: 'button', role: 'tab', 'aria-selected': v === cur ? 'true' : 'false', onclick: () => onpick(v) }, l)));
+}
+function field(label, input, hint) {
+  return h('label', { class: 'f' }, h('span', null, label), input, hint ? h('small', { class: 'muted' }, hint) : null);
+}
+function readOnlyNote() { return T.canEdit ? null : h('p', { class: 'note' }, '你以「只可檢視」身份登入，不能修改內容。'); }
+
+/* ---------- boot ---------- */
+window.addEventListener('hashchange', App.render);
+document.addEventListener('focusout', () => setTimeout(() => {
+  const a = document.activeElement;
+  if (App.pending && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) App.render();
+}, 150));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T.id) T.sync(); });
+window.addEventListener('online', () => { if (T.id) T.sync(); });
+setInterval(() => { if (T.id && document.visibilityState === 'visible') T.sync(); }, 20000);
+setInterval(() => App.sidebarStatus(), 30000);
+document.addEventListener('DOMContentLoaded', () => {
+  App.render();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => { });
+});
+
+'use strict';
+/* Mapbox (cost-minimised) and exchange rates. */
+
+/* ---------- Mapbox ----------
+   Billing notes (keep usage low):
+   - Static Images: one image per day card, lazy-loaded, deterministic URL (browser cache hits are free).
+   - Directions: only when a day's route signature changes; the result is stored in the day doc for everyone.
+   - Search Box /forward: only when the user presses search (never per keystroke).
+   - GL JS: only on the Map page, one map per page load (MB.gl() reuses it). */
+const MB = {
+  STYLE: 'mapbox/light-v11',
+  _tok: null,
+  async token() {
+    if (MB._tok) return MB._tok;
+    const c = LS.get('tfr.mbt');
+    if (c && c.t && Date.now() - c.at < 7 * 864e5) return (MB._tok = c.t);
+    try { const r = await rpc('tfr_config'); if (r && r.mapbox_token) { LS.set('tfr.mbt', { t: r.mapbox_token, at: Date.now() }); return (MB._tok = r.mapbox_token); } } catch (e) { }
+    return (MB._tok = c && c.t) || null;
+  },
+  /* static map URL for a day: route polyline + numbered pins. size w x h (CSS px), @2x */
+  staticUrl(tok, day, start, w, h) {
+    const ov = [];
+    if (day.route && day.route.poly) ov.push('path-4+1D6FB0-0.85(' + encodeURIComponent(day.route.poly) + ')');
+    const pin = (p, label, col) => p && p.lon != null && ov.push('pin-s' + (label ? '-' + label : '') + '+' + col + '(' + (+p.lon).toFixed(4) + ',' + (+p.lat).toFixed(4) + ')');
+    pin(start, '', '59646D');
+    (day.stops || []).slice(0, 30).forEach((s, i) => pin(s, String(i + 1), s.tag === 'opt' ? '8A93A0' : '1D6FB0'));
+    pin(day.stay, 'lodging', 'B4530A');
+    if (!ov.length) return null;
+    const pos = ov.length === 1 && !(day.route && day.route.poly) ? (+((day.stops || [])[0] || day.stay || start).lon).toFixed(4) + ',' + (+((day.stops || [])[0] || day.stay || start).lat).toFixed(4) + ',9' : 'auto';
+    return 'https://api.mapbox.com/styles/v1/' + MB.STYLE + '/static/' + ov.join(',') + '/' + pos + '/' + Math.round(w) + 'x' + Math.round(h) + '@2x?padding=36&logo=false&access_token=' + tok;
+  },
+  /* make sure day i has an up-to-date route; writes it back (edit role only) */
+  _inflight: {},
+  async ensureRoute(i) {
+    const days = T.days(), d = days[i];
+    if (!d || !T.canEdit) return;
+    const pts = dayPoints(days, i), sig = routeSig(pts);
+    if (d.route && d.route.sig === sig) return;
+    if (pts.length < 2) { if (d.route) T.update('day', d.id, { route: null }); return; }
+    if (pts.length > 25 || MB._inflight[d.id] === sig || !navigator.onLine) return;
+    MB._inflight[d.id] = sig;
+    try {
+      const tok = await MB.token(); if (!tok) return;
+      const u = 'https://api.mapbox.com/directions/v5/mapbox/driving/' + pts.map(p => (+p[0]).toFixed(5) + ',' + (+p[1]).toFixed(5)).join(';') +
+        '?geometries=polyline&overview=simplified&access_token=' + tok;
+      const r = await fetch(u).then(x => x.json());
+      const rt = r.routes && r.routes[0];
+      const cur = T.days()[i];
+      if (!cur || cur.id !== d.id || routeSig(dayPoints(T.days(), i)) !== sig) return;   // changed meanwhile
+      if (!rt) { T.update('day', d.id, { route: { sig, km: 0, min: 0, legs: [], poly: '', err: r.code || 'NoRoute' } }); return; }
+      T.update('day', d.id, { route: { sig, km: Math.round(rt.distance / 1000), min: Math.round(rt.duration / 60), legs: rt.legs.map(l => [Math.round(l.distance / 1000), Math.round(l.duration / 60)]), poly: rt.geometry } });
+    } catch (e) { /* offline: try again next time */ } finally { delete MB._inflight[d.id]; }
+  },
+  /* place search, only on submit */
+  async search(q, near) {
+    const tok = await MB.token(); if (!tok || !q.trim()) return [];
+    let u = 'https://api.mapbox.com/search/searchbox/v1/forward?limit=6&q=' + encodeURIComponent(q.trim()) + '&access_token=' + tok;
+    if (near) u += '&proximity=' + (+near[0]).toFixed(3) + ',' + (+near[1]).toFixed(3);
+    const r = await fetch(u).then(x => x.json());
+    return (r.features || []).map(f => ({ name: f.properties.name, addr: f.properties.place_formatted || f.properties.full_address || '', lon: +f.geometry.coordinates[0].toFixed(5), lat: +f.geometry.coordinates[1].toFixed(5), kind: f.properties.feature_type }));
+  },
+  /* lazy-load Mapbox GL JS once */
+  _glp: null,
+  gl() {
+    if (MB._glp) return MB._glp;
+    const V = 'https://api.mapbox.com/mapbox-gl-js/v3.15.0/';
+    MB._glp = new Promise((res, rej) => {
+      document.head.append(h('link', { rel: 'stylesheet', href: V + 'mapbox-gl.css' }));
+      const s = h('script', { src: V + 'mapbox-gl.js' });
+      s.onload = () => res(window.mapboxgl); s.onerror = () => { MB._glp = null; rej(new Error('Mapbox 載入失敗')); };
+      document.head.append(s);
+    });
+    return MB._glp;
+  },
+  /* one static image for a whole trip: all routes (downsampled) + a numbered pin per day.
+     days: day docs (route.poly) or public days (poly). */
+  overviewUrl(tok, days, w, h) {
+    let all = [];
+    const segs = days.map(d => MB.decode((d.route && d.route.poly) || d.poly || ''));
+    const total = segs.reduce((a, s) => a + s.length, 0), step = Math.max(1, Math.ceil(total / 300));
+    for (const sgm of segs) sgm.forEach((p, i) => { if (i % step === 0 || i === sgm.length - 1) all.push(p); });
+    const ov = [];
+    if (all.length > 1) ov.push('path-3+1D6FB0-0.85(' + encodeURIComponent(MB.encode(all)) + ')');
+    days.forEach((d, i) => { const s = (d.stops || [])[0]; if (s && s.lon != null && i < 99) ov.push('pin-s-' + (i + 1) + '+1D6FB0(' + (+s.lon).toFixed(3) + ',' + (+s.lat).toFixed(3) + ')'); });
+    if (!ov.length) return null;
+    return 'https://api.mapbox.com/styles/v1/' + MB.STYLE + '/static/' + ov.join(',') + '/auto/' + Math.round(w) + 'x' + Math.round(h) + '@2x?padding=30&logo=false&access_token=' + tok;
+  },
+  encode(coords) {           // [[lon,lat]] -> Google polyline precision 5
+    let out = '', pl = 0, pn = 0;
+    const e = v => { v = v < 0 ? ~(v << 1) : v << 1; let s = ''; while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); };
+    for (const [lon, lat] of coords) { const a = Math.round(lat * 1e5), b = Math.round(lon * 1e5); out += e(a - pl) + e(b - pn); pl = a; pn = b; }
+    return out;
+  },
+  /* decode Google polyline (precision 5) -> [[lon,lat]] */
+  decode(str) {
+    const out = []; let i = 0, lat = 0, lon = 0;
+    while (i < (str || '').length) {
+      for (const k of [0, 1]) {
+        let b, shift = 0, res = 0;
+        do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+        const v = res & 1 ? ~(res >> 1) : res >> 1;
+        if (k === 0) lat += v; else lon += v;
+      }
+      out.push([lon / 1e5, lat / 1e5]);
+    }
+    return out;
+  },
+  navUrl(p) { return 'https://www.google.com/maps/dir/?api=1&destination=' + (+p.lat).toFixed(5) + ',' + (+p.lon).toFixed(5); }
+};
+
+/* ---------- exchange rates (Frankfurter = ECB, free, no key; cached once per day) ---------- */
+const FX = {
+  _p: null,
+  /* -> {date, src, rates: {EUR:1, HKD:.., CAD:.., ISK:..}} (EUR based) */
+  load() {
+    const c = LS.get('tfr.fx');
+    if (c && c.day === D.today() && c.rates) return Promise.resolve(c);
+    if (FX._p) return FX._p;
+    const srcs = [
+      ['https://api.frankfurter.dev/v1/latest?base=EUR', j => ({ date: j.date, rates: j.rates, src: '歐洲央行（Frankfurter）' })],
+      ['https://api.frankfurter.app/latest?from=EUR', j => ({ date: j.date, rates: j.rates, src: '歐洲央行（Frankfurter）' })],
+      ['https://open.er-api.com/v6/latest/EUR', j => ({ date: (j.time_last_update_utc || '').slice(5, 16), rates: j.rates, src: 'ExchangeRate-API' })]
+    ];
+    FX._p = (async () => {
+      for (const [u, f] of srcs) {
+        try {
+          const j = await fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); });
+          const v = f(j); if (!v.rates) continue;
+          v.rates = Object.assign({}, v.rates, { EUR: 1 }); v.day = D.today();
+          LS.set('tfr.fx', v); return v;
+        } catch (e) { }
+      }
+      if (c && c.rates) return Object.assign({ stale: true }, c);   // offline: last known rates
+      return null;
+    })().finally(() => { FX._p = null; });
+    return FX._p;
+  },
+  /* rate to multiply an amount in `from` to get `to`; null if unknown */
+  rate(fx, from, to) {
+    if (from === to) return 1;
+    if (!fx || !fx.rates[from] || !fx.rates[to]) return null;
+    return fx.rates[to] / fx.rates[from];
+  }
+};
+
+'use strict';
+/* Pages without a trip session: landing (#/), create (#/new), join (#/j/<id>), public trip (#/p/<id>). */
+
+/* starter items used by "create trip" and the checklist / packing "從範本加入" buttons */
+const TEMPLATES = {
+  basic: {
+    label: '基本', desc: '證件、保險、貨幣等通用項目',
+    todo: ['檢查護照有效期', '購買旅遊保險', '預訂機票', '預訂住宿', '兌換外幣或準備信用卡', '下載離線地圖'],
+    pack: [['證件及金錢', ['護照', '信用卡', '少量現金', '保險文件']], ['電子產品', ['手機充電器', '流動電源', '萬用轉換插頭']], ['盥洗及個人', ['牙刷及牙膏', '護膚品', '個人常用藥']], ['衣物', ['替換衣物', '外套', '舒適步行鞋']]],
+    group: [['急救包', 1], ['萬用轉換插頭', 2]]
+  },
+  drive: {
+    label: '自駕', desc: '租車、駕照、油卡、車用物品',
+    todo: ['檢查護照有效期', '購買旅遊保險（包括租車）', '預訂租車', '申請國際駕駛執照', '了解當地交通規則及路況網站', '下載離線地圖', '準備可用 PIN 碼的信用卡（油站）', '預訂住宿'],
+    pack: [['證件及金錢', ['護照', '駕駛執照', '國際駕駛執照', '信用卡兩張']], ['電子產品', ['手機充電器', '流動電源']], ['衣物', ['防水外套', '保暖中層', '防水鞋']], ['盥洗及個人', ['牙刷及牙膏', '眼罩', '個人常用藥', '暈車藥']]],
+    group: [['車用 USB 充電器', 2], ['車用手機架', 1], ['急救包', 1], ['保溫水壺', 2], ['摺疊購物袋', 3]]
+  },
+  city: {
+    label: '城市漫遊', desc: '交通卡、景點門票、步行裝備',
+    todo: ['檢查護照有效期', '購買旅遊保險', '預訂機票及住宿', '購買交通卡或通行證', '預約熱門餐廳及景點門票', '下載離線地圖'],
+    pack: [['證件及金錢', ['護照', '信用卡', '交通卡']], ['電子產品', ['手機充電器', '流動電源', '萬用轉換插頭']], ['衣物', ['舒適步行鞋', '雨傘']], ['盥洗及個人', ['牙刷及牙膏', '個人常用藥']]],
+    group: [['急救包', 1]]
+  }
+};
+/* add a template's items to the open trip (skips items whose text already exists) */
+function applyTemplate(key, what) {
+  const t = TEMPLATES[key]; if (!t) return 0;
+  let n = 0;
+  if (what !== 'pack') {
+    const have = new Set(T.all('todo').filter(x => !x.hidden).map(x => x.text));
+    for (const text of t.todo) if (!have.has(text)) { T.set('todo', uid(), { text, scope: 'g', who: '', due: '', done: false }); n++; }
+  }
+  if (what !== 'todo') {
+    const have = new Set(T.all('pack').filter(x => !x.hidden).map(x => x.name + '|' + x.scope));
+    for (const [cat, items] of t.pack) for (const name of items) if (!have.has(name + '|p')) { T.set('pack', uid(), { name, qty: '1', scope: 'p', cat, done: false, note: '' }); n++; }
+    for (const [name, qty] of t.group) if (!have.has(name + '|g')) { T.set('pack', uid(), { name, qty: String(qty), scope: 'g', who: '', cat: '', done: false, note: '' }); n++; }
+  }
+  return n;
+}
+
+/* accepts "abc123", ".../#/t/abc123/...", ".../#/j/abc123" */
+function tripCode(s) {
+  s = String(s || '').trim();
+  const m = s.match(/#\/(?:t|j|p)\/([a-z0-9-]+)/i);
+  return (m ? m[1] : s).toLowerCase();
+}
+const shareLink = id => location.origin + '/#/j/' + id;
+
+function topBar() {
+  return h('header', { class: 'top' }, h('a', { href: '#/', class: 'brand' }, 'TripFreeRider'), h('span', { class: 'grow' }),
+    h('a', { class: 'btn ghost', href: '#/', onclick: e => { const j = $('#join'); if (j) { e.preventDefault(); j.scrollIntoView({ behavior: 'smooth' }); $('#j-code').focus(); } } }, '以邀請碼加入'),
+    h('a', { class: 'btn pri', href: '#/new' }, '＋ 建立新旅程'));
+}
+
+function countdown(t) {
+  const today = D.today();
+  if (!D.valid(t.start)) return '';
+  const n = D.diff(today, t.start);
+  if (n > 0) return '出發前 ' + n + ' 天';
+  if (D.diff(today, t.end || t.start) >= 0) return '旅程進行中';
+  return '已完成';
+}
+
+/* ---------- login form (used on landing and #/j/<id>) ---------- */
+function joinForm(code) {
+  const err = h('p', { class: 'err small', role: 'alert' });
+  const c = h('input', { class: 'in', id: 'j-code', value: code || '', placeholder: '例如 k3xq9z2a', autocomplete: 'off', required: true });
+  const p = h('input', { class: 'in', id: 'j-pass', type: 'password', autocomplete: 'current-password', required: true });
+  const n = h('input', { class: 'in', id: 'j-name', value: LS.get('tfr.name', ''), placeholder: '同行者會看到這個名稱', maxlength: 30, required: true });
+  const btn = h('button', { class: 'btn pri', type: 'submit' }, '進入旅程');
+  return h('form', { class: 'card col join', id: 'join', onsubmit: async e => {
+    e.preventDefault(); err.textContent = '';
+    const id = tripCode(c.value);
+    if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(id)) { err.textContent = '旅程代碼格式不正確。'; return; }
+    if (!n.value.trim()) { err.textContent = '請輸入你的名稱。'; return; }
+    btn.disabled = true;
+    try {
+      const r = await rpc('tfr_login', { p_trip: id, p_pass: p.value, p_name: n.value.trim() });
+      if (!r || !r.ok) { err.textContent = '旅程代碼或密碼不正確。'; return; }
+      LS.set('tfr.name', n.value.trim());
+      MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role });
+      MY.put({ id: r.trip, role: r.role });
+      App.go('#/t/' + r.trip + '/overview');
+    } catch (x) { err.textContent = errText(x); } finally { btn.disabled = false; }
+  } },
+  h('h2', null, '加入旅程'), h('p', { class: 'muted small' }, '輸入同行者分享的旅程代碼及密碼。'),
+  field('旅程連結或代碼', c), field('旅程密碼', p), field('你的名稱', n), err, btn);
+}
+
+/* ---------- landing ---------- */
+PAGES.home = page => {
+  const mine = MY.list();
+  add(page, [
+    topBar(),
+    h('section', { class: 'hero' },
+      h('div', { class: 'intro' },
+        h('span', { class: 'k' }, '自由行規劃工具'),
+        h('h1', null, '與同行者一起規劃', h('br'), '每一段旅程'),
+        h('p', { class: 'muted', style: 'max-width:520px' }, '行程、日曆、待辦、行李、預算與地圖集中於同一處。毋須註冊帳戶，把旅程連結及密碼分享給同行者，即可共同編輯並即時同步。'),
+        h('div', { class: 'row wrap' }, h('a', { class: 'btn pri', href: '#/new' }, '建立新旅程'),
+          h('a', { class: 'btn', href: '#explore', onclick: e => { e.preventDefault(); $('#explore').scrollIntoView({ behavior: 'smooth' }); } }, '探索公開行程'))),
+      h('div', { class: 'join' }, joinForm(''))),
+    h('section', { class: 'col', style: 'margin-top:18px' },
+      h('div', { class: 'ph' }, h('div', null, h('h2', { style: 'font-size:16px' }, '我的旅程'), h('p', { class: 'muted small' }, '旅程記錄只儲存於此裝置，清除瀏覽器資料後需重新輸入密碼。'))),
+      h('div', { class: 'grid tripcards' },
+        mine.map(t => h('a', { class: 'card tcard', href: MY.session(t.id) ? '#/t/' + t.id + '/overview' : '#/j/' + t.id },
+          h('div', { class: 'row' }, h('span', { class: 'daypill' }, countdown(t) || '規劃中'), h('span', { class: 'grow' }),
+            !MY.session(t.id) ? h('span', { class: 'pill p' }, '需重新登入') : t.role === 'view' ? h('span', { class: 'pill' }, '只可檢視') : null),
+          h('h3', null, t.name || t.id),
+          h('span', { class: 'muted small' }, D.valid(t.start) ? D.range(t.start, t.end) + '・' + (D.diff(t.start, t.end) + 1) + ' 天' + (t.n ? '・' + t.n + ' 位成員' : '') : '代碼 ' + t.id))),
+        h('a', { class: 'card newcard', href: '#/new' }, h('b', { style: 'font-size:15px;color:var(--ink)' }, '＋ 建立新旅程'), h('span', { class: 'small' }, '可由範本開始，或複製公開行程')))),
+    exploreSection()
+  ]);
+};
+
+function exploreSection() {
+  const st = UI.explore = UI.explore || { q: '', f: 'all' };
+  const list = h('div', { class: 'grid', style: '--min:260px' }, h('p', { class: 'muted' }, '載入中…'));
+  const q = h('input', { class: 'in', type: 'search', placeholder: '搜尋目的地或旅程名稱', value: st.q, style: 'min-width:220px' });
+  const chips = h('div', { class: 'chips', role: 'tablist', 'aria-label': '篩選' });
+  const F = [['all', '全部'], ['drive', '自駕'], ['short', '7 天或以下'], ['long', '8 天或以上']];
+  let data = [];
+  const draw = () => {
+    chips.textContent = '';
+    add(chips, F.map(([v, l]) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': st.f === v ? 'true' : 'false', onclick: () => { st.f = v; draw(); } }, l)));
+    const rows = data.filter(t => st.f === 'all' || (st.f === 'drive' ? t.transport === '自駕' : st.f === 'short' ? t.days.length <= 7 : t.days.length >= 8));
+    list.textContent = '';
+    if (!rows.length) { list.append(h('p', { class: 'empty' }, data.length ? '沒有符合篩選的行程。' : '暫時未有公開行程。你可以在「成員與設定」申請公開自己的旅程。')); return; }
+    add(list, rows.map(t => {
+      const km = t.days.reduce((a, d) => a + (+d.km || 0), 0), n = t.days.reduce((a, d) => a + d.stops.length, 0);
+      return h('a', { class: 'card tcard', href: '#/p/' + t.id },
+        h('div', { class: 'row' }, h('span', { class: 'daypill' }, t.days.length + ' 天'), t.transport ? h('span', { class: 'pill' }, t.transport) : null),
+        h('h3', null, t.name || t.dest || '旅程'),
+        h('span', { class: 'muted small' }, [t.dest, t.month ? (+t.month.slice(5, 7)) + '月出發' : '', km ? '約 ' + km.toLocaleString() + ' 公里' : '', n + ' 個地點'].filter(Boolean).join('・')),
+        h('span', { class: 'small ell' }, t.days.slice(0, 4).map(d => d.title).filter(Boolean).join('・')),
+        t.budget ? h('span', { class: 'small' }, '每人約 ' + money(t.budget.lo, t.budget.cur) + ' – ' + Number(t.budget.hi).toLocaleString()) : null,
+        h('span', { class: 'tiny muted' }, t.author ? '由 ' + t.author + ' 分享' : '由匿名旅人分享'));
+    }));
+  };
+  const load = async () => {
+    try { data = await rpc('tfr_public_list', { p_q: st.q, p_offset: 0 }) || []; } catch (e) { data = []; list.textContent = ''; list.append(h('p', { class: 'muted' }, errText(e))); return; }
+    draw();
+  };
+  load();
+  return h('section', { id: 'explore', class: 'col', style: 'margin-top:22px' },
+    h('div', { class: 'ph' }, h('div', null, h('h2', { style: 'font-size:16px' }, '探索公開行程'),
+      h('p', { class: 'muted small', style: 'max-width:640px' }, '由其他旅人分享，可一鍵複製到你的旅程再修改。公開行程只顯示每日景點及路線；預約資料、待辦、行李、支出明細及成員資料一律不會公開。')),
+    h('form', { class: 'row', onsubmit: e => { e.preventDefault(); st.q = q.value; load(); } }, h('label', { class: 'sr' }, '搜尋目的地'), q, h('button', { class: 'btn', type: 'submit' }, '搜尋'))),
+    chips, list);
+}
+
+/* ---------- #/j/<id> ---------- */
+PAGES.join = (page, [id]) => {
+  if (MY.session(id)) { App.go('#/t/' + id + '/overview'); return; }
+  add(page, [topBar(), h('div', { style: 'max-width:420px;margin:24px auto;width:100%' }, joinForm(id))]);
+  setTimeout(() => $('#j-pass') && $('#j-pass').focus(), 50);
+};
+
+/* ---------- #/new ---------- */
+PAGES.create = page => {
+  const st = UI.create = UI.create || { step: 1, name: '', dest: '', start: '', end: '', cur: 'HKD', transport: '自駕', tpl: 'drive', me: LS.get('tfr.name', ''), people: [], pass: '', vpass: '' };
+  const err = h('p', { class: 'err small', role: 'alert' });
+  const bind = (k, a) => h('input', Object.assign({ class: 'in', value: st[k], oninput: e => { st[k] = e.target.value; } }, a || {}));
+  const sel = (k, opts) => h('select', { class: 'in', onchange: e => { st[k] = e.target.value; } }, opts.map(o => Array.isArray(o) ? h('option', { value: o[0], selected: st[k] === o[0] }, o[1]) : o));
+  let body;
+  if (st.step === 1) {
+    body = h('div', { class: 'col' },
+      h('div', { class: 'grid', style: '--min:220px' },
+        field('旅程名稱', bind('name', { placeholder: '例如：冰島環島九日', maxlength: 60 })),
+        field('目的地', bind('dest', { placeholder: '例如：冰島', maxlength: 40 })),
+        field('出發日期', bind('start', { type: 'date' })),
+        field('回程日期', bind('end', { type: 'date' })),
+        field('結算貨幣', sel('cur', ccyOptions(st.cur))),
+        field('交通方式', sel('transport', [['自駕', '自駕'], ['公共交通', '公共交通'], ['步行為主', '步行為主'], ['其他', '其他']]))),
+      h('h3', { style: 'margin-top:6px' }, '由範本開始'),
+      h('div', { class: 'grid', style: '--min:180px' }, [['none', '空白', '不加入任何項目']].concat(Object.keys(TEMPLATES).map(k => [k, TEMPLATES[k].label, TEMPLATES[k].desc])).map(([k, l, d]) =>
+        h('label', { class: 'card row top', style: 'cursor:pointer' + (st.tpl === k ? ';border-color:var(--pri);background:var(--priL)' : '') },
+          h('input', { type: 'radio', name: 'tpl', checked: st.tpl === k, onchange: () => { st.tpl = k; App.render(); } }),
+          h('span', null, h('b', null, l), h('span', { class: 'small muted', style: 'display:block' }, d))))),
+      h('p', { class: 'small muted' }, '想參考別人的行程？可到首頁「探索公開行程」直接複製。'));
+  } else if (st.step === 2) {
+    const nn = h('input', { class: 'in grow', placeholder: '新增成員名稱', maxlength: 30 });
+    const addP = () => { const v = nn.value.trim(); if (v && !st.people.includes(v) && v !== st.me) st.people.push(v); App.render(); setTimeout(() => $('#np') && $('#np').focus(), 0); };
+    nn.id = 'np';
+    nn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addP(); } });
+    body = h('div', { class: 'col' },
+      field('你的名稱', bind('me', { maxlength: 30, placeholder: '同行者會看到這個名稱' })),
+      h('h3', { style: 'margin-top:6px' }, '同行成員'),
+      h('p', { class: 'small muted' }, '先輸入名稱，方便分配待辦、行李及分帳。成員之後以連結及密碼加入時，輸入相同名稱即可。'),
+      h('ul', { class: 'list' }, st.people.map(n => h('li', null, avatar(n), h('span', { class: 'grow' }, n),
+        h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { st.people = st.people.filter(x => x !== n); App.render(); } }, '移除')))),
+      h('div', { class: 'row' }, nn, h('button', { type: 'button', class: 'btn', onclick: addP }, '新增')));
+  } else {
+    body = h('div', { class: 'col' },
+      h('p', { class: 'small muted' }, '旅程以密碼保護。任何人持有旅程代碼及密碼即可加入；你可另設「只供檢視」密碼。旅程頁面不會被搜尋器收錄。'),
+      field('編輯密碼（必填，最少 4 個字元）', bind('pass', { type: 'password', autocomplete: 'new-password' })),
+      field('檢視密碼（選填）', bind('vpass', { type: 'password', autocomplete: 'new-password' }), '持有檢視密碼的人只能查看，不能修改。'));
+  }
+  const next = () => {
+    err.textContent = '';
+    if (st.step === 1) {
+      if (!st.name.trim()) return err.textContent = '請輸入旅程名稱。';
+      if (!D.valid(st.start) || !D.valid(st.end)) return err.textContent = '請選擇出發及回程日期。';
+      if (D.diff(st.start, st.end) < 0) return err.textContent = '回程日期不能早於出發日期。';
+      if (D.diff(st.start, st.end) > 89) return err.textContent = '旅程最長 90 天。';
+    }
+    if (st.step === 2 && !st.me.trim()) return err.textContent = '請輸入你的名稱。';
+    st.step++; App.render();
+  };
+  const create = async btn => {
+    err.textContent = '';
+    if (st.pass.length < 4) return err.textContent = '編輯密碼最少 4 個字元。';
+    if (st.vpass && st.vpass.length < 4) return err.textContent = '檢視密碼最少 4 個字元。';
+    if (st.vpass && st.vpass === st.pass) return err.textContent = '檢視密碼不能與編輯密碼相同。';
+    btn.disabled = true;
+    try {
+      const meta = { name: st.name.trim(), dest: st.dest.trim(), start: st.start, end: st.end, cur: st.cur, transport: st.transport, people: st.people, budget: { total: 0, cats: {} } };
+      const r = await rpc('tfr_create', { p_pass: st.pass, p_name: st.me.trim(), p_meta: meta });
+      LS.set('tfr.name', st.me.trim());
+      MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role });
+      MY.put({ id: r.trip, name: meta.name, dest: meta.dest, start: meta.start, end: meta.end, n: st.people.length + 1, role: 'edit' });
+      if (st.vpass) await rpc('tfr_set_pass', { p_token: r.token, p_kind: 'view', p_new: st.vpass }).catch(() => toast('檢視密碼未能設定，可稍後於「成員與設定」再設定。', 'err'));
+      T.open(r.trip);
+      T.docs['meta/trip'] = { d: meta, r: 1, b: r.name, u: new Date().toISOString() };
+      const n = D.diff(st.start, st.end) + 1;
+      for (let i = 0; i < n; i++) T.set('day', 'd' + String(i + 1).padStart(2, '0'), { title: '', start: '09:00', note: '', stops: [] });
+      if (st.tpl !== 'none') applyTemplate(st.tpl);
+      UI.create = null;
+      App.go('#/t/' + r.trip + '/overview');
+      shareModal(r.trip, true);
+    } catch (x) { err.textContent = errText(x); btn.disabled = false; }
+  };
+  add(page, [
+    topBar(),
+    h('div', { class: 'card col', style: 'max-width:760px;width:100%;margin:8px auto;gap:14px;padding:18px 20px' },
+      h('div', { class: 'row between wrap' }, h('a', { href: '#/' }, '‹ 返回我的旅程'), h('span', { class: 'muted small' }, '步驟 ' + st.step + ' / 3')),
+      h('div', null, h('h1', null, '建立新旅程'), h('p', { class: 'muted' }, '只需填寫基本資料，其餘可於建立後隨時修改。')),
+      h('div', { class: 'steps' }, ['基本資料', '同行成員', '分享與私隱'].map((l, i) => h('span', { 'aria-current': st.step === i + 1 ? 'step' : null }, '第 ' + (i + 1) + ' 步 ' + l))),
+      body, err,
+      h('div', { class: 'row between' },
+        st.step > 1 ? h('button', { type: 'button', class: 'btn', onclick: () => { st.step--; App.render(); } }, '上一步') : h('span'),
+        st.step < 3 ? h('button', { type: 'button', class: 'btn pri', onclick: next }, '下一步') : h('button', { type: 'button', class: 'btn pri', onclick: e => create(e.currentTarget) }, '建立旅程')))
+  ]);
+};
+
+/* share dialog: link + code (password is never shown) */
+function shareModal(id, fresh) {
+  const link = shareLink(id);
+  const copy = txt => { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('已複製'), () => toast('請手動複製')); };
+  modal(fresh ? '旅程已建立' : '邀請同行者', h('div', { class: 'col' },
+    h('p', null, '把以下連結及密碼分享給同行者。對方打開連結後輸入密碼及自己的名稱即可加入。'),
+    field('旅程連結', h('div', { class: 'row' }, h('input', { class: 'in grow', readonly: true, value: link, onfocus: e => e.target.select() }), h('button', { type: 'button', class: 'btn', onclick: () => copy(link) }, '複製'))),
+    field('旅程代碼', h('div', { class: 'row' }, h('input', { class: 'in grow', readonly: true, value: id }), h('button', { type: 'button', class: 'btn', onclick: () => copy(id) }, '複製'))),
+    h('p', { class: 'small muted' }, '密碼不會顯示在這裏，請另行告知同行者。')), [{ label: '完成', cls: 'pri' }]);
+}
+
+/* ---------- #/p/<id> public trip ---------- */
+PAGES.public = async (page, [id]) => {
+  page.append(topBar());
+  const box = h('div', { class: 'col' }, h('p', { class: 'muted' }, '載入中…'));
+  page.append(box);
+  let t;
+  try { t = await rpc('tfr_public_get', { p_trip: id }); } catch (e) { box.textContent = ''; box.append(h('p', { class: 'err' }, errText(e))); return; }
+  box.textContent = '';
+  if (!t) { add(box, [h('h1', null, '找不到公開行程'), h('p', { class: 'muted' }, '此行程不存在，或已轉回私人。'), h('a', { href: '#/' }, '返回首頁')]); return; }
+  document.title = (t.name || '公開行程') + '・TripFreeRider';
+  const km = t.days.reduce((a, d) => a + (+d.km || 0), 0), nStops = t.days.reduce((a, d) => a + d.stops.length, 0);
+  const longest = t.days.reduce((m, d, i) => (+d.km || 0) > m[1] ? [i, +d.km] : m, [0, 0]);
+  const stays = new Set(t.days.map(d => d.stay).filter(Boolean));
+  const mapEl = h('div', { class: 'card pad0' });
+  MB.token().then(tok => {
+    if (!tok) return;
+    const u = MB.overviewUrl(tok, t.days, 960, 520);
+    if (u) mapEl.append(h('img', { class: 'mapimg', src: u, alt: '全程路線圖', loading: 'lazy', style: 'border-radius:0' }));
+  });
+  const copyLink = () => (navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject()).then(() => toast('已複製連結'), () => toast('請手動複製網址'));
+  add(box, [
+    h('a', { href: '#/', onclick: e => { e.preventDefault(); App.go('#/'); setTimeout(() => $('#explore') && $('#explore').scrollIntoView(), 300); } }, '‹ 返回探索公開行程'),
+    h('div', { class: 'ph' }, h('div', null, h('span', { class: 'pill g' }, '公開行程・唯讀'), h('h1', { style: 'margin-top:6px' }, t.name || '旅程'),
+      h('p', { class: 'sub' }, [t.days.length + ' 天', t.month ? (+t.month.slice(5, 7)) + '月出發' : '', t.transport, km ? '約 ' + km.toLocaleString() + ' 公里' : '', nStops + ' 個地點', t.author ? '由 ' + t.author + ' 分享' : '由匿名旅人分享'].filter(Boolean).join('・'))),
+    h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn', onclick: copyLink }, '複製連結'), h('button', { type: 'button', class: 'btn pri', onclick: () => copyPublic(t) }, '複製到我的旅程'))),
+    h('div', { class: 'split' },
+      h('div', { class: 'main' }, mapEl,
+        t.days.map((d, i) => h('article', { class: 'card col', style: 'gap:6px' },
+          h('div', { class: 'row wrap' }, h('b', null, '第 ' + (i + 1) + ' 天'), h('span', { class: 'b' }, d.title || ''), h('span', { class: 'grow' }),
+            d.km ? h('span', { class: 'muted small' }, '駕駛 ' + d.km + ' 公里・' + dur(d.min)) : null),
+          h('ol', { class: 'small', style: 'margin:0;padding-left:20px' }, d.stops.map(s => h('li', null, h('b', null, s.name), s.dur ? h('span', { class: 'muted' }, '・停留 ' + dur(s.dur)) : null, s.note ? h('div', { class: 'muted' }, s.note) : null))),
+          d.stay ? h('div', { class: 'small muted' }, '住宿：' + d.stay) : null))),
+      h('aside', { class: 'aside' },
+        t.budget ? h('div', { class: 'card' }, h('h2', null, '預算參考'), h('p', { style: 'font-size:16px;font-weight:700;margin-top:6px' }, '每人約 ' + money(t.budget.lo, t.budget.cur) + ' – ' + Number(t.budget.hi).toLocaleString()),
+          h('p', { class: 'small muted' }, '由分享者選擇以範圍顯示，不提供明細。')) : null,
+        h('div', { class: 'card' }, h('h2', null, '行程概況'), h('ul', { class: 'list small' },
+          longest[1] ? h('li', null, h('span', { class: 'grow' }, '最長車程'), '第 ' + (longest[0] + 1) + ' 天・' + longest[1] + ' 公里') : null,
+          stays.size ? h('li', null, h('span', { class: 'grow' }, '住宿地點'), stays.size + ' 處') : null,
+          h('li', null, h('span', { class: 'grow' }, '地點'), nStops + ' 個'))),
+        h('div', { class: 'card warn' }, h('h2', null, '此頁不包含'), h('p', { class: 'small', style: 'margin-top:4px' }, '預約編號、確認書、待辦、行李、支出明細、資訊頁內容及成員資料均不會公開。')))
+    )
+  ]);
+};
+
+function copyPublic(t) {
+  const nm = h('input', { class: 'in', value: t.name || '', maxlength: 60 });
+  const sd = h('input', { class: 'in', type: 'date' });
+  const me = h('input', { class: 'in', value: LS.get('tfr.name', ''), maxlength: 30 });
+  const pw = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
+  const err = h('p', { class: 'err small', role: 'alert' });
+  modal('複製此行程', h('div', { class: 'col' },
+    h('p', { class: 'small muted' }, '只會複製每日景點、次序及路線。複製後成為你自己的私人旅程，可自由修改。'),
+    field('旅程名稱', nm), field('新的出發日期', sd), field('你的名稱', me), field('編輯密碼（最少 4 個字元）', pw), err),
+  [{ label: '取消' }, { label: '確認複製', cls: 'pri', fn: async () => {
+    err.textContent = '';
+    if (!D.valid(sd.value)) { err.textContent = '請選擇出發日期。'; return false; }
+    if (!me.value.trim()) { err.textContent = '請輸入你的名稱。'; return false; }
+    if (pw.value.length < 4) { err.textContent = '密碼最少 4 個字元。'; return false; }
+    try {
+      const end = D.add(sd.value, Math.max(t.days.length, 1) - 1);
+      const meta = { name: nm.value.trim() || t.name || '旅程', dest: t.dest || '', start: sd.value, end, cur: (t.budget && t.budget.cur) || 'HKD', transport: t.transport || '', people: [], budget: { total: 0, cats: {} }, copiedFrom: t.id };
+      const r = await rpc('tfr_create', { p_pass: pw.value, p_name: me.value.trim(), p_meta: meta });
+      LS.set('tfr.name', me.value.trim());
+      MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role });
+      MY.put({ id: r.trip, name: meta.name, start: meta.start, end, n: 1, role: 'edit' });
+      T.open(r.trip);
+      T.docs['meta/trip'] = { d: meta, r: 1, b: r.name, u: new Date().toISOString() };
+      t.days.forEach((d, i) => T.set('day', 'd' + String(i + 1).padStart(2, '0'), {
+        title: d.title || '', start: '09:00', note: '', stay: d.stay ? { name: d.stay } : null,
+        stops: d.stops.map((s, j) => ({ id: uid(), name: s.name, lon: s.lon, lat: s.lat, dur: s.dur || 60, tag: '', note: s.note || '', done: false }))
+      }));
+      App.go('#/t/' + r.trip + '/itinerary');
+      toast('已複製到你的旅程');
+    } catch (x) { err.textContent = errText(x); return false; }
+  } }]);
+}
+
+'use strict';
+{ // block scope: helpers below stay private to this file (all p_*.js share one IIFE)
+/* Trip planning pages: overview (#/t/<id>/overview), itinerary (.../itinerary/<n>), calendar, map.
+   Pages are re-run from scratch after every data change; UI state lives in UI.<page>. */
+
+/* ---------- shared helpers ---------- */
+const TAGS = { need: ['須預約', 'need'], bk: ['已預約', 'bk'], opt: ['可選', 'opt'] };
+const tagEl = t => TAGS[t] ? h('span', { class: 'tag ' + TAGS[t][1] }, TAGS[t][0]) : null;
+const dayId = n => 'd' + String(n).padStart(2, '0');
+const dayData = d => { const o = Object.assign({}, d); delete o.id; delete o._by; delete o._at; return o; };
+const hasXY = p => !!(p && p.lon != null && p.lat != null && p.lon !== '' && isFinite(+p.lon) && isFinite(+p.lat));
+const kmTxt = km => (Math.round(km || 0)).toLocaleString('en-US') + ' 公里';
+/* todos the current member can see in full (group + own personal) */
+const myTodos = () => T.all('todo').filter(t => !t.hidden && (t.scope !== 'p' || t.owner === T.me));
+/* a coordinate inside day i (for search proximity) */
+function dayNear(days, i) {
+  const d = days[i] || {};
+  const c = [...(d.stops || [])].reverse().find(hasXY) || (hasXY(d.stay) && d.stay) || (hasXY(dayStart(days, i)) && dayStart(days, i));
+  if (c) return [c.lon, c.lat];
+  for (let k = 1; k < days.length; k++) for (const j of [i - k, i + k]) {
+    const x = days[j]; if (!x) continue;
+    const p = (x.stops || []).find(hasXY) || (hasXY(x.stay) && x.stay);
+    if (p) return [p.lon, p.lat];
+  }
+  return null;
+}
+
+/* Timeline of day i: start -> stops -> stay, with drive legs and clock times.
+   Legs: points = dayPoints(days, i) = [start?] + [stops with coords] + [stay?]; route.legs[k] joins points k and k+1,
+   so a leg is attached to every point with coords except the first one, counting only points with coords. */
+function dayPlan(days, i) {
+  const d = days[i] || {}, start = dayStart(days, i), pts = dayPoints(days, i), sig = routeSig(pts);
+  const r = d.route || null, fresh = !!(r && r.sig === sig && !r.err), legs = fresh ? (r.legs || []) : [];
+  const seq = [];
+  if (start) seq.push({ type: 'start', p: start });
+  (d.stops || []).forEach((s, k) => seq.push({ type: 'stop', p: s, k }));
+  if (d.stay && d.stay.name) seq.push({ type: 'stay', p: d.stay });
+  let n = -1, t = toMin(d.start || '09:00');
+  const t0 = t;
+  for (const x of seq) {
+    if (hasXY(x.p)) { if (n >= 0 && legs[n]) x.leg = legs[n]; n++; }
+    if (x.type === 'start') { x.arr = t; continue; }
+    if (x.leg) t += +x.leg[1] || 0;
+    x.arr = t;
+    if (x.type === 'stop') t += +x.p.dur || 0;
+  }
+  return {
+    seq, start, end: t, t0, pts, sig, fresh, err: r && r.sig === sig && r.err,
+    stale: pts.length >= 2 && !fresh && !(r && r.sig === sig),
+    km: fresh ? +r.km || 0 : 0, min: fresh ? +r.min || 0 : 0,
+    nStops: (d.stops || []).length
+  };
+}
+const tripKm = days => days.reduce((a, d) => a + ((d.route && +d.route.km) || 0), 0);
+
+/* ---------- overview ---------- */
+PAGES.overview = page => {
+  const m = T.meta(), days = T.days(), today = D.today(), id = T.id;
+  const ppl = T.people(), nP = Math.max(1, ppl.length);
+  /* countdown */
+  let cd;
+  const toGo = D.valid(m.start) ? D.diff(today, m.start) : null;
+  if (toGo == null) cd = h('div', { class: 'v' }, '未定');
+  else if (toGo > 0) cd = h('div', { class: 'v' }, toGo.toLocaleString('en-US') + ' ', h('small', null, '天'));
+  else if (D.diff(today, m.end || m.start) >= 0) cd = h('div', { class: 'v' }, '旅程進行中');
+  else cd = h('div', { class: 'v' }, '已完成');
+  /* todos */
+  const mine = myTodos(), done = mine.filter(t => t.done).length;
+  /* budget */
+  const cur = m.cur || 'HKD', spent = T.all('exp').filter(e => !e.hidden && (e.split || 'all') === 'all').reduce((a, e) => a + (+e.base || 0), 0);
+  const total = +(m.budget && m.budget.total) || 0;
+  const km = tripKm(days);
+  const stats = h('div', { class: 'ov-stats' },
+    h('div', { class: 'card stat' }, h('div', { class: 'k' }, toGo > 0 ? '距離出發' : '旅程狀態'), cd,
+      D.valid(m.start) ? h('div', { class: 's' }, D.range(m.start, m.end)) : null),
+    h('div', { class: 'card stat' }, h('div', { class: 'k' }, '總車程'), h('div', { class: 'v' }, '約 ' + Math.round(km).toLocaleString('en-US') + ' ', h('small', null, '公里')),
+      h('div', { class: 's' }, days.length + ' 天・' + days.reduce((a, d) => a + (d.stops || []).length, 0) + ' 個景點')),
+    h('a', { class: 'card stat', href: '#/t/' + id + '/checklist' }, h('div', { class: 'k' }, '待辦完成'), h('div', { class: 'v' }, done + ' / ' + mine.length),
+      h('div', { class: 'prog', style: 'margin-top:4px' }, h('i', { style: 'width:' + (mine.length ? Math.round(done / mine.length * 100) : 0) + '%' }))),
+    h('a', { class: 'card stat', href: '#/t/' + id + '/budget' }, h('div', { class: 'k' }, '預算已用'), h('div', { class: 'v' }, money(spent, cur)),
+      h('div', { class: 's' }, total ? '預算 ' + money(total, cur) + '・每人 ' + money(total / nP, cur) : '未設定預算・每人約 ' + money(spent / nP, cur))));
+
+  /* whole-trip static map (one image) */
+  const mapBox = h('a', { class: 'card pad0 ov-map', href: '#/t/' + id + '/map', 'aria-label': '在地圖中查看全程路線' });
+  if (days.some(d => (d.route && d.route.poly) || (d.stops || []).some(hasXY))) {
+    MB.token().then(tok => {
+      const u = tok && MB.overviewUrl(tok, days, 960, 360);
+      if (u) mapBox.prepend(h('img', { class: 'mapimg', src: u, alt: '全程路線圖', loading: 'lazy', width: 960, height: 360 }));
+      else mapBox.prepend(h('p', { class: 'empty' }, '未能載入地圖。'));
+    });
+  } else mapBox.append(h('p', { class: 'empty' }, '加入景點後會在這裏顯示全程路線圖。'));
+  mapBox.append(h('div', { class: 'row between small cap' }, h('span', null, '全程路線・約 ' + kmTxt(km)), h('span', { class: 'lnk' }, '開啟地圖')));
+
+  /* needs attention: open todos + stops that still need booking */
+  const need = mine.filter(t => !t.done).map(t => ({ kind: t.scope === 'p' ? 'p' : 'g', text: t.text, due: t.due || '', href: '#/t/' + id + '/checklist' }));
+  days.forEach((d, i) => (d.stops || []).forEach(s => {
+    if (s.tag === 'need' && !s.done) need.push({ kind: 'b', text: '預約 ' + s.name + '（第 ' + (i + 1) + ' 天）', due: T.dayDate(i), href: '#/t/' + id + '/itinerary/' + (i + 1), book: 1 });
+  }));
+  need.sort((a, b) => (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0);
+  const dueTxt = x => x.book ? '尚未預約' : x.due ? (x.due < today ? '已過期・' : '') + D.md(x.due) + '前' : '未設期限';
+  const todoCard = h('section', { class: 'card col ov-need' },
+    h('div', { class: 'row between' }, h('h2', null, '需要處理'), h('a', { class: 'small', href: '#/t/' + id + '/checklist' }, '全部待辦')),
+    need.length ? h('ul', { class: 'list' }, need.slice(0, 6).map(x => h('li', null,
+      h('span', { class: 'pill ' + (x.kind === 'p' ? 'p' : 'g') }, x.kind === 'p' ? '個人' : x.kind === 'b' ? '預約' : '全團'),
+      h('a', { class: 'grow plain', href: x.href }, x.text),
+      h('span', { class: 'small muted nowrap' + (x.due && x.due < today && !x.book ? ' err' : '') }, dueTxt(x)))))
+      : h('p', { class: 'empty' }, mine.length ? '所有待辦已完成。' : '未有待辦事項。'));
+
+  /* member progress (personal todos; others' items arrive redacted with done flag only) */
+  const all = T.all('todo');
+  const prog = h('div', { class: 'card' }, h('h2', null, '成員進度'),
+    h('div', { class: 'col', style: 'gap:2px;margin-top:6px' }, ppl.map(n => {
+      const its = all.filter(t => t.scope === 'p' && t.owner === n), dn = its.filter(t => t.done).length;
+      return h('div', { class: 'row mp' }, avatar(n, 24), h('span', { class: 'ell', style: 'width:64px' }, n),
+        h('span', { class: 'prog grow' }, h('i', { style: 'width:' + (its.length ? Math.round(dn / its.length * 100) : 0) + '%;background:' + colorOf(n) })),
+        h('span', { class: 'small muted nowrap', style: 'min-width:64px;text-align:right' }, its.length ? '個人 ' + dn + '/' + its.length : '未有項目'));
+    })));
+  const weather = h('div', { class: 'card' }, h('h2', null, '天氣'),
+    h('p', { class: 'small muted', style: 'margin-top:4px' }, (m.dest ? m.dest + '的' : '') + '天氣預報一般只涵蓋未來約 10 天，請於出發前一星期左右查看當地氣象部門的預報，再決定衣物及行程安排。'));
+
+  /* day overview */
+  const dayGrid = h('div', { class: 'ov-days' }, days.length ? days.map((d, i) => {
+    const pl = dayPlan(days, i);
+    return h('a', { class: 'card ov-day', href: '#/t/' + id + '/itinerary/' + (i + 1) },
+      h('span', { class: 'dn' }, '第 ' + (i + 1) + ' 天・' + D.short(T.dayDate(i))),
+      h('b', null, d.title || '未命名'),
+      h('span', { class: 'tiny muted' }, [pl.km ? kmTxt(pl.km) : '', pl.nStops + ' 個景點', d.stay && d.stay.name ? d.stay.name : ''].filter(Boolean).join('・')));
+  }) : h('p', { class: 'empty' }, '未有行程日子。', T.canEdit ? h('a', { href: '#/t/' + id + '/itinerary' }, '前往行程新增') : null));
+
+  add(page, [
+    pageHead('總覽', (m.name || '旅程') + (D.valid(m.start) ? '・' + D.range(m.start, m.end) : ''),
+      h('button', { type: 'button', class: 'btn noprint', onclick: () => window.print() }, '匯出 PDF'),
+      h('button', { type: 'button', class: 'btn pri noprint', onclick: () => shareModal(T.id) }, '邀請同行者')),
+    stats,
+    h('div', { class: 'split' },
+      h('div', { class: 'main' }, todoCard, mapBox),
+      h('div', { class: 'aside' }, prog, weather)),
+    h('section', { class: 'col' },
+      h('div', { class: 'row between' }, h('h2', null, '每日概覽'), h('a', { class: 'small', href: '#/t/' + id + '/itinerary' }, '查看完整行程')),
+      dayGrid),
+    feedCard(days)
+  ]);
+};
+
+/* latest activity across all collections */
+function feedCard(days) {
+  const rows = [];
+  for (const k in T.docs) {
+    const x = T.docs[k]; if (!x || !x.d || !x.u) continue;
+    const c = k.slice(0, k.indexOf('/')), i = k.slice(c.length + 1), d = x.d;
+    let what = '';
+    if (c === 'day') { const n = days.findIndex(y => y.id === i); what = '更新了第 ' + (n + 1) + ' 天' + (d.title ? '「' + d.title + '」' : ''); }
+    else if (c === 'meta') what = '更新了旅程資料';
+    else if (c === 'todo') what = d.hidden ? '更新了個人待辦' : (d.done ? '完成了待辦：' : '更新了待辦：') + (d.text || '');
+    else if (c === 'pack') what = d.hidden ? '更新了個人行李' : (d.done ? '收拾了行李：' : '更新了行李：') + (d.name || '');
+    else if (c === 'exp') what = d.hidden ? '更新了個人支出' : '記錄了支出：' + (d.item || '') + (d.amt ? ' ' + money(d.amt, d.ccy || T.meta().cur) : '');
+    else if (c === 'info') what = '更新了資訊：' + (d.title || '');
+    else continue;
+    rows.push({ who: x.b || '成員', what, u: x.u });
+  }
+  rows.sort((a, b) => a.u < b.u ? 1 : a.u > b.u ? -1 : 0);
+  return h('section', { class: 'card' }, h('h2', null, '最近動態'),
+    rows.length ? h('ul', { class: 'list feed' }, rows.slice(0, 8).map(r => h('li', null,
+      avatar(r.who, 20), h('b', null, r.who), h('span', { class: 'grow' }, r.what), h('span', { class: 'muted tiny nowrap' }, agoIso(r.u)))))
+      : h('p', { class: 'empty' }, '暫時未有動態。'));
+}
+
+/* ---------- itinerary ---------- */
+const CAR = 'M5 16l1.5-5h11L19 16M5 16h14v3H5zM7.5 19v1.5M16.5 19v1.5';
+const BED = 'M3 20V9l9-5 9 5v11M3 20h18M9 20v-6h6v6';
+const legTxt = l => l ? kmTxt(l[0]) + '・' + dur(l[1]) : '';
+const MAPW = 640, MAPH = 400;            // fixed static map size => stable, cacheable URL
+
+PAGES.itinerary = (page, args) => {
+  const st = UI.itin = UI.itin || { day: 0, edit: false, s: null };
+  const days = T.days(), id = T.id, ed = T.canEdit;
+  if (args && args[0] && /^\d+$/.test(args[0])) st.day = +args[0] - 1;
+  st.day = clamp(st.day || 0, 0, Math.max(0, days.length - 1));
+  if (!ed) st.edit = false;
+  const i = st.day, d = days[i];
+  const editBtn = ed ? h('button', { type: 'button', class: 'btn noprint' + (st.edit ? ' pri' : ''), 'aria-pressed': st.edit ? 'true' : 'false', onclick: () => { st.edit = !st.edit; st.s = null; App.render(); } }, st.edit ? '完成編輯' : '編輯') : null;
+  page.append(pageHead('行程', '點選日子查看當日安排；車程按實際道路計算' + (ed ? '，按「編輯」可調整景點及次序。' : '。'),
+    h('a', { class: 'btn noprint', href: '#/t/' + id + '/calendar' }, '日曆檢視'),
+    h('button', { type: 'button', class: 'btn noprint', onclick: () => window.print() }, '列印'), editBtn));
+  if (!ed) page.append(readOnlyNote());
+  if (!days.length) {
+    page.append(h('div', { class: 'card empty' }, h('p', null, '未有行程日子。'),
+      ed ? h('button', { type: 'button', class: 'btn pri', style: 'margin-top:10px', onclick: () => addDay() }, '＋ 新增第一天') : null));
+    return;
+  }
+  /* day tabs */
+  page.append(h('div', { class: 'daytabs noprint', role: 'tablist', 'aria-label': '選擇日子' },
+    days.map((x, k) => h('a', { class: 'daytab', role: 'tab', href: '#/t/' + id + '/itinerary/' + (k + 1), 'aria-selected': k === i ? 'true' : 'false', title: x.title || '' },
+      h('span', null, '第 ' + (k + 1) + ' 天'), h('b', null, D.short(T.dayDate(k))))),
+    ed ? h('button', { type: 'button', class: 'daytab add', onclick: () => addDay(), title: '在最後加入一天' }, h('span', null, '新增'), h('b', null, '＋')) : null));
+
+  const pl = dayPlan(days, i), date = T.dayDate(i);
+  const routed = Promise.resolve(MB.ensureRoute(i)).catch(() => { });
+  const upd = o => T.update('day', d.id, o);
+  const stops = d.stops || [];
+  const setStops = arr => upd({ stops: arr });
+
+  /* header of the day */
+  const head = h('div', { class: 'row between top wrap' },
+    h('div', { class: 'grow' },
+      h('div', { class: 'dn' }, '第 ' + (i + 1) + ' 天・' + D.md(date) + D.wd(date)),
+      st.edit ? h('input', { class: 'in title-in', value: d.title || '', placeholder: '當日標題，例如「黃金圈」', maxlength: 80, 'aria-label': '當日標題', onchange: e => upd({ title: e.target.value.trim() }) })
+        : h('h2', { class: 'daytitle' }, d.title || '未命名')),
+    h('div', { class: 'daystats' },
+      h('span', null, '出發 ', st.edit ? h('input', { class: 'in sm', type: 'time', value: d.start || '09:00', 'aria-label': '出發時間', onchange: e => upd({ start: e.target.value || '09:00' }) }) : h('b', null, hm(pl.t0))),
+      h('span', null, '完結 ', h('b', null, hm(pl.end))),
+      h('span', null, '車程 ', h('b', null, pl.fresh ? dur(pl.min) : '—')),
+      h('span', null, '距離 ', h('b', null, pl.fresh ? kmTxt(pl.km) : '—'))));
+  const warn = pl.stale ? h('p', { class: 'note' }, ed ? '路線計算中…（景點有變，正在按實際道路重新計算車程）' : '路線尚未更新，車程會在可編輯的成員開啟此頁後重新計算。')
+    : pl.err ? h('p', { class: 'note' }, '未能按道路計算這一天的路線，請檢查景點位置。') : null;
+  const note = st.edit ? h('textarea', { class: 'in', rows: 2, placeholder: '當日備註（例如集合時間、注意事項）', 'aria-label': '當日備註', onchange: e => upd({ note: e.target.value.trim() }) }, d.note || '')
+    : d.note ? h('p', { class: 'daynote' }, d.note) : null;
+
+  /* timeline */
+  const legRow = x => x.leg ? h('div', { class: 'leg' }, icon(CAR, 14), '駕駛 ' + legTxt(x.leg)) : null;
+  const tl = h('ol', { class: 'tl' });
+  for (const x of pl.seq) {
+    if (x.type === 'start') {
+      tl.append(h('li', { class: 'tl-start' }, h('div', { class: 'tm' }, h('b', null, hm(x.arr))), h('span', { class: 'dot s', 'aria-hidden': 'true' }),
+        h('div', { class: 'grow' }, h('div', { class: 'small muted' }, i === 0 || d.from ? '出發地點' : '由前一晚住宿出發'), h('b', null, x.p.name || '出發地點')),
+        st.edit && d.from ? h('button', { type: 'button', class: 'btn link sm noprint', onclick: () => upd({ from: null }) }, '移除') : null));
+      continue;
+    }
+    if (x.type === 'stay') continue;
+    const s = x.p, k = x.k;
+    tl.append(h('li', null, legRow(x),
+      h('div', { class: 'stop' + (s.done ? ' isdone' : '') },
+        h('div', { class: 'tm' }, h('b', null, hm(x.arr)), h('div', { class: 'tiny muted' }, s.dur ? dur(s.dur) : '')),
+        h('span', { class: 'dot ' + (s.tag || ''), 'aria-hidden': 'true' }, k + 1),
+        h('div', { class: 'grow' },
+          h('div', { class: 'row wrap', style: 'gap:6px' }, h('b', { class: 'sname' }, s.name), tagEl(s.tag),
+            hasXY(s) ? null : h('span', { class: 'tag opt', title: '沒有座標，不計算車程' }, '未定位')),
+          s.note ? h('div', { class: 'small muted' }, s.note) : null),
+        h('label', { class: 'done small muted' }, h('input', { type: 'checkbox', checked: !!s.done, disabled: !ed, onchange: e => setStops(stops.map(y => y.id === s.id ? Object.assign({}, y, { done: e.target.checked }) : y)) }), '已去'),
+        st.edit ? h('div', { class: 'row ops noprint' },
+          h('button', { type: 'button', class: 'btn icon ghost', 'aria-label': '上移 ' + s.name, disabled: k === 0, onclick: () => setStops(swap(stops, k, k - 1)) }, '↑'),
+          h('button', { type: 'button', class: 'btn icon ghost', 'aria-label': '下移 ' + s.name, disabled: k === stops.length - 1, onclick: () => setStops(swap(stops, k, k + 1)) }, '↓'),
+          h('button', { type: 'button', class: 'btn sm', onclick: () => editStop(d, s) }, '編輯'),
+          h('button', { type: 'button', class: 'btn sm danger', onclick: () => confirmBox('刪除景點', '確定刪除「' + s.name + '」？', '刪除', () => setStops(stops.filter(y => y.id !== s.id)), true) }, '刪除')) : null)));
+  }
+  if (!stops.length) tl.append(h('li', { class: 'empty small' }, ed ? '這一天未有景點，按「編輯」加入。' : '這一天未有景點。'));
+  const stayX = pl.seq.find(x => x.type === 'stay');
+  const stayRow = h('div', { class: 'stayrow' }, icon(BED, 18),
+    h('div', { class: 'grow' }, h('div', { class: 'tiny' }, (i === days.length - 1 ? '終點' : '住宿') + (stayX && stayX.leg ? '・駕駛 ' + legTxt(stayX.leg) : '')),
+      h('b', null, d.stay && d.stay.name ? d.stay.name : '未設定住宿'),
+      d.stay && d.stay.name && !hasXY(d.stay) ? h('span', { class: 'tiny' }, '（未定位）') : null),
+    stayX ? h('span', { class: 'small' }, '約 ' + hm(stayX.arr) + ' 抵達') : null,
+    st.edit && d.stay ? h('button', { type: 'button', class: 'btn link sm noprint', onclick: () => upd({ stay: null }) }, '移除') : null);
+
+  const totals = h('p', { class: 'small muted totals' }, '駕駛 ' + (pl.fresh ? kmTxt(pl.km) + '・' + dur(pl.min) : '—') + '，景點 ' + stops.length + ' 個，預計結束 ' + hm(pl.end));
+  const main = h('section', { class: 'card col daycard' }, head, warn, note, tl, stayRow, totals,
+    st.edit ? searchBox(days, i) : null,
+    st.edit ? dayOps(days, i) : null);
+
+  /* aside: static map + todos of the day */
+  const mapA = h('a', { class: 'card pad0 daymap', href: '#/t/' + id + '/map', onclick: () => { UI.map = UI.map || {}; UI.map.day = i; } });
+  /* wait for a pending route recalculation: if it updates the day the page re-renders and this element is dropped,
+     so only one image (with the final route) is requested */
+  routed.then(() => mapA.isConnected ? MB.token() : null).then(tok => {
+    if (!mapA.isConnected) return;
+    const u = tok && MB.staticUrl(tok, d, dayStart(days, i), MAPW, MAPH);
+    if (u) mapA.prepend(h('img', { class: 'mapimg', src: u, alt: '第 ' + (i + 1) + ' 天路線圖', loading: 'lazy', width: MAPW, height: MAPH }));
+    else mapA.prepend(h('div', { class: 'mapph' }, '加入有位置的景點後會顯示路線圖'));
+  });
+  mapA.append(h('div', { class: 'row between small cap' }, h('span', null, '在地圖中查看當日路線'), h('span', { class: 'lnk' }, '開啟')));
+  const dts = myTodos().filter(t => t.due === date);
+  const todoBox = h('div', { class: 'card col', style: 'gap:6px' }, h('h3', null, '當日待辦'),
+    dts.length ? dts.map(t => h('label', { class: 'row top' }, h('input', { type: 'checkbox', checked: !!t.done, disabled: !ed, onchange: e => T.update('todo', t.id, { done: e.target.checked }) }),
+      h('span', { class: 'grow' + (t.done ? ' done-text' : '') }, t.text), h('span', { class: 'pill ' + (t.scope === 'p' ? 'p' : 'g') }, t.scope === 'p' ? '個人' : '全團')))
+      : h('p', { class: 'small muted' }, '沒有以這一天為期限的待辦。'),
+    h('a', { class: 'small', href: '#/t/' + id + '/checklist' }, '於待辦清單新增'));
+  const need = stops.filter(s => s.tag === 'need');
+  page.append(h('div', { class: 'split' }, h('div', { class: 'main' }, main), h('aside', { class: 'aside' }, mapA, todoBox,
+    need.length ? h('div', { class: 'card warn' }, h('h3', null, '須預約'), h('ul', { class: 'small', style: 'margin:4px 0 0;padding-left:18px' }, need.map(s => h('li', null, s.name)))) : null)));
+};
+const swap = (a, x, y) => { const b = a.slice(); [b[x], b[y]] = [b[y], b[x]]; return b; };
+
+function editStop(d, s) {
+  const nm = h('input', { class: 'in', value: s.name || '', maxlength: 80 });
+  const du = h('input', { class: 'in', type: 'number', min: 0, max: 1440, step: 5, value: s.dur || 0 });
+  const tg = h('select', { class: 'in' }, [['', '一般'], ['need', '須預約'], ['bk', '已預約'], ['opt', '可選']].map(([v, l]) => h('option', { value: v, selected: (s.tag || '') === v }, l)));
+  const no = h('textarea', { class: 'in', rows: 3, maxlength: 500 }, s.note || '');
+  modal('編輯景點', h('div', { class: 'col' }, field('名稱', nm), h('div', { class: 'row' }, field('停留（分鐘）', du), field('標籤', tg)), field('備註', no),
+    hasXY(s) ? h('p', { class: 'tiny muted' }, '位置：' + (+s.lat).toFixed(4) + ', ' + (+s.lon).toFixed(4)) : h('p', { class: 'tiny muted' }, '此景點未有位置，不會計入車程。')),
+  [{ label: '取消' }, { label: '儲存', cls: 'pri', fn: () => {
+    if (!nm.value.trim()) { nm.focus(); return false; }
+    const cur = T.doc('day', d.id); if (!cur) return;
+    T.update('day', d.id, { stops: (cur.stops || []).map(y => y.id === s.id ? Object.assign({}, y, { name: nm.value.trim(), dur: clamp(Math.round(+du.value || 0), 0, 1440), tag: tg.value, note: no.value.trim() }) : y) });
+  } }]);
+}
+
+/* place search (Mapbox Search Box, only on submit) for: stop / stay / from */
+function searchBox(days, i) {
+  const st = UI.itin, d = days[i];
+  const s = st.s && st.s.day === d.id ? st.s : (st.s = { day: d.id, mode: 'stop', q: '', res: null, busy: false });
+  const modes = [['stop', '加入景點'], ['stay', '設定住宿']];
+  if (i === 0 || d.from) modes.push(['from', '設定出發地點']);
+  const q = h('input', { class: 'in grow', type: 'search', value: s.q, placeholder: s.mode === 'stop' ? '搜尋地點，例如 Gullfoss' : '搜尋酒店或地點名稱', 'aria-label': '搜尋地點', oninput: e => { s.q = e.target.value; } });
+  const put = p => {
+    const cur = T.doc('day', d.id); if (!cur) return;
+    if (s.mode === 'stop') T.update('day', d.id, { stops: (cur.stops || []).concat([Object.assign({ id: uid(), name: p.name, dur: 60, tag: '', note: '', done: false }, hasXY(p) ? { lon: p.lon, lat: p.lat } : {})]) });
+    else T.update('day', d.id, { [s.mode]: Object.assign({ name: p.name }, hasXY(p) ? { lon: p.lon, lat: p.lat } : {}) });
+    toast(s.mode === 'stop' ? '已加入「' + p.name + '」' : '已更新');
+    s.res = null; s.q = '';
+    App.render();
+  };
+  const go = async e => {
+    e.preventDefault();
+    if (!s.q.trim() || s.busy) return;
+    s.busy = true; s.err = ''; App.render();
+    try { s.res = await MB.search(s.q, dayNear(T.days(), i)); } catch (x) { s.res = []; s.err = '搜尋失敗，請檢查網絡連線。'; }
+    s.busy = false; App.render();
+  };
+  return h('div', { class: 'card info col addbox noprint' },
+    h('div', { class: 'row wrap between' }, h('h3', null, '加入或設定地點'), seg(modes, s.mode, v => { s.mode = v; s.res = null; App.render(); }, '選擇用途')),
+    h('form', { class: 'row', onsubmit: go }, q, h('button', { type: 'submit', class: 'btn pri', disabled: s.busy }, s.busy ? '搜尋中…' : '搜尋')),
+    s.err ? h('p', { class: 'err small' }, s.err) : null,
+    s.res ? (s.res.length ? h('ul', { class: 'list results' }, s.res.map(r => h('li', null,
+      h('div', { class: 'grow' }, h('b', null, r.name), h('div', { class: 'tiny muted ell' }, r.addr || r.kind || '')),
+      h('button', { type: 'button', class: 'btn sm pri', onclick: () => put(r) }, s.mode === 'stop' ? '加入' : '選用')))) : h('p', { class: 'small muted' }, '找不到地點，可改用其他關鍵字。')) : null,
+    h('button', { type: 'button', class: 'btn link sm', style: 'align-self:flex-start', onclick: () => { const v = q.value.trim(); if (!v) { q.focus(); toast('請先輸入名稱'); return; } put({ name: v }); } }, s.mode === 'stop' ? '只以名稱加入（不定位）' : '只以名稱設定（不定位）'),
+    h('p', { class: 'tiny muted' }, '搜尋只在按下「搜尋」時進行。未定位的地點不會計算車程。'));
+}
+
+/* day operations: move, delete (keep ids d01..dNN contiguous), add at the end */
+function dayOps(days, i) {
+  const n = days.length;
+  return h('div', { class: 'row wrap dayops noprint' },
+    h('span', { class: 'small muted grow' }, '整天操作'),
+    h('button', { type: 'button', class: 'btn sm', disabled: i === 0, onclick: () => moveDay(i, -1) }, '← 與前一天對調'),
+    h('button', { type: 'button', class: 'btn sm', disabled: i === n - 1, onclick: () => moveDay(i, 1) }, '與後一天對調 →'),
+    h('button', { type: 'button', class: 'btn sm danger', onclick: () => confirmBox('刪除第 ' + (i + 1) + ' 天', '這一天的景點、住宿及備註會一併刪除，之後的日子會順延提前一天。', '刪除', () => delDay(i), true) }, '刪除這一天'));
+}
+function setEnd(n) {
+  const m = T.meta();
+  if (D.valid(m.start)) { const end = D.add(m.start, Math.max(1, n) - 1); if (m.end !== end) T.update('meta', 'trip', { end }); }
+}
+function addDay() {
+  const days = T.days(), n = days.length;
+  const last = days[n - 1];
+  T.set('day', dayId(n + 1), { title: '', start: (last && last.start) || '09:00', note: '', stay: null, stops: [] });
+  setEnd(n + 1);
+  UI.itin = Object.assign(UI.itin || {}, { day: n, edit: true, s: null });
+  App.go('#/t/' + T.id + '/itinerary/' + (n + 1));
+}
+function moveDay(i, dir) {
+  const days = T.days(), a = days[i], b = days[i + dir];
+  if (!a || !b) return;
+  T.set('day', a.id, dayData(b));
+  T.set('day', b.id, dayData(a));
+  UI.itin.s = null;
+  App.go('#/t/' + T.id + '/itinerary/' + (i + dir + 1));
+}
+function delDay(i) {
+  const days = T.days(), n = days.length;
+  for (let j = i; j < n - 1; j++) T.set('day', days[j].id, dayData(days[j + 1]));
+  T.del('day', days[n - 1].id);
+  setEnd(n - 1);
+  UI.itin.s = null;
+  App.go('#/t/' + T.id + '/itinerary/' + Math.max(1, Math.min(i + 1, n - 1)));
+}
+
+/* ---------- calendar ---------- */
+const WK = ['一', '二', '三', '四', '五', '六', '日'];          // Monday first
+/* everything the calendar shows, keyed by date */
+function calData(f) {
+  const days = T.days(), byDate = {};
+  const at = k => byDate[k] || (byDate[k] = { day: -1, todos: [] });
+  if (f.t) days.forEach((d, i) => { const k = T.dayDate(i); at(k).day = i; });
+  for (const t of myTodos()) {
+    if (!D.valid(t.due)) continue;
+    if (t.scope === 'p' ? !f.p : !f.g) continue;
+    at(t.due).todos.push(t);
+  }
+  return { days, byDate };
+}
+PAGES.calendar = page => {
+  const m = T.meta(), id = T.id;
+  const st = UI.calendar = UI.calendar || { view: 'month', ym: (D.valid(m.start) ? m.start : D.today()).slice(0, 7), f: { t: true, g: true, p: true } };
+  const { days, byDate } = calData(st.f);
+  const today = D.today();
+  const chk = (k, label) => h('label', { class: 'calf' }, h('input', { type: 'checkbox', checked: !!st.f[k], onchange: e => { st.f[k] = e.target.checked; App.render(); } }), label);
+  add(page, [
+    pageHead('日曆', '每日行程與待辦期限集中顯示，可切換為時間軸。',
+      seg([['month', '月曆'], ['line', '時間軸']], st.view, v => { st.view = v; App.render(); }, '檢視方式'),
+      h('button', { type: 'button', class: 'btn', onclick: () => exportIcs(st.f) }, '匯出日曆 (.ics)')),
+    h('div', { class: 'row wrap calbar small' }, h('span', { class: 'muted' }, '顯示：'), chk('t', '行程'), chk('g', '全團待辦'), chk('p', '我的個人待辦'),
+      h('span', { class: 'grow' }),
+      h('span', { class: 'lg' }, h('i', { class: 'ci t' }), '行程'), h('span', { class: 'lg' }, h('i', { class: 'ci g' }), '全團待辦'), h('span', { class: 'lg' }, h('i', { class: 'ci p' }), '個人待辦'))
+  ]);
+  const todoChip = t => h('a', { class: 'ci ' + (t.scope === 'p' ? 'p' : 'g') + (t.done ? ' isdone' : ''), href: '#/t/' + id + '/checklist', title: (t.scope === 'p' ? '個人・' : '全團・') + t.text }, t.text);
+  if (st.view === 'month') {
+    const [y, mo] = st.ym.split('-').map(Number);
+    const first = st.ym + '-01', startW = (D.p(first).getUTCDay() + 6) % 7;
+    const dim = D.diff(first, D.add(D.s(new Date(Date.UTC(y, mo, 1))), 0));
+    const weeks = Math.ceil((startW + dim) / 7);
+    const shift = n => { const x = new Date(Date.UTC(y, mo - 1 + n, 1)); st.ym = D.s(x).slice(0, 7); App.render(); };
+    const grid = h('div', { class: 'calgrid' }, WK.map(w => h('div', { class: 'wk' }, w)));
+    for (let c = 0; c < weeks * 7; c++) {
+      const k = D.add(first, c - startW), inM = k.slice(0, 7) === st.ym, x = byDate[k];
+      const cell = h('div', { class: 'cell' + (inM ? '' : ' out') + (k === today ? ' today' : '') + (x && x.day >= 0 ? ' trip' : '') },
+        h('div', { class: 'num' }, +k.slice(8)));
+      if (x) {
+        if (x.day >= 0) cell.append(h('a', { class: 'ci t', href: '#/t/' + id + '/itinerary/' + (x.day + 1), title: days[x.day].title || '' }, '第' + (x.day + 1) + '天 ' + (days[x.day].title || '')));
+        x.todos.forEach(t => cell.append(todoChip(t)));
+      }
+      grid.append(cell);
+    }
+    const jump = D.valid(m.start) && st.ym !== m.start.slice(0, 7) ? h('button', { type: 'button', class: 'btn sm', onclick: () => { st.ym = m.start.slice(0, 7); App.render(); } }, '回到出發月份') : null;
+    page.append(h('section', { class: 'card pad0 calm' },
+      h('div', { class: 'row between calhead' },
+        h('button', { type: 'button', class: 'btn icon', 'aria-label': '上一個月', onclick: () => shift(-1) }, '‹'),
+        h('div', { class: 'row' }, h('h2', null, y + '年' + mo + '月'), jump),
+        h('button', { type: 'button', class: 'btn icon', 'aria-label': '下一個月', onclick: () => shift(1) }, '›')),
+      h('div', { class: 'calscroll' }, grid)));
+  } else {
+    const keys = Object.keys(byDate).sort();
+    const sec = h('section', { class: 'card calline' });
+    if (!keys.length) sec.append(h('p', { class: 'empty' }, '沒有可顯示的項目。'));
+    for (const k of keys) {
+      const x = byDate[k], items = [];
+      if (x.day >= 0) {
+        const d = days[x.day], pl = dayPlan(days, x.day);
+        items.push(h('div', { class: 'it' }, h('span', { class: 'tm' }, ''), h('a', { class: 'b', href: '#/t/' + id + '/itinerary/' + (x.day + 1) }, d.title || '第 ' + (x.day + 1) + ' 天')));
+        for (const s of pl.seq) {
+          if (s.type === 'start') { if (s.p.name) items.push(h('div', { class: 'it' }, h('span', { class: 'tm' }, hm(s.arr)), h('span', { class: 'muted' }, '由 ' + s.p.name + ' 出發'))); continue; }
+          items.push(h('div', { class: 'it' }, h('span', { class: 'tm' }, hm(s.arr)), h('span', null, s.type === 'stay' ? '入住 ' + s.p.name : s.p.name, s.type === 'stop' ? tagEl(s.p.tag) : null)));
+        }
+      }
+      x.todos.forEach(t => items.push(h('div', { class: 'it' }, h('span', { class: 'tm' }, '期限'),
+        h('a', { class: 'tpill ' + (t.scope === 'p' ? 'p' : 'g') + (t.done ? ' isdone' : ''), href: '#/t/' + id + '/checklist' }, (t.scope === 'p' ? '個人・' : '全團・') + t.text))));
+      const sub = x.day >= 0 ? '第 ' + (x.day + 1) + ' 天・週' + WD[D.p(k).getUTCDay()]
+        : (D.valid(m.start) && k < m.start ? '出發前' : '旅程後') + '・週' + WD[D.p(k).getUTCDay()];
+      sec.append(h('div', { class: 'grp' + (k < today ? ' past' : '') }, h('div', { class: 'gd' }, h('b', null, D.md(k)), h('div', { class: 'tiny muted' }, sub)), h('div', { class: 'gi' }, items)));
+    }
+    page.append(sec);
+  }
+};
+
+/* iCalendar export, built in the browser (no server) */
+function icsText(f) {
+  const m = T.meta(), days = T.days();
+  const esc = s => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const dt = s => s.replace(/-/g, '');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  const enc = new TextEncoder();
+  const fold = line => {                       // RFC 5545: lines of at most 75 octets, continuation starts with a space
+    const out = []; let cur = '', n = 0;
+    for (const ch of line) {
+      const b = enc.encode(ch).length;
+      if (n + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; n = 0; }
+      cur += ch; n += b;
+    }
+    out.push(cur);
+    return out.join('\r\n ');
+  };
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TripFreeRider//Trip Planner//ZH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + esc(m.name || '旅程')];
+  const ev = (uidv, date, summary, desc, loc) => {
+    L.push('BEGIN:VEVENT', 'UID:' + uidv + '@tripfreerider', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + dt(date), 'DTEND;VALUE=DATE:' + dt(D.add(date, 1)), 'SUMMARY:' + esc(summary));
+    if (desc) L.push('DESCRIPTION:' + esc(desc));
+    if (loc) L.push('LOCATION:' + esc(loc));
+    L.push('TRANSP:TRANSPARENT', 'END:VEVENT');
+  };
+  if (f.t) days.forEach((d, i) => {
+    const pl = dayPlan(days, i), lines = [];
+    for (const s of pl.seq) {
+      if (s.type === 'start') { if (s.p.name) lines.push(hm(s.arr) + ' 由 ' + s.p.name + ' 出發'); continue; }
+      lines.push(hm(s.arr) + ' ' + (s.type === 'stay' ? '入住 ' : '') + s.p.name + (s.type === 'stop' && TAGS[s.p.tag] ? '（' + TAGS[s.p.tag][0] + '）' : '') + (s.type === 'stop' && s.p.note ? '：' + s.p.note : ''));
+    }
+    if (d.note) lines.unshift(d.note, '');
+    ev(T.id + '-' + d.id, T.dayDate(i), '第 ' + (i + 1) + ' 天：' + (d.title || m.name || ''), lines.join('\n'), d.stay && d.stay.name);
+  });
+  for (const t of myTodos()) {
+    if (!D.valid(t.due) || (t.scope === 'p' ? !f.p : !f.g)) continue;
+    ev(T.id + '-todo-' + t.id, t.due, (t.done ? '✓ ' : '') + '待辦：' + t.text, (t.scope === 'p' ? '個人待辦' : '全團待辦') + (t.who ? '・負責：' + t.who : ''));
+  }
+  L.push('END:VCALENDAR');
+  return L.map(fold).join('\r\n') + '\r\n';
+}
+function exportIcs(f) {
+  const txt = icsText(f);
+  const url = URL.createObjectURL(new Blob([txt], { type: 'text/calendar;charset=utf-8' }));
+  const a = h('a', { href: url, download: (T.meta().name || T.id).replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.ics', style: 'display:none' });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast('已匯出日曆檔案');
+}
+
+/* ---------- map (Mapbox GL JS: ONE map instance per page load, kept in UI.map and re-attached) ---------- */
+const MCOL = { stop: '#1D6FB0', need: '#B42318', opt: '#6E7A83', stay: '#B4530A', from: '#1A1F23', srch: '#6B4FA0' };
+function mapFeatures(S) {
+  const days = T.days(), lines = [], pts = [];
+  const on = i => S.day < 0 || S.day === i ? 1 : 0;
+  days.forEach((d, i) => {
+    const poly = d.route && d.route.poly;
+    if (poly) lines.push({ type: 'Feature', properties: { d: i, sel: on(i) }, geometry: { type: 'LineString', coordinates: MB.decode(poly) } });
+    if (d.from && hasXY(d.from)) pts.push({ type: 'Feature', properties: { d: i, sel: on(i), kind: 'from', lab: '起', name: d.from.name || '出發地點', col: MCOL.from }, geometry: { type: 'Point', coordinates: [+d.from.lon, +d.from.lat] } });
+    (d.stops || []).forEach((s, k) => {
+      if (hasXY(s)) pts.push({ type: 'Feature', properties: { d: i, k, sel: on(i), kind: 'stop', lab: String(k + 1), name: s.name, tag: s.tag || '', col: MCOL[s.tag] || MCOL.stop }, geometry: { type: 'Point', coordinates: [+s.lon, +s.lat] } });
+    });
+    if (d.stay && hasXY(d.stay)) pts.push({ type: 'Feature', properties: { d: i, sel: on(i), kind: 'stay', lab: '宿', name: d.stay.name || '住宿', col: MCOL.stay }, geometry: { type: 'Point', coordinates: [+d.stay.lon, +d.stay.lat] } });
+  });
+  return { lines: { type: 'FeatureCollection', features: lines }, pts: { type: 'FeatureCollection', features: pts } };
+}
+function mapBounds(S, fc) {
+  let b = null;
+  const ext = c => { if (!b) b = [c[0], c[1], c[0], c[1]]; else { b[0] = Math.min(b[0], c[0]); b[1] = Math.min(b[1], c[1]); b[2] = Math.max(b[2], c[0]); b[3] = Math.max(b[3], c[1]); } };
+  for (const f of fc.lines.features) if (f.properties.sel) f.geometry.coordinates.forEach(ext);
+  for (const f of fc.pts.features) if (f.properties.sel) ext(f.geometry.coordinates);
+  return b && [[b[0], b[1]], [b[2], b[3]]];
+}
+function mapKinds(S) { const k = []; if (S.show.stop) k.push('stop', 'from'); if (S.show.stay) k.push('stay'); return k; }
+function mapUpdate(refit) {
+  const S = UI.map; if (!S || !S.ready) return;
+  const map = S.map, fc = mapFeatures(S);
+  map.getSource('tfr-lines').setData(fc.lines);
+  map.getSource('tfr-pts').setData(fc.pts);
+  map.getSource('tfr-srch').setData({ type: 'FeatureCollection', features: (S.res || []).map((r, i) => ({ type: 'Feature', properties: { i, name: r.name }, geometry: { type: 'Point', coordinates: [r.lon, r.lat] } })) });
+  const kf = ['in', ['get', 'kind'], ['literal', mapKinds(S)]];
+  map.setFilter('tfr-pt', kf); map.setFilter('tfr-lab', kf);
+  const key = S.day + '|' + T.id;
+  if (refit || S.fitted !== key) {
+    S.fitted = key;
+    const b = mapBounds(S, fc);
+    if (b) map.fitBounds(b, { padding: 50, maxZoom: 12, duration: refit === 'now' ? 0 : 600 });
+  }
+}
+function mapPopup(f) {
+  const S = UI.map, p = f.properties, c = f.geometry.coordinates;
+  const box = h('div', { class: 'mpop' }, h('b', null, p.name),
+    h('div', { class: 'tiny muted' }, p.kind === 'srch' ? '搜尋結果' : '第 ' + (p.d + 1) + ' 天・' + (p.kind === 'stay' ? '住宿' : p.kind === 'from' ? '出發地點' : '第 ' + (+p.k + 1) + ' 站' + (TAGS[p.tag] ? '・' + TAGS[p.tag][0] : ''))),
+    h('a', { href: MB.navUrl({ lon: c[0], lat: c[1] }), target: '_blank', rel: 'noopener' }, '導航'));
+  S.popup.setLngLat(c).setDOMContent(box).addTo(S.map);
+}
+function mapFly(p, props) {
+  const S = UI.map; if (!S.ready || !hasXY(p)) return;
+  S.map.flyTo({ center: [+p.lon, +p.lat], zoom: Math.max(S.map.getZoom(), 10), duration: 700 });
+  mapPopup({ properties: props, geometry: { coordinates: [+p.lon, +p.lat] } });
+}
+async function mapInit() {
+  const S = UI.map;
+  if (S.map || S.loading) return;
+  S.loading = true; S.err = '';
+  try {
+    const tok = await MB.token();
+    if (!tok) throw new Error('沒有地圖金鑰');
+    const gl = await MB.gl();
+    if (!gl) throw new Error('Mapbox 載入失敗');
+    gl.accessToken = tok;
+    const fc = mapFeatures(S), b = mapBounds(S, fc);
+    const map = S.map = new gl.Map(Object.assign({ container: S.el, style: 'mapbox://styles/mapbox/outdoors-v12', attributionControl: true, cooperativeGestures: false },
+      b ? { bounds: b, fitBoundsOptions: { padding: 50, maxZoom: 12 } } : { center: [0, 30], zoom: 1 }));
+    S.fitted = S.day + '|' + T.id;
+    map.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
+    S.popup = new gl.Popup({ offset: 12, maxWidth: '260px' });
+    map.on('error', e => { if (!S.ready) console.warn('map', e && e.error && e.error.message); });
+    map.on('load', () => {
+      map.addSource('tfr-lines', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addSource('tfr-pts', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addSource('tfr-srch', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({ id: 'tfr-line-dim', type: 'line', source: 'tfr-lines', filter: ['==', ['get', 'sel'], 0], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1D6FB0', 'line-width': 2.5, 'line-opacity': .3 } });
+      map.addLayer({ id: 'tfr-line', type: 'line', source: 'tfr-lines', filter: ['==', ['get', 'sel'], 1], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1D6FB0', 'line-width': 4.5, 'line-opacity': .9 } });
+      map.addLayer({ id: 'tfr-pt', type: 'circle', source: 'tfr-pts', layout: { 'circle-sort-key': ['get', 'sel'] }, paint: { 'circle-radius': ['case', ['==', ['get', 'kind'], 'stay'], 10, 9], 'circle-color': ['get', 'col'], 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.5, 'circle-opacity': ['case', ['==', ['get', 'sel'], 1], 1, .3], 'circle-stroke-opacity': ['case', ['==', ['get', 'sel'], 1], 1, .3] } });
+      map.addLayer({ id: 'tfr-lab', type: 'symbol', source: 'tfr-pts', layout: { 'text-field': ['get', 'lab'], 'text-size': 11, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'], 'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-sort-key': ['get', 'sel'] }, paint: { 'text-color': '#FFFFFF', 'text-opacity': ['case', ['==', ['get', 'sel'], 1], 1, .45] } });
+      map.addLayer({ id: 'tfr-srch', type: 'circle', source: 'tfr-srch', paint: { 'circle-radius': 7, 'circle-color': MCOL.srch, 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2 } });
+      for (const l of ['tfr-pt', 'tfr-srch']) {
+        map.on('click', l, e => { const f = e.features && e.features[0]; if (f) mapPopup(l === 'tfr-srch' ? { properties: Object.assign({ kind: 'srch' }, f.properties), geometry: f.geometry } : f); });
+        map.on('mouseenter', l, () => { map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', l, () => { map.getCanvas().style.cursor = ''; });
+      }
+      S.ready = true;
+      mapUpdate();
+    });
+  } catch (e) {
+    S.err = (e && e.message) || '地圖載入失敗';
+    if (App.route.name === 'map') App.render();
+  } finally { S.loading = false; }
+}
+
+PAGES.map = page => {
+  const S = UI.map = UI.map || {};            // same object for the whole page load (mapInit keeps a reference)
+  for (const [k, v] of [['day', -1], ['show', { stop: true, stay: true }], ['res', null], ['q', ''], ['addDay', 0]]) if (S[k] === undefined) S[k] = v;
+  const days = T.days(), id = T.id, ed = T.canEdit;
+  if (S.day >= days.length) S.day = -1;
+  if (!S.el) S.el = h('div', { class: 'glmap', role: 'region', 'aria-label': '互動地圖' });
+  const tog = (k, l) => h('label', { class: 'calf' }, h('input', { type: 'checkbox', checked: !!S.show[k], onchange: e => { S.show[k] = e.target.checked; mapUpdate(); } }), l);
+  const pick = i => { S.day = i; App.render(); };
+  add(page, [
+    pageHead('地圖', '選擇日子以突出當日路線；路線及車程由 Mapbox 按實際道路計算。', h('div', { class: 'row small', style: 'gap:12px' }, tog('stop', '景點'), tog('stay', '住宿'))),
+    h('div', { class: 'daytabs chips', role: 'tablist', 'aria-label': '選擇日子' },
+      h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': S.day < 0 ? 'true' : 'false', onclick: () => pick(-1) }, '全部'),
+      days.map((d, i) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': S.day === i ? 'true' : 'false', title: d.title || '', onclick: () => pick(i) }, '第 ' + (i + 1) + ' 天')))
+  ]);
+  const box = h('section', { class: 'card pad0 mapsec' }, S.el);
+  if (S.err) box.append(h('div', { class: 'maperr' }, h('b', null, '未能載入互動地圖'),
+    h('p', { class: 'small' }, '可能處於離線狀態或網絡受限制（' + S.err + '）。行程頁的每日路線圖仍可使用。'),
+    h('button', { type: 'button', class: 'btn sm', onclick: () => { S.err = ''; App.render(); } }, '重試')));
+  /* side panel */
+  const panel = h('div', { class: 'card' });
+  if (S.day < 0) {
+    add(panel, [h('h2', null, '全程'), h('p', { class: 'small muted' }, days.length + ' 天・約 ' + kmTxt(tripKm(days))),
+      h('ol', { class: 'list mlist' }, days.map((d, i) => h('li', null, h('span', { class: 'dot' }, i + 1),
+        h('button', { type: 'button', class: 'plainbtn grow', onclick: () => pick(i) }, h('span', { class: 'ell', style: 'display:block' }, d.title || '未命名'),
+          h('span', { class: 'tiny muted' }, D.md(T.dayDate(i)) + ((d.route && d.route.km) ? '・' + kmTxt(d.route.km) : '') + '・' + (d.stops || []).length + ' 個景點')))))]);
+  } else {
+    const d = days[S.day], pl = dayPlan(days, S.day);
+    const row = (p, num, cls, kind, props) => h('li', null, h('span', { class: 'dot ' + cls }, num),
+      h('button', { type: 'button', class: 'plainbtn grow', disabled: !hasXY(p), onclick: () => mapFly(p, props) }, h('span', { class: 'ell', style: 'display:block' }, p.name), h('span', { class: 'tiny muted' }, kind)),
+      hasXY(p) ? h('a', { class: 'small', href: MB.navUrl(p), target: '_blank', rel: 'noopener' }, '導航') : h('span', { class: 'tiny muted' }, '未定位'));
+    const items = [];
+    for (const x of pl.seq) {
+      if (x.type === 'start') items.push(row(x.p, '起', 'from', (d.from ? '出發地點' : '前一晚住宿') + '・' + hm(x.arr), { d: S.day, kind: 'from', name: x.p.name }));
+      else if (x.type === 'stay') items.push(row(x.p, '宿', 'stay', '住宿・約 ' + hm(x.arr) + ' 抵達', { d: S.day, kind: 'stay', name: x.p.name }));
+      else items.push(row(x.p, x.k + 1, x.p.tag || '', hm(x.arr) + (x.p.dur ? '・停留 ' + dur(x.p.dur) : '') + (TAGS[x.p.tag] ? '・' + TAGS[x.p.tag][0] : ''), { d: S.day, k: x.k, kind: 'stop', tag: x.p.tag || '', name: x.p.name }));
+    }
+    add(panel, [h('div', { class: 'row between' }, h('h2', null, '第 ' + (S.day + 1) + ' 天・' + (d.title || '未命名')), h('a', { class: 'small', href: '#/t/' + id + '/itinerary/' + (S.day + 1) }, '行程')),
+      h('p', { class: 'small muted' }, D.md(T.dayDate(S.day)) + D.wd(T.dayDate(S.day)) + (pl.fresh ? '・' + kmTxt(pl.km) + '・' + dur(pl.min) : '')),
+      items.length ? h('ol', { class: 'list mlist' }, items) : h('p', { class: 'empty' }, '這一天未有地點。')]);
+  }
+  /* search & add */
+  const q = h('input', { class: 'in grow', type: 'search', value: S.q, placeholder: '例如 Hvítserkur、油站、超市', 'aria-label': '搜尋地點', oninput: e => { S.q = e.target.value; } });
+  const go = async e => {
+    e.preventDefault();
+    if (!S.q.trim() || S.busy) return;
+    S.busy = true; S.serr = ''; App.render();
+    const near = S.ready ? S.map.getCenter().toArray() : dayNear(T.days(), Math.max(0, S.day));
+    try { S.res = await MB.search(S.q, near); } catch (x) { S.res = []; S.serr = '搜尋失敗，請檢查網絡連線。'; }
+    S.busy = false;
+    if (S.day >= 0) S.addDay = S.day;
+    App.render();
+    if (S.ready && S.res.length) { const b = mapBounds({}, { lines: { features: [] }, pts: { features: S.res.map(r => ({ properties: { sel: 1 }, geometry: { coordinates: [r.lon, r.lat] } })) } }); if (b) S.map.fitBounds(b, { padding: 60, maxZoom: 12 }); }
+  };
+  const addTo = r => {
+    const di = clamp(+S.addDay || 0, 0, days.length - 1), d = T.days()[di]; if (!d) return;
+    T.update('day', d.id, { stops: (d.stops || []).concat([{ id: uid(), name: r.name, lon: r.lon, lat: r.lat, dur: 60, tag: '', note: '', done: false }]) });
+    toast('已把「' + r.name + '」加入第 ' + (di + 1) + ' 天');
+  };
+  const sbox = h('div', { class: 'card col', style: 'gap:6px' }, h('h2', null, '搜尋並加入地點'),
+    h('form', { class: 'row', onsubmit: go }, q, h('button', { type: 'submit', class: 'btn', disabled: S.busy }, S.busy ? '搜尋中…' : '搜尋')),
+    S.serr ? h('p', { class: 'err small' }, S.serr) : null,
+    S.res ? (S.res.length ? [
+      ed && days.length ? h('label', { class: 'row small' }, '加入到', h('select', { class: 'in sm', onchange: e => { S.addDay = +e.target.value; } }, days.map((d, i) => h('option', { value: i, selected: i === +S.addDay }, '第 ' + (i + 1) + ' 天' + (d.title ? '・' + d.title : ''))))) : null,
+      h('ul', { class: 'list results' }, S.res.map(r => h('li', null,
+        h('button', { type: 'button', class: 'plainbtn grow', onclick: () => mapFly(r, { kind: 'srch', name: r.name }) }, h('b', { class: 'ell', style: 'display:block' }, r.name), h('span', { class: 'tiny muted ell', style: 'display:block' }, r.addr || r.kind || '')),
+        ed && days.length ? h('button', { type: 'button', class: 'btn sm pri', onclick: () => addTo(r) }, '加入') : null))),
+      h('button', { type: 'button', class: 'btn link sm', style: 'align-self:flex-start', onclick: () => { S.res = null; App.render(); } }, '清除結果')
+    ] : h('p', { class: 'small muted' }, '找不到地點，可改用其他關鍵字。')) : h('p', { class: 'small muted' }, ed ? '搜尋結果可直接加入任何一天的行程。' : '搜尋結果會在地圖上以紫色顯示。'));
+  const legend = h('div', { class: 'row wrap small legend' },
+    [['stop', '景點'], ['need', '須預約'], ['opt', '可選'], ['stay', '住宿'], ['from', '出發地點']].map(([k, l]) => h('span', { class: 'row', style: 'gap:5px' }, h('i', { class: 'lgdot', style: 'background:' + MCOL[k] }), l)));
+  page.append(h('div', { class: 'split mapsplit' }, h('div', { class: 'main' }, box), h('aside', { class: 'aside' }, panel, sbox, legend)));
+  if (S.map) { requestAnimationFrame(() => { S.map.resize(); mapUpdate(); }); }
+  else if (!S.err) mapInit();
+};
+}
+
+'use strict';
+/* Trip pages for preparation and sharing: checklist (待辦), packing (行李), budget (預算與分帳), info (資訊), members (成員與設定).
+   Personal items (scope 'p') of other members arrive from the server as {scope:'p', owner, done, hidden:true}: only progress is shown. */
+
+/* ---------- shared helpers ---------- */
+const isMine = x => x.scope === 'p' && !x.hidden && (!x.owner || x.owner === T.me);
+const canTouch = x => T.canEdit && !x.hidden && (x.scope !== 'p' || !x.owner || x.owner === T.me);
+const pct = (a, b) => b > 0 ? Math.round(a / b * 100) : 0;
+const bar = (a, b, cls) => h('div', { class: 'prog' + (cls ? ' ' + cls : ''), role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': b, 'aria-valuenow': a }, h('i', { style: 'width:' + clamp(pct(a, b), 0, 100) + '%' }));
+const sel = (opts, cur, a) => h('select', Object.assign({ class: 'in' }, a || {}), opts.map(o => Array.isArray(o) ? h('option', { value: o[0], selected: o[0] === cur }, o[1]) : h('option', { value: o, selected: o === cur }, o)));
+const scopePill = s => h('span', { class: 'pill ' + (s === 'p' ? 'p' : 'g') }, s === 'p' ? '個人' : '全團');
+const whoPill = n => h('span', { class: 'who', style: 'background:' + colorOf(n), title: n }, n);
+const claimBtn = fn => h('button', { type: 'button', class: 'claim', onclick: fn }, '由我負責');
+const moreBtn = (label, fn) => h('button', { type: 'button', class: 'btn ghost icon more', 'aria-label': label, title: label, onclick: fn }, '⋯');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function resync() { for (let i = 0; i < 30 && T.busy; i++) await sleep(150); await T.sync(); }
+/* progress of other members' personal items (hidden on the server): [[owner, done, total]] */
+function othersProgress(coll) {
+  const m = {};
+  for (const x of T.all(coll)) if (x.scope === 'p' && x.owner && x.owner !== T.me) { const o = m[x.owner] = m[x.owner] || [0, 0]; o[1]++; if (x.done) o[0]++; }
+  return Object.keys(m).sort().map(k => [k, m[k][0], m[k][1]]);
+}
+function othersCard(coll, title, emptyText) {
+  const rows = othersProgress(coll);
+  return h('div', { class: 'card' }, h('h2', null, title),
+    rows.length ? h('ul', { class: 'list others' }, rows.map(([n, d, t]) => h('li', null, avatar(n, 22), h('span', { class: 'grow' }, n),
+      h('span', { class: 'mini' }, bar(d, t, d === t ? 'ok' : '')), h('span', { class: 'muted small nowrap' }, d + ' / ' + t + ' 完成'))))
+      : h('p', { class: 'muted small' }, emptyText),
+    h('p', { class: 'tiny muted', style: 'margin-top:6px' }, '個人項目只有本人看到內容，其他成員只會看到完成進度。'));
+}
+function tplCard(what, intro) {
+  const keys = Object.keys(TEMPLATES);
+  const s = sel(keys.map(k => [k, TEMPLATES[k].label + '：' + TEMPLATES[k].desc]), UI.tpl || keys[0], { 'aria-label': '範本', onchange: e => { UI.tpl = e.target.value; } });
+  return h('div', { class: 'card info' }, h('h2', { style: 'color:var(--pri2)' }, '從範本加入'),
+    h('p', { class: 'small', style: 'margin:4px 0 8px' }, intro),
+    h('div', { class: 'row' }, s, h('button', { type: 'button', class: 'btn pri sm', onclick: () => {
+      const n = applyTemplate(s.value, what);
+      toast(n ? '已加入 ' + n + ' 個項目' : '範本中的項目已全部存在，沒有新增項目');
+    } }, '加入')));
+}
+function emptyBox(text) { return h('div', { class: 'card empty' }, text); }
+
+/* ======================= 待辦清單 ======================= */
+PAGES.checklist = page => {
+  const st = UI.checklist = UI.checklist || { tab: 'all' };
+  const today = D.today(), soon = D.add(today, 7);
+  const all = T.all('todo');
+  const G = all.filter(x => x.scope !== 'p'), P = all.filter(isMine);
+  const vis = st.tab === 'g' ? G : st.tab === 'p' ? P : G.concat(P);
+
+  /* add form */
+  let addForm = null;
+  if (T.canEdit) {
+    const t = h('input', { class: 'in', id: 'td-text', placeholder: '新增待辦，例如「預約餐廳」', maxlength: 200, style: 'flex:1 1 220px' });
+    const sc = sel([['g', '全團'], ['p', '個人']], st.tab === 'p' ? 'p' : 'g', { 'aria-label': '類別', onchange: e => { st.newScope = e.target.value; } });
+    if (st.newScope) sc.value = st.newScope;
+    const du = h('input', { class: 'in', type: 'date', 'aria-label': '期限' });
+    addForm = h('form', { class: 'card addbar', onsubmit: e => {
+      e.preventDefault();
+      const text = t.value.trim(); if (!text) { t.focus(); return; }
+      const scope = sc.value;
+      T.set('todo', uid(), scope === 'p' ? { text, scope, owner: T.me, who: '', due: du.value || '', done: false } : { text, scope, who: '', due: du.value || '', done: false });
+      setTimeout(() => { const n = $('#td-text'); if (n) n.focus(); }, 0);
+    } }, h('label', { class: 'sr', for: 'td-text' }, '新增待辦'), t, sc, du, h('button', { type: 'submit', class: 'btn pri' }, '新增'));
+  }
+
+  /* groups by due date */
+  const groups = [['over', '已過期'], ['soon', '未來七日內'], ['later', '稍後'], ['none', '未定期限'], ['past', '已完成（期限已過）']];
+  const key = x => !D.valid(x.due) ? 'none' : x.due < today ? (x.done ? 'past' : 'over') : x.due <= soon ? 'soon' : 'later';
+  const sorted = vis.slice().sort((a, b) => (a.done - b.done) || String(a.due || '9').localeCompare(String(b.due || '9')) || String(a.text).localeCompare(String(b.text)));
+  const row = x => {
+    const can = canTouch(x);
+    const edit = () => editTodo(x);
+    let who;
+    if (x.scope === 'p') who = h('span', { class: 'muted small' }, '只有你');
+    else if (x.who) who = h('span', { class: 'row', style: 'gap:5px' }, avatar(x.who, 20), h('span', { class: 'small ell' }, x.who));
+    else who = can ? claimBtn(() => T.update('todo', x.id, { who: T.me })) : h('span', { class: 'muted small' }, '未分配');
+    const overdue = !x.done && D.valid(x.due) && x.due < today;
+    return h('li', { class: 'trow' },
+      h('input', { type: 'checkbox', checked: !!x.done, disabled: !can, 'aria-label': x.text, onchange: () => T.update('todo', x.id, { done: !x.done }) }),
+      can ? h('button', { type: 'button', class: 'txt grow' + (x.done ? ' done-text' : ''), onclick: edit }, x.text)
+        : h('span', { class: 'txt grow' + (x.done ? ' done-text' : '') }, x.text),
+      scopePill(x.scope),
+      h('span', { class: 'whocol' }, who),
+      h('span', { class: 'duecol small' + (overdue ? ' err' : ' muted') }, x.done ? '完成' : D.valid(x.due) ? D.short(x.due) : '—'),
+      can ? moreBtn('編輯「' + x.text + '」', edit) : h('span', { class: 'morepad' }));
+  };
+  const lists = groups.map(([k, label]) => {
+    const items = sorted.filter(x => key(x) === k);
+    if (!items.length) return null;
+    return h('section', { class: 'card tgroup' }, h('h2', { class: 'gh' }, label, h('span', { class: 'muted' }, ' ' + items.length)), h('ul', { class: 'list' }, items.map(row)));
+  }).filter(Boolean);
+
+  const gd = G.filter(x => x.done).length, pd = P.filter(x => x.done).length;
+  add(page, [
+    pageHead('待辦清單', '「全團」由大家分工完成；「個人」只屬於你，其他成員只會看到完成進度。',
+      seg([['all', h('span', null, '全部 ', h('span', { class: 'cnt' }, G.length + P.length))], ['g', h('span', null, '全團 ', h('span', { class: 'cnt' }, G.length))], ['p', h('span', null, '我的個人 ', h('span', { class: 'cnt' }, P.length))]],
+        st.tab, v => { st.tab = v; App.render(); }, '篩選')),
+    readOnlyNote(),
+    h('div', { class: 'split' },
+      h('div', { class: 'main' }, addForm,
+        lists.length ? lists : emptyBox(st.tab === 'p' ? '你未有個人待辦。個人待辦只有你看到內容。' : '未有待辦事項。' + (T.canEdit ? '可在上方新增，或從右方範本加入常用項目。' : ''))),
+      h('aside', { class: 'aside' },
+        h('div', { class: 'card col', style: 'gap:10px' }, h('h2', null, '進度'),
+          h('div', null, h('div', { class: 'row between small' }, h('span', null, '全團'), h('span', null, gd + ' / ' + G.length)), bar(gd, G.length)),
+          h('div', null, h('div', { class: 'row between small' }, h('span', null, '我的個人待辦'), h('span', null, pd + ' / ' + P.length)), bar(pd, P.length, 'org'))),
+        othersCard('todo', '其他成員的個人待辦', '其他成員暫時未有個人待辦。'),
+        T.canEdit ? tplCard('todo', '加入範本中的常用待辦，已有的項目會自動略過。') : null))
+  ]);
+};
+
+function editTodo(x) {
+  const t = h('input', { class: 'in', value: x.text, maxlength: 200 });
+  const sc = sel([['g', '全團'], ['p', '個人（只有你看到）']], x.scope === 'p' ? 'p' : 'g');
+  const people = T.people();
+  const who = sel([['', '未分配']].concat(people.map(n => [n, n])).concat(x.who && !people.includes(x.who) ? [[x.who, x.who]] : []), x.who || '');
+  const whoF = field('負責人', who);
+  const du = h('input', { class: 'in', type: 'date', value: x.due || '' });
+  const dn = h('input', { type: 'checkbox', checked: !!x.done });
+  const sync = () => { whoF.style.display = sc.value === 'p' ? 'none' : ''; };
+  sc.addEventListener('change', sync); sync();
+  modal('編輯待辦', h('div', { class: 'col' }, field('內容', t), h('div', { class: 'grid', style: '--min:150px' }, field('類別', sc), whoF, field('期限', du)),
+    h('label', { class: 'row' }, dn, '已完成')), [
+    { label: '刪除', cls: 'danger', fn: () => { T.del('todo', x.id); toast('已刪除待辦'); } },
+    { label: '取消' },
+    { label: '儲存', cls: 'pri', fn: () => {
+      const text = t.value.trim(); if (!text) { t.focus(); return false; }
+      const d = { text, scope: sc.value, who: sc.value === 'p' ? '' : who.value, due: du.value || '', done: dn.checked };
+      if (sc.value === 'p') d.owner = T.me;
+      T.update('todo', x.id, d);
+    } }]);
+}
+
+/* ======================= 行李 ======================= */
+const PACK_CATS = ['證件及金錢', '衣物', '電子產品', '盥洗及個人', '藥物', '其他'];
+function catPicker(cur, cats) {
+  const NEW = '__new';
+  const list = Array.from(new Set(cats.concat(cur ? [cur] : []).concat(['其他'])));
+  const s = sel(list.map(c => [c, c]).concat([[NEW, '＋ 新類別…']]), cur || list[0], { 'aria-label': '類別', style: 'flex:1 1 130px' });
+  const nw = h('input', { class: 'in', placeholder: '新類別名稱', maxlength: 30, 'aria-label': '新類別名稱', style: 'display:none;flex:1 1 130px' });
+  s.addEventListener('change', () => { nw.style.display = s.value === NEW ? '' : 'none'; if (s.value === NEW) nw.focus(); });
+  return { el: h('span', { class: 'row catpick', style: 'gap:6px;flex-wrap:wrap' }, s, nw), get value() { return s.value === NEW ? (nw.value.trim() || '其他') : s.value; } };
+}
+PAGES.packing = page => {
+  const st = UI.packing = UI.packing || { tab: 'g' };
+  const all = T.all('pack');
+  const G = all.filter(x => x.scope !== 'p'), P = all.filter(isMine);
+  const isG = st.tab === 'g';
+  const cur = isG ? G : P, done = cur.filter(x => x.done).length;
+  const usedCats = Array.from(new Set(P.map(x => x.cat || '其他')));
+  const cats = Array.from(new Set(PACK_CATS.filter(c => usedCats.includes(c)).concat(usedCats).concat(PACK_CATS)));
+
+  let addRow = null;
+  if (T.canEdit) {
+    const n = h('input', { class: 'in', id: 'pk-name', placeholder: isG ? '新增全團物品，例如「急救包」' : '新增個人物品', maxlength: 100, style: 'flex:1 1 180px' });
+    const q = h('input', { class: 'in qty', value: '1', maxlength: 10, 'aria-label': '數量', title: '數量' });
+    const cp = isG ? null : catPicker(st.lastCat || usedCats[0] || '證件及金錢', cats);
+    addRow = h('form', { class: 'addbar', onsubmit: e => {
+      e.preventDefault();
+      const name = n.value.trim(); if (!name) { n.focus(); return; }
+      const qty = q.value.trim() || '1';
+      if (isG) T.set('pack', uid(), { name, qty, scope: 'g', who: '', cat: '', done: false, note: '' });
+      else { st.lastCat = cp.value; T.set('pack', uid(), { name, qty, scope: 'p', owner: T.me, who: '', cat: cp.value, done: false, note: '' }); }
+      setTimeout(() => { const x = $('#pk-name'); if (x) x.focus(); }, 0);
+    } }, h('label', { class: 'sr', for: 'pk-name' }, '新增物品'), n, q, cp ? cp.el : null, h('button', { type: 'submit', class: 'btn pri' }, '新增'),
+      h('button', { type: 'button', class: 'btn', onclick: packTemplateModal }, '從範本加入'));
+  }
+
+  let body;
+  if (isG) {
+    const items = G.slice().sort((a, b) => (a.done - b.done) || String(a.name).localeCompare(String(b.name)));
+    body = items.length ? h('section', { class: 'card ptable' },
+      h('div', { class: 'phead' }, h('span', { class: 'cb' }), h('span', { class: 'grow' }, '物品'), h('span', { class: 'qcol' }, '數量'), h('span', { class: 'ccol' }, '負責攜帶'), h('span', { class: 'morepad' })),
+      h('ul', { class: 'list' }, items.map(x => {
+        const can = canTouch(x), edit = () => editPack(x, cats);
+        return h('li', null,
+          h('input', { type: 'checkbox', checked: !!x.done, disabled: !can, 'aria-label': x.name, onchange: () => T.update('pack', x.id, { done: !x.done }) }),
+          h('span', { class: 'grow' }, can ? h('button', { type: 'button', class: 'txt' + (x.done ? ' done-text' : ''), onclick: edit }, x.name) : h('span', { class: x.done ? 'done-text' : '' }, x.name),
+            x.note ? h('span', { class: 'tiny muted', style: 'display:block' }, x.note) : null),
+          h('span', { class: 'qcol muted' }, x.qty || '1'),
+          h('span', { class: 'ccol' }, x.who ? whoPill(x.who) : can ? claimBtn(() => T.update('pack', x.id, { who: T.me })) : h('span', { class: 'muted small' }, '未有人認領')),
+          can ? moreBtn('編輯「' + x.name + '」', edit) : h('span', { class: 'morepad' }));
+      }))) : emptyBox('未有全團物品。全團物品是大家共用的東西，例如急救包、車用充電器，由一人認領攜帶。');
+  } else {
+    const byCat = {};
+    for (const x of P) (byCat[x.cat || '其他'] = byCat[x.cat || '其他'] || []).push(x);
+    const order = cats.filter(c => byCat[c]);
+    body = order.length ? h('section', { class: 'grid', style: '--min:240px' }, order.map(c => {
+      const items = byCat[c].sort((a, b) => (a.done - b.done) || String(a.name).localeCompare(String(b.name)));
+      return h('div', { class: 'card pcat' },
+        h('div', { class: 'row between' }, h('h2', null, c), h('span', { class: 'tiny muted' }, items.filter(x => x.done).length + ' / ' + items.length)),
+        h('ul', { class: 'list' }, items.map(x => {
+          const can = canTouch(x), edit = () => editPack(x, cats);
+          return h('li', null,
+            h('input', { type: 'checkbox', class: 'org', checked: !!x.done, disabled: !can, 'aria-label': x.name, onchange: () => T.update('pack', x.id, { done: !x.done }) }),
+            h('span', { class: 'grow' }, can ? h('button', { type: 'button', class: 'txt' + (x.done ? ' done-text' : ''), onclick: edit }, x.name) : x.name,
+              x.note ? h('span', { class: 'tiny muted', style: 'display:block' }, x.note) : null),
+            h('span', { class: 'small muted' }, x.qty && x.qty !== '1' ? x.qty : ''),
+            can ? moreBtn('編輯「' + x.name + '」', edit) : null);
+        })));
+    })) : emptyBox('你未有個人行李項目。可在上方新增，或從範本加入常用物品。個人物品只有你看到內容。');
+  }
+
+  add(page, [
+    pageHead('行李清單', '「全團」是大家共用的物品，由一人認領負責攜帶；「個人」是你自己要帶的物品。',
+      seg([['g', h('span', null, '全團 ', h('span', { class: 'cnt' }, G.length))], ['p', h('span', null, '個人 ', h('span', { class: 'cnt' }, P.length))]], st.tab, v => { st.tab = v; App.render(); }, '篩選')),
+    readOnlyNote(),
+    h('div', { class: 'card packbar' },
+      h('div', { class: 'progwrap' }, h('div', { class: 'row between small' }, h('span', null, isG ? '全團物品' : '我的個人物品'), h('span', null, done + ' / ' + cur.length + ' 已準備')), bar(done, cur.length, isG ? '' : 'org')),
+      addRow),
+    body,
+    othersCard('pack', '其他成員的個人行李', '其他成員暫時未有個人行李項目。')
+  ]);
+};
+function packTemplateModal() {
+  const keys = Object.keys(TEMPLATES);
+  const s = sel(keys.map(k => [k, TEMPLATES[k].label + '：' + TEMPLATES[k].desc]), UI.tpl || keys[0]);
+  modal('從範本加入', h('div', { class: 'col' }, field('範本', s), h('p', { class: 'small muted' }, '範本包括全團物品及你的個人物品；已有的項目會自動略過。')), [
+    { label: '取消' },
+    { label: '加入', cls: 'pri', fn: () => { UI.tpl = s.value; const n = applyTemplate(s.value, 'pack'); toast(n ? '已加入 ' + n + ' 個項目' : '範本中的項目已全部存在，沒有新增項目'); } }]);
+}
+function editPack(x, cats) {
+  const n = h('input', { class: 'in', value: x.name, maxlength: 100 });
+  const q = h('input', { class: 'in', value: x.qty || '1', maxlength: 10 });
+  const note = h('input', { class: 'in', value: x.note || '', maxlength: 200, placeholder: '例如：冰島使用歐洲 F 型插座' });
+  const dn = h('input', { type: 'checkbox', checked: !!x.done });
+  const isP = x.scope === 'p';
+  const people = T.people();
+  const who = sel([['', '未有人認領']].concat(people.map(p => [p, p])).concat(x.who && !people.includes(x.who) ? [[x.who, x.who]] : []), x.who || '');
+  const cp = isP ? catPicker(x.cat || '其他', cats) : null;
+  modal('編輯物品', h('div', { class: 'col' }, field('物品', n), h('div', { class: 'grid', style: '--min:140px' }, field('數量', q), isP ? field('類別', cp.el) : field('負責攜帶', who)),
+    field('備註', note), h('label', { class: 'row' }, dn, '已準備')), [
+    { label: '刪除', cls: 'danger', fn: () => { T.del('pack', x.id); toast('已刪除物品'); } },
+    { label: '取消' },
+    { label: '儲存', cls: 'pri', fn: () => {
+      const name = n.value.trim(); if (!name) { n.focus(); return false; }
+      const d = { name, qty: q.value.trim() || '1', note: note.value.trim(), done: dn.checked };
+      if (isP) d.cat = cp.value; else d.who = who.value;
+      T.update('pack', x.id, d);
+    } }]);
+}
+
+/* ======================= 預算與分帳 ======================= */
+const round2 = v => Math.round((Number(v) || 0) * 100) / 100;
+const sym = c => (CCY[c] || [0, c + ' '])[1];
+const baseOf = e => Number.isFinite(Number(e.base)) && e.base !== '' && e.base != null ? Number(e.base) : round2((Number(e.amt) || 0) * (Number(e.rate) || 0));
+const splitOf = e => e.split === 'self' || e.split === 'settle' ? e.split : 'all';
+function rateTxt(v) {
+  const a = Math.abs(v);
+  return a >= 1000 ? Math.round(v).toLocaleString('en-US') : a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : String(Number(v.toPrecision(3)));
+}
+const EXP_CATS = ['住宿', '交通', '租車及油費', '餐飲', '活動及門票', '購物', '其他'];
+/* exchange rates: cached copy right away, today's rates once per page load */
+const FXS = { fx: undefined, req: false };
+function fxGet() {
+  if (FXS.fx === undefined) { const c = LS.get('tfr.fx'); FXS.fx = c && c.rates ? Object.assign({}, c, c.day === D.today() ? {} : { stale: true }) : null; }
+  if (!FXS.req) {
+    FXS.req = true;
+    FX.load().then(v => { FXS.fx = v || FXS.fx || null; if (App.route.trip && App.route.name === 'budget') App.changed(true); });
+  }
+  return FXS.fx;
+}
+function expCats() {
+  const b = (T.meta().budget || {}).cats || {};
+  return Array.from(new Set(Object.keys(b).concat(T.all('exp').filter(e => splitOf(e) !== 'settle').map(e => e.cat).filter(Boolean)).concat(EXP_CATS)));
+}
+/* balances: paid (shared spending), net (+ = should receive), suggested transfers (greedy, fewest transfers) */
+function settleCalc(exps, people) {
+  const names = Array.from(new Set(people.concat(exps.filter(e => splitOf(e) !== 'self').flatMap(e => [e.payer, e.to]).filter(Boolean))));
+  const paid = {}, net = {};
+  names.forEach(p => { paid[p] = 0; net[p] = 0; });
+  let total = 0;
+  for (const e of exps) {
+    const b = baseOf(e), s = splitOf(e);
+    if (s === 'all' && e.payer) { paid[e.payer] += b; net[e.payer] += b; total += b; }
+    else if (s === 'settle' && e.payer && e.to) { net[e.payer] += b; net[e.to] -= b; }
+  }
+  const share = names.length ? total / names.length : 0;
+  names.forEach(p => { net[p] -= share; });
+  const cr = names.filter(p => net[p] >= 0.01).map(p => ({ n: p, v: net[p] }));
+  const db = names.filter(p => net[p] <= -0.01).map(p => ({ n: p, v: -net[p] }));
+  const out = [];
+  for (let k = 0; k < 200; k++) {
+    cr.sort((a, b) => b.v - a.v); db.sort((a, b) => b.v - a.v);
+    if (!cr.length || !db.length || cr[0].v < 0.01 || db[0].v < 0.01) break;
+    const x = Math.min(cr[0].v, db[0].v);
+    out.push({ from: db[0].n, to: cr[0].n, amt: round2(x) });
+    cr[0].v -= x; db[0].v -= x;
+    if (cr[0].v < 0.01) cr.shift();
+    if (db[0].v < 0.01) db.shift();
+  }
+  return { names, paid, net, share, total, transfers: out };
+}
+
+PAGES.budget = page => {
+  const st = UI.budget = UI.budget || { tab: 'l', more: false };
+  const m = T.meta(), cur = m.cur || 'HKD', people = T.people(), n = Math.max(1, people.length);
+  const fx = fxGet();
+  const exps = T.all('exp').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b._at || '').localeCompare(String(a._at || '')));
+  const want = LS.get('tfr.dccy.' + T.id, cur);
+  const dr0 = FX.rate(fx, cur, want), dr = dr0 || 1, dc = dr0 ? want : cur;
+  const f = (v, exact) => money(v * dr, dc, exact);
+  const used = Array.from(new Set(exps.map(e => e.ccy).filter(c => c && CCY[c])));
+
+  /* display currency */
+  const chips = Array.from(new Set([cur, 'HKD', 'CAD', 'ISK', 'EUR', 'USD'].concat(used)));
+  const dsel = h('div', { class: 'seg ccyseg', role: 'group', 'aria-label': '顯示貨幣' }, chips.map(c => h('button', {
+    type: 'button', 'aria-pressed': c === dc ? 'true' : 'false', title: CCY[c] ? CCY[c][0] + ' ' + c : c, disabled: c !== cur && !FX.rate(fx, cur, c),
+    onclick: () => { LS.set('tfr.dccy.' + T.id, c); App.render(); }
+  }, CCY[c] ? CCY[c][0] : c)));
+
+  /* today's rates */
+  const rel = Array.from(new Set([cur].concat(used, ['CAD', 'EUR']))).filter(c => c !== dc).slice(0, 4);
+  const pairs = rel.map(c => { const r = FX.rate(fx, c, dc); if (!r) return null; return r >= 0.1 ? sym(c) + '1 = ' + sym(dc) + rateTxt(r) : sym(dc) + '1 = ' + sym(c) + rateTxt(1 / r); }).filter(Boolean);
+  const rateBar = h('div', { class: 'card ratebar' },
+    icon('M4 7h13l-3-3M20 17H7l3 3'), h('b', null, '今日匯率'),
+    fx ? pairs.map((p, i) => [i ? h('span', { class: 'sepbar', 'aria-hidden': 'true' }, '|') : null, h('span', { class: 'nowrap' }, p)]) : h('span', { class: 'err' }, '未能取得匯率（可能已離線），金額暫以結算貨幣 ' + cur + ' 顯示。'),
+    h('span', { class: 'grow' }),
+    fx ? h('span', { class: 'muted' + (fx.stale ? ' stale' : '') }, '來源：' + fx.src + '・' + fx.date + (fx.stale ? '・未能更新，使用上次取得的匯率' : '・每日更新一次')) : null,
+    (!fx || fx.stale) ? h('button', { type: 'button', class: 'btn link sm', onclick: () => { FXS.req = false; App.render(); } }, '重試') : null);
+
+  /* totals */
+  const bud = m.budget || {}, total = Number(bud.total) || 0;
+  const shared = exps.filter(e => splitOf(e) === 'all'), personal = exps.filter(e => splitOf(e) === 'self');
+  const spent = shared.reduce((a, e) => a + baseOf(e), 0), pers = personal.reduce((a, e) => a + baseOf(e), 0);
+  const left = total - spent;
+  const stat = (k, v, s, cls, act) => h('div', { class: 'card stat' }, h('div', { class: 'row between' }, h('span', { class: 'k' }, k), act || null), h('span', { class: 'v' + (cls ? ' ' + cls : '') }, v), s ? h('span', { class: 's' }, s) : null);
+  const editB = T.canEdit ? h('button', { type: 'button', class: 'btn link sm', onclick: editBudget }, '編輯') : null;
+  const stats = h('div', { class: 'grid stats', style: '--min:160px' },
+    stat('總預算', total ? f(total) : '未設定', total ? '以' + CCY[cur][0] + '計算' : (T.canEdit ? '按「編輯」設定總預算' : ''), '', editB),
+    stat('已支出', f(spent), (total ? '佔預算 ' + pct(spent, total) + '%' : '全團支出') + (pers ? '・另有個人支出 ' + f(pers) : '')),
+    stat('剩餘', total ? f(left) : '—', total && left < 0 ? '已超出預算' : '', total ? (left < 0 ? 'neg' : 'pos') : ''),
+    stat('每人平均', f(spent / n), n + ' 人平分全團支出'));
+
+  /* by category */
+  const bc = bud.cats || {};
+  const catSpent = {};
+  shared.forEach(e => { const c = e.cat || '其他'; catSpent[c] = (catSpent[c] || 0) + baseOf(e); });
+  const catNames = Array.from(new Set(Object.keys(bc).concat(Object.keys(catSpent))));
+  const catCard = h('section', { class: 'card bcats' },
+    h('div', { class: 'row between' }, h('h2', null, '按類別'), T.canEdit ? h('button', { type: 'button', class: 'btn link sm', onclick: editBudget }, '設定類別預算') : null),
+    catNames.length ? catNames.map(c => {
+      const s = catSpent[c] || 0, b = Number(bc[c]) || 0, r = b ? s / b : 0;
+      return h('div', { class: 'bcat' },
+        h('div', { class: 'row between small' }, h('b', null, c), h('span', { class: 'muted' }, f(s) + ' / ' + (b ? f(b) : '未設預算'))),
+        h('div', { class: 'prog thick' + (r > 1 ? ' red' : r > 0.9 ? ' org' : '') }, h('i', { style: 'width:' + (b && s > 0 ? Math.max(1, Math.min(100, Math.round(r * 100))) : 0) + '%' })));
+    }) : h('p', { class: 'muted small' }, '新增全團支出或設定類別預算後，會在此按類別顯示。'));
+
+  /* list / settle */
+  const tabs = seg([['l', '支出明細'], ['s', '結算']], st.tab, v => { st.tab = v; App.render(); }, '檢視');
+  let body;
+  const LIMIT = 10;
+  if (st.tab === 'l') {
+    const rows = st.more ? exps : exps.slice(0, LIMIT);
+    body = exps.length ? [h('div', { class: 'tscroll' }, h('table', { class: 'tbl' },
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, '日期'), h('th', { scope: 'col' }, '項目'), h('th', { scope: 'col' }, '付款人'), h('th', { scope: 'col' }, '分攤'), h('th', { scope: 'col', class: 'r' }, '金額'), T.canEdit ? h('th', { scope: 'col' }, h('span', { class: 'sr' }, '操作')) : null)),
+      h('tbody', null, rows.map(e => {
+        const s = splitOf(e), b = baseOf(e);
+        return h('tr', { class: s === 'settle' ? 'settle' : '' },
+          h('td', { class: 'muted nowrap' }, D.valid(e.date) ? D.short(e.date) : '—'),
+          h('td', null, h('b', { class: 'it' }, e.item || '（未命名）'), h('span', { class: 'muted', style: 'display:block' }, e.cat || '其他')),
+          h('td', null, s === 'settle' ? h('span', { class: 'row nowrap', style: 'gap:4px' }, avatar(e.payer, 20), e.payer, ' → ', e.to)
+            : h('span', { class: 'row nowrap', style: 'gap:6px' }, avatar(e.payer || '?', 20), e.payer || '—')),
+          h('td', null, s === 'all' ? h('span', { class: 'pill g' }, '全團 ' + n + ' 人') : s === 'self' ? h('span', { class: 'pill p' }, '個人') : h('span', { class: 'pill' }, '結算')),
+          h('td', { class: 'r nowrap' }, h('b', { class: 'it' }, f(b, true)), e.ccy && e.ccy !== dc ? h('span', { class: 'muted', style: 'display:block' }, money(e.amt, e.ccy, true)) : null),
+          T.canEdit ? h('td', { class: 'r' }, moreBtn('編輯「' + (e.item || '') + '」', () => s === 'settle' ? delSettle(e) : editExp(e))) : null);
+      })))),
+    exps.length > LIMIT ? h('button', { type: 'button', class: 'btn sm', style: 'align-self:center', onclick: () => { st.more = !st.more; App.render(); } }, st.more ? '只顯示最近 ' + LIMIT + ' 筆' : '顯示全部 ' + exps.length + ' 筆') : null]
+      : h('p', { class: 'empty' }, '未有支出記錄。' + (T.canEdit ? '按「＋ 新增支出」開始記錄，可用任何貨幣輸入。' : ''));
+  } else {
+    const sc = settleCalc(exps, people);
+    body = h('div', { class: 'col', style: 'gap:12px' },
+      h('p', { class: 'small muted' }, '只計算「全團」支出，由 ' + sc.names.length + ' 人平分（每人 ' + f(sc.share, true) + '）；個人支出不計算在內。'),
+      h('div', { class: 'grid', style: '--min:130px;gap:8px' }, sc.names.map(p => {
+        const v = sc.net[p];
+        return h('div', { class: 'bal' }, h('div', { class: 'row', style: 'gap:6px' }, avatar(p, 20), h('b', { class: 'ell' }, p)),
+          h('div', { class: 'tiny muted' }, '已付 ' + f(sc.paid[p])),
+          h('div', { class: 'b ' + (Math.abs(v) < 0.01 ? 'muted' : v > 0 ? 'pos' : 'owe') }, Math.abs(v) < 0.01 ? '已結清' : (v > 0 ? '應收 ' : '應付 ') + f(Math.abs(v), true)));
+      })),
+      h('h3', null, '建議轉賬（最少次數）'),
+      sc.transfers.length ? sc.transfers.map(t => h('div', { class: 'xfer' },
+        avatar(t.from, 22), h('b', null, t.from), h('span', { role: 'img', 'aria-label': '付款予', class: 'muted' }, icon('M5 12h14M13 6l6 6-6 6', 18)), avatar(t.to, 22), h('b', { class: 'grow' }, t.to),
+        h('b', { class: 'nowrap' }, f(t.amt, true)), dc !== cur ? h('span', { class: 'tiny muted nowrap' }, '（' + money(t.amt, cur, true) + '）') : null,
+        T.canEdit ? h('button', { type: 'button', class: 'btn sm', onclick: () => confirmBox('標示已付', t.from + ' 已付給 ' + t.to + ' ' + money(t.amt, cur, true) + '？此結算記錄會加入支出明細，但不計入支出總額。', '確認已付', () => {
+          T.set('exp', uid(), { date: D.today(), item: t.from + ' 付給 ' + t.to, cat: '結算', payer: t.from, to: t.to, amt: t.amt, ccy: cur, rate: 1, base: t.amt, split: 'settle' });
+          toast('已記錄結算');
+        }) }, '標示已付') : null))
+        : h('p', { class: 'muted' }, sc.total ? '所有人已結清，毋須轉賬。' : '未有全團支出。'));
+  }
+
+  add(page, [
+    pageHead('預算與分帳', '支出以原幣記錄，按當日匯率換算為結算貨幣（' + CCY[cur][0] + ' ' + cur + '）；每位成員可選擇自己的顯示貨幣。',
+      dsel, T.canEdit ? h('button', { type: 'button', class: 'btn pri', onclick: () => editExp(null) }, '＋ 新增支出') : null),
+    readOnlyNote(),
+    rateBar,
+    !dr0 && want !== cur ? h('p', { class: 'note' }, '未能取得 ' + want + ' 匯率，暫以結算貨幣 ' + cur + ' 顯示。') : null,
+    stats,
+    h('div', { class: 'split' },
+      catCard,
+      h('section', { class: 'card col explist' },
+        h('div', { class: 'row between wrap' }, tabs, st.tab === 'l' && exps.length ? h('span', { class: 'small muted' }, '共 ' + exps.length + ' 筆' + (exps.length > LIMIT && !st.more ? '・顯示最近 ' + LIMIT + ' 筆' : '')) : null),
+        body))
+  ]);
+};
+
+function delSettle(e) {
+  confirmBox('刪除結算記錄', '刪除「' + (e.item || '') + '」（' + money(e.amt, e.ccy, true) + '）？刪除後結算會重新計算。', '刪除', () => { T.del('exp', e.id); toast('已刪除'); }, true);
+}
+function editExp(e) {
+  const m = T.meta(), cur = m.cur || 'HKD', isNew = !e;
+  e = e || {};
+  const err = h('p', { class: 'err small', role: 'alert' });
+  const date = h('input', { class: 'in', type: 'date', value: e.date || D.today() });
+  const item = h('input', { class: 'in', value: e.item || '', maxlength: 100, placeholder: '例如：Bónus 超市' });
+  const cp = catPicker(e.cat || '餐飲', expCats());
+  const people = T.people();
+  const payer = sel(people.concat(e.payer && !people.includes(e.payer) ? [e.payer] : []).map(p => [p, p]), e.payer || T.me);
+  const amt = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: e.amt != null ? e.amt : '', placeholder: '0' });
+  const ccy = h('select', { class: 'in' }, ccyOptions(e.ccy || LS.get('tfr.lccy.' + T.id, cur)));
+  const split = sel([['all', '全團平分'], ['self', '個人（不分攤）']], e.split === 'self' ? 'self' : 'all');
+  const prev = h('p', { class: 'small muted' });
+  const manual = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: 'any' });
+  const manualF = field('', manual, '未能取得今日匯率（可能已離線），請手動輸入。');
+  let rate = null;
+  const upd = () => {
+    const c = ccy.value, a = parseFloat(amt.value) || 0;
+    const keep = !isNew && c === e.ccy && Number(e.rate) > 0;
+    rate = c === cur ? 1 : keep ? Number(e.rate) : FX.rate(fxGet(), c, cur);
+    manualF.firstChild.textContent = '匯率：1 ' + c + ' = ? ' + cur;
+    manualF.style.display = rate ? 'none' : '';
+    prev.textContent = c === cur ? '' : rate ? '≈ ' + money(a * rate, cur, true) + '（1 ' + c + ' = ' + rateTxt(rate) + ' ' + cur + '，' + (keep ? '記錄時的匯率' : '今日匯率') + '）' : '';
+  };
+  amt.addEventListener('input', upd); ccy.addEventListener('change', upd); upd();
+  modal(isNew ? '新增支出' : '編輯支出', h('div', { class: 'col' },
+    h('div', { class: 'grid', style: '--min:150px' }, field('日期', date), field('類別', cp.el)),
+    field('項目', item),
+    h('div', { class: 'grid', style: '--min:120px' }, field('金額', amt), field('貨幣', ccy)),
+    prev, manualF,
+    h('div', { class: 'grid', style: '--min:150px' }, field('付款人', payer), field('分攤', split)),
+    err), [
+    isNew ? null : { label: '刪除', cls: 'danger', fn: () => { T.del('exp', e.id); toast('已刪除支出'); } },
+    { label: '取消' },
+    { label: '儲存', cls: 'pri', fn: () => {
+      err.textContent = '';
+      const a = parseFloat(amt.value), c = ccy.value;
+      if (!item.value.trim()) { err.textContent = '請輸入項目。'; item.focus(); return false; }
+      if (!(a > 0)) { err.textContent = '請輸入金額。'; amt.focus(); return false; }
+      if (!D.valid(date.value)) { err.textContent = '請選擇日期。'; return false; }
+      upd();
+      let r = rate;
+      if (!r) { r = parseFloat(manual.value); if (!(r > 0)) { err.textContent = '請輸入匯率。'; manual.focus(); return false; } }
+      r = Number(Number(r).toPrecision(8));
+      LS.set('tfr.lccy.' + T.id, c);
+      const d = { date: date.value, item: item.value.trim(), cat: cp.value, payer: payer.value, amt: round2(a), ccy: c, rate: r, base: round2(round2(a) * r), split: split.value };
+      if (isNew) T.set('exp', uid(), d); else T.update('exp', e.id, d);
+      toast(isNew ? '已新增支出' : '已更新支出');
+    } }].filter(Boolean));
+}
+function editBudget() {
+  const m = T.meta(), cur = m.cur || 'HKD', b = m.budget || {}, bc = b.cats || {};
+  const tot = h('input', { class: 'in', type: 'number', min: '0', step: '1', value: b.total || '', placeholder: '0' });
+  const names = Array.from(new Set(Object.keys(bc).concat(T.all('exp').filter(e => splitOf(e) === 'all').map(e => e.cat || '其他'))));
+  const rows = names.map(c => ({ c, el: h('input', { class: 'in', type: 'number', min: '0', step: '1', value: bc[c] || '', placeholder: '未設定', 'aria-label': c + ' 預算' }) }));
+  const nn = h('input', { class: 'in', placeholder: '新類別，例如「油費」', maxlength: 30, 'aria-label': '新類別名稱' });
+  const nv = h('input', { class: 'in', type: 'number', min: '0', step: '1', placeholder: '金額', 'aria-label': '新類別預算' });
+  modal('編輯預算', h('div', { class: 'col' },
+    field('總預算（' + CCY[cur][0] + ' ' + cur + '）', tot, '留空則以各類別預算的總和計算。'),
+    h('h3', null, '類別預算'),
+    rows.map(r => h('div', { class: 'row' }, h('span', { class: 'grow' }, r.c), h('span', { style: 'width:140px' }, r.el))),
+    h('div', { class: 'row' }, h('span', { class: 'grow' }, nn), h('span', { style: 'width:140px' }, nv)),
+    h('p', { class: 'small muted' }, '金額以結算貨幣 ' + cur + ' 計算；把金額清空可移除該類別的預算。')), [
+    { label: '取消' },
+    { label: '儲存', cls: 'pri', fn: () => {
+      const cats = {};
+      rows.forEach(r => { const v = parseFloat(r.el.value); if (v > 0) cats[r.c] = round2(v); });
+      if (nn.value.trim() && parseFloat(nv.value) > 0) cats[nn.value.trim()] = round2(parseFloat(nv.value));
+      let total = parseFloat(tot.value);
+      if (!(total > 0)) total = Object.values(cats).reduce((a, v) => a + v, 0);
+      T.update('meta', 'trip', { budget: { total: round2(total), cats } });
+      toast('已更新預算');
+    } }]);
+}
+
+/* ======================= 資訊 ======================= */
+const INFO_CATS = ['預約確認', '交通', '住宿', '實用資訊', '文件', '緊急聯絡'];
+const safeUrl = u => { u = String(u || '').trim(); if (!u) return ''; if (/^www\./i.test(u)) u = 'https://' + u; return /^https?:\/\/[^\s]+$/i.test(u) ? u : null; };
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
+function infoFields(x) {
+  x = x || {};
+  const c = sel(INFO_CATS, x.cat || INFO_CATS[0], { 'aria-label': '分類' });
+  const t = h('input', { class: 'in', value: x.title || '', maxlength: 100 });
+  const b = h('textarea', { class: 'in', rows: 4, maxlength: 4000 }, x.body || '');
+  const u = h('input', { class: 'in', type: 'text', inputmode: 'url', autocomplete: 'off', value: x.url || '', maxlength: 500, placeholder: 'https://' });
+  const err = h('p', { class: 'err small', role: 'alert' });
+  const read = () => {
+    err.textContent = '';
+    if (!t.value.trim()) { err.textContent = '請輸入標題。'; t.focus(); return null; }
+    const url = safeUrl(u.value);
+    if (url === null) { err.textContent = '連結需以 http:// 或 https:// 開頭。'; u.focus(); return null; }
+    return { cat: c.value, title: t.value.trim(), body: b.value.trim(), url, pin: !!x.pin };
+  };
+  return { els: [field('分類', c), field('標題', t), field('內容', b), field('連結（選填，例如雲端硬碟上的確認書）', u), err], read, reset: () => { t.value = ''; b.value = ''; u.value = ''; } };
+}
+PAGES.info = page => {
+  const st = UI.info = UI.info || { cat: '全部', q: '' };
+  const all = T.all('info').sort((a, b) => (!!b.pin - !!a.pin) || String(b._at || '').localeCompare(String(a._at || '')));
+  const grid = h('section', { class: 'grid infogrid', style: '--min:260px' });
+  const card = x => {
+    const can = T.canEdit;
+    const url = safeUrl(x.url);
+    const menu = can ? h('details', { class: 'menu' }, h('summary', { 'aria-label': '更多操作', title: '更多操作' }, '⋯'),
+      h('div', { class: 'menu-pop' },
+        h('button', { type: 'button', onclick: () => editInfo(x) }, '編輯'),
+        h('button', { type: 'button', onclick: () => T.update('info', x.id, { pin: !x.pin }) }, x.pin ? '取消置頂' : '置頂'),
+        h('button', { type: 'button', class: 'err', onclick: () => confirmBox('刪除資訊', '刪除「' + x.title + '」？', '刪除', () => { T.del('info', x.id); toast('已刪除'); }, true) }, '刪除'))) : null;
+    return h('article', { class: 'card icard' + (x.pin ? ' pinned' : '') },
+      h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'pill' + (x.cat === '緊急聯絡' ? ' p' : '') }, x.cat || '其他'), x.pin ? h('span', { class: 'tiny b', style: 'color:var(--pri2)' }, '已置頂') : null, h('span', { class: 'grow' }), menu),
+      h('h2', null, x.title),
+      x.body ? h('p', { class: 'ibody small' }, x.body) : null,
+      url ? h('a', { class: 'ilink small', href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1', 14), h('span', { class: 'ell' }, hostOf(url))) : null,
+      h('div', { class: 'tiny muted iby' }, (x._by || '') + (x._at ? '・' + agoIso(x._at) : '')));
+  };
+  const draw = () => {
+    const q = st.q.trim().toLowerCase();
+    const rows = all.filter(x => (st.cat === '全部' || x.cat === st.cat) && (!q || [x.title, x.body, x.url, x.cat].join(' ').toLowerCase().includes(q)));
+    grid.textContent = '';
+    add(grid, [rows.length ? rows.map(card) : h('p', { class: 'empty' }, all.length ? '沒有符合的資訊。' : '未有資訊。可加入預約確認、航班、住宿地址及緊急聯絡等資料。')]);
+  };
+  draw();
+  const chips = h('div', { class: 'chips', role: 'tablist', 'aria-label': '分類' }, ['全部'].concat(INFO_CATS).map(c => h('button', {
+    type: 'button', class: 'chip', role: 'tab', 'aria-selected': st.cat === c ? 'true' : 'false', onclick: () => { st.cat = c; App.render(); }
+  }, c)));
+  const search = h('label', { class: 'search' }, icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', 14), h('span', { class: 'sr' }, '搜尋資訊'),
+    h('input', { type: 'search', placeholder: '搜尋資訊', value: st.q, oninput: e => { st.q = e.target.value; draw(); } }));
+  let form = null;
+  if (T.canEdit) {
+    const F = infoFields(null);
+    form = h('form', { class: 'card col', onsubmit: e => {
+      e.preventDefault();
+      const d = F.read(); if (!d) return;
+      T.set('info', uid(), d); F.reset(); toast('已儲存');
+    } }, h('h2', null, '新增資訊'), F.els, h('p', { class: 'tiny muted' }, '不設檔案上載；文件請放在雲端硬碟並貼上連結。請勿在此儲存護照號碼、密碼等敏感資料。'),
+      h('div', { class: 'row end' }, h('button', { type: 'submit', class: 'btn pri' }, '儲存')));
+  }
+  const sos = all.filter(x => x.cat === '緊急聯絡');
+  add(page, [
+    pageHead('資訊', '預約確認、交通、緊急聯絡等資料集中於此，所有成員可查看及新增，離線時亦可閱讀。', search),
+    readOnlyNote(),
+    chips,
+    h('div', { class: 'split' },
+      h('div', { class: 'main' }, grid),
+      h('aside', { class: 'aside' }, form,
+        h('div', { class: 'card warn' }, h('h2', null, '緊急電話'),
+          sos.length ? h('ul', { class: 'sos small' }, sos.map(x => h('li', null, h('b', null, x.title), x.body ? h('span', { class: 'ibody', style: 'display:block' }, x.body.split('\n')[0]) : null)))
+            : h('p', { class: 'small', style: 'margin-top:4px' }, '歐洲及多數國家的緊急電話為 ', h('b', null, '112'), '；請在此加入當地緊急電話及領事館資料（分類選「緊急聯絡」）。')),
+        T.canEdit ? null : h('p', { class: 'tiny muted' }, '請勿在此儲存護照號碼、密碼等敏感資料。')))
+  ]);
+};
+function editInfo(x) {
+  const F = infoFields(x);
+  modal('編輯資訊', h('div', { class: 'col' }, F.els), [
+    { label: '取消' },
+    { label: '儲存', cls: 'pri', fn: () => { const d = F.read(); if (!d) return false; T.update('info', x.id, d); toast('已更新'); } }]);
+}
+
+/* ======================= 成員與設定 ======================= */
+PAGES.members = page => {
+  const m = T.meta(), ed = T.canEdit;
+  const joined = T.members.slice();
+  const planned = (m.people || []).filter(n => !joined.some(x => x.name === n));
+  const fail = e => toast(errText(e), 'err');
+  const setRole = async (name, role) => {
+    try { await rpc('tfr_member_set', { p_token: T.token, p_name: name, p_role: role }); if (role === null) dropPlanned(name); toast(role === null ? '已移除 ' + name : '已更新權限'); }
+    catch (e) { fail(e); }
+    await resync(); App.render();
+  };
+  const dropPlanned = name => { const p = T.meta().people || []; if (p.includes(name)) T.update('meta', 'trip', { people: p.filter(x => x !== name) }); };
+  const memRow = x => {
+    const me = x.name === T.me;
+    let role;
+    if (ed && !me) role = sel([['edit', '可編輯'], ['view', '只可檢視']], x.role, { class: 'in sm', 'aria-label': x.name + ' 的權限', onchange: e => setRole(x.name, e.target.value) });
+    else role = h('span', { class: 'pill' + (x.role === 'edit' ? ' g' : '') }, x.role === 'edit' ? '可編輯' : '只可檢視');
+    return h('li', null, avatar(x.name, 32),
+      h('span', { class: 'grow' }, h('b', null, x.name), me ? h('span', { class: 'muted small' }, '（你）') : null,
+        h('span', { class: 'tiny muted', style: 'display:block' }, me ? '此裝置' : '最後上線：' + (agoIso(x.seen) || '—'))),
+      role,
+      ed && !me ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + x.name, title: '移除成員', onclick: () => confirmBox('移除成員', '移除「' + x.name + '」？對方的所有裝置會即時登出；如對方仍知道密碼，可以再次加入。對方的個人待辦及行李項目會保留。', '移除', () => setRole(x.name, null), true) }, '×') : null);
+  };
+  const planRow = n => h('li', null, avatar(n, 32),
+    h('span', { class: 'grow' }, h('b', null, n), h('span', { class: 'tiny muted', style: 'display:block' }, '預計同行者，尚未以連結加入')),
+    h('span', { class: 'pill' }, '尚未加入'),
+    ed ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + n, title: '移除', onclick: () => confirmBox('移除預計同行者', '從成員名單移除「' + n + '」？', '移除', () => dropPlanned(n), true) }, '×') : null);
+  let addPlanned = null;
+  if (ed) {
+    const nn = h('input', { class: 'in grow', placeholder: '新增預計同行者名稱（方便分配待辦及分帳）', maxlength: 30, 'aria-label': '新增預計同行者' });
+    addPlanned = h('form', { class: 'row', style: 'margin-top:8px', onsubmit: e => {
+      e.preventDefault();
+      const v = nn.value.trim(); if (!v) return;
+      if (T.people().includes(v)) { toast('名單中已有「' + v + '」'); return; }
+      T.update('meta', 'trip', { people: (T.meta().people || []).concat([v]) });
+    } }, nn, h('button', { type: 'submit', class: 'btn' }, '新增'));
+  }
+  const membersCard = h('section', { class: 'card' },
+    h('div', { class: 'row between wrap' }, h('h2', null, '成員（' + (joined.length + planned.length) + '）'), h('span', { class: 'small muted' }, '成員以名稱識別，毋須註冊帳戶')),
+    h('ul', { class: 'list mlist' }, joined.map(memRow), planned.map(planRow)), addPlanned);
+
+  add(page, [
+    pageHead('成員與設定', '管理同行成員、分享方式及旅程資料。'),
+    readOnlyNote(),
+    h('div', { class: 'split' },
+      h('div', { class: 'main' }, membersCard, ed ? settingsCard() : tripSummary(), publicCard()),
+      h('aside', { class: 'aside' },
+        h('section', { class: 'card col' }, h('h2', null, '邀請同行者'),
+          h('p', { class: 'small muted' }, '分享連結，對方輸入密碼及名稱即可加入。'),
+          h('div', { class: 'row' }, h('code', { class: 'code grow' }, shareLink(T.id)), h('button', { type: 'button', class: 'btn pri', onclick: () => shareModal(T.id) }, '分享'))),
+        ed ? passCard() : null,
+        dangerCard()))
+  ]);
+};
+function tripSummary() {
+  const m = T.meta();
+  return h('section', { class: 'card col' }, h('h2', null, '旅程設定'),
+    h('dl', { class: 'kv small' }, [['旅程名稱', m.name], ['目的地', m.dest || '—'], ['日期', D.range(m.start, m.end)], ['交通方式', m.transport || '—'], ['結算貨幣', (CCY[m.cur] ? CCY[m.cur][0] + ' ' : '') + (m.cur || 'HKD')]].map(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
+}
+function settingsCard() {
+  const m = T.meta();
+  const days = Math.max(1, D.valid(m.start) && D.valid(m.end) ? D.diff(m.start, m.end) + 1 : T.days().length || 1);
+  const name = h('input', { class: 'in', value: m.name || '', maxlength: 60 });
+  const dest = h('input', { class: 'in', value: m.dest || '', maxlength: 40 });
+  const start = h('input', { class: 'in', type: 'date', value: m.start || '' });
+  const end = h('input', { class: 'in', value: D.valid(m.start) ? D.ymd(D.add(m.start, days - 1)) : '', readonly: true, tabindex: '-1' });
+  start.addEventListener('input', () => { end.value = D.valid(start.value) ? D.ymd(D.add(start.value, days - 1)) : ''; });
+  const tr = sel(Array.from(new Set(['自駕', '公共交通', '步行為主', '其他'].concat(m.transport ? [m.transport] : []))), m.transport || '自駕');
+  const cur = h('select', { class: 'in' }, ccyOptions(m.cur || 'HKD'));
+  const err = h('p', { class: 'err small', role: 'alert' });
+  const btn = h('button', { type: 'submit', class: 'btn pri' }, '儲存設定');
+  const save = async () => {
+    err.textContent = '';
+    const nm = name.value.trim();
+    if (!nm) { err.textContent = '請輸入旅程名稱。'; return; }
+    if (!D.valid(start.value)) { err.textContent = '請選擇出發日期。'; return; }
+    const d = { name: nm, dest: dest.value.trim(), start: start.value, end: D.add(start.value, days - 1), transport: tr.value };
+    const old = m.cur || 'HKD', nc = cur.value;
+    if (nc === old) { T.update('meta', 'trip', d); toast('已儲存設定'); return; }
+    confirmBox('更改結算貨幣', '所有支出、結算記錄及預算會按今日匯率由 ' + old + ' 重新換算為 ' + nc + '。確定更改？', '更改並重新換算', async () => {
+      btn.disabled = true;
+      const fx = await FX.load();
+      btn.disabled = false;
+      const exps = T.all('exp');
+      const need = Array.from(new Set(exps.map(e => e.ccy || old).concat([old])));
+      const miss = need.filter(c => !FX.rate(fx, c, nc));
+      if (miss.length) { toast('未能取得今日匯率（' + miss.join('、') + '），暫時不能更改結算貨幣。請連線後再試。', 'err'); return; }
+      const k = FX.rate(fx, old, nc);
+      for (const e of exps) {
+        const r = Number(Number(FX.rate(fx, e.ccy || old, nc)).toPrecision(8));
+        T.update('exp', e.id, { rate: r, base: round2((Number(e.amt) || 0) * r) });
+      }
+      const b = m.budget || {}, cats = {};
+      for (const c in b.cats || {}) cats[c] = Math.round((Number(b.cats[c]) || 0) * k);
+      T.update('meta', 'trip', Object.assign(d, { cur: nc, budget: { total: Math.round((Number(b.total) || 0) * k), cats } }));
+      LS.set('tfr.lccy.' + T.id, nc);
+      toast('已更改結算貨幣並重新換算 ' + exps.length + ' 筆記錄');
+    });
+  };
+  return h('form', { class: 'card col', style: 'gap:10px', onsubmit: e => { e.preventDefault(); save(); } }, h('h2', null, '旅程設定'),
+    h('div', { class: 'grid', style: '--min:180px;gap:10px' },
+      field('旅程名稱', name), field('目的地', dest), field('出發日期', start), field('回程日期（按行程日數自動計算）', end),
+      field('交通方式', tr), field('結算貨幣', cur, '分帳以此貨幣計算；更改後所有支出會按今日匯率重新換算。')),
+    h('p', { class: 'tiny muted' }, '旅程共 ' + days + ' 天。更改出發日期後，每日行程的日期會一併移動；待辦期限及支出日期維持不變。'),
+    err, h('div', { class: 'row end' }, btn));
+}
+function passCard() {
+  const askPass = (title, intro, kind, okLabel) => {
+    const p1 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
+    const p2 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
+    const err = h('p', { class: 'err small', role: 'alert' });
+    modal(title, h('div', { class: 'col' }, h('p', { class: 'small' }, intro), field('新密碼（最少 4 個字元）', p1), field('再次輸入新密碼', p2), err), [
+      { label: '取消' },
+      { label: okLabel, cls: 'pri', fn: async () => {
+        err.textContent = '';
+        if (p1.value.length < 4) { err.textContent = '密碼最少 4 個字元。'; return false; }
+        if (p1.value !== p2.value) { err.textContent = '兩次輸入的密碼不相同。'; return false; }
+        try { await rpc('tfr_set_pass', { p_token: T.token, p_kind: kind, p_new: p1.value }); toast('已更新密碼'); await resync(); App.render(); }
+        catch (e) { err.textContent = errText(e); return false; }
+      } }]);
+  };
+  return h('section', { class: 'card col' }, h('h2', null, '密碼'),
+    h('div', { class: 'row between' }, h('span', null, '編輯密碼'),
+      h('button', { type: 'button', class: 'btn sm', onclick: () => askPass('更改編輯密碼', '更改後，除了此裝置外，所有成員（包括可編輯及只可檢視的成員）的裝置都會登出，需要輸入新密碼才可再次進入。請記得把新密碼告知同行者。', 'edit', '更改密碼') }, '更改')),
+    h('div', { class: 'row between' }, h('span', null, '檢視密碼 ', h('span', { class: 'tiny muted' }, T.hasView ? '已設定' : '未設定')),
+      h('span', { class: 'row', style: 'gap:6px' },
+        T.hasView ? h('button', { type: 'button', class: 'btn sm', onclick: () => confirmBox('移除檢視密碼', '移除後不能再以檢視密碼進入，所有「只可檢視」的裝置會即時登出。', '移除', async () => {
+          try { await rpc('tfr_set_pass', { p_token: T.token, p_kind: 'view', p_new: '' }); toast('已移除檢視密碼'); await resync(); App.render(); } catch (e) { toast(errText(e), 'err'); }
+        }, true) }, '移除') : null,
+        h('button', { type: 'button', class: 'btn sm', onclick: () => askPass(T.hasView ? '更改檢視密碼' : '設定檢視密碼', '持有檢視密碼的人只能查看行程，不能修改。' + (T.hasView ? '更改後，現有「只可檢視」的裝置會登出。' : ''), 'view', '儲存') }, T.hasView ? '更改' : '設定'))),
+    h('p', { class: 'tiny muted' }, '密碼不會顯示或儲存於此裝置。更改編輯密碼後，其他成員需重新輸入新密碼。'));
+}
+function publicCard() {
+  const p = T.pub || {}, ed = T.canEdit;
+  const opts = p.opts;
+  const editors = T.members.filter(x => x.role === 'edit').map(x => x.name);
+  const votes = p.votes || {};
+  const agreed = editors.filter(n => votes[n] === true).length;
+  const status = !opts ? ['目前：私人', ''] : p.public ? ['已公開', 'on'] : ['等待同意 ' + agreed + ' / ' + editors.length, 'wait'];
+  const never = h('div', { class: 'never small' }, h('b', null, '一律不會公開：'), '預約編號及確認書、待辦、行李、支出明細、資訊頁內容、成員名單及密碼。');
+  const doRpc = async (fn, args, msg) => {
+    try { await rpc(fn, Object.assign({ p_token: T.token }, args)); if (msg) toast(msg); } catch (e) { toast(errText(e), 'err'); }
+    await resync(); App.render();
+  };
+  let body;
+  if (!opts) {
+    const st = UI.pubForm = UI.pubForm || { notes: true, stays: false, author: 'anon', budget: 'none' };
+    const cb = (k, label) => h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: st[k], disabled: !ed, onchange: e => { st[k] = e.target.checked; } }), label);
+    const rd = (v, label, hint) => h('label', { class: 'row', style: 'align-items:flex-start' }, h('input', { type: 'radio', name: 'pubbud', checked: st.budget === v, disabled: !ed, onchange: () => { st.budget = v; }, style: 'margin-top:3px' }),
+      h('span', null, label, hint ? h('span', { class: 'tiny muted', style: 'display:block' }, hint) : null));
+    body = [
+      h('p', { class: 'small muted' }, '公開後，其他人可在首頁「探索公開行程」查看並複製你的行程。必須全體可編輯成員同意才會公開；任何可編輯成員可隨時撤回，行程會即時轉回私人。'),
+      !ed ? null : h('div', { class: 'grid', style: '--min:220px;gap:14px' },
+        h('fieldset', { class: 'fs' }, h('legend', null, '公開內容'),
+          h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: true, disabled: true }), '每日景點及路線（必定包括）'),
+          cb('notes', '景點備註'), cb('stays', '住宿名稱'),
+          h('label', { class: 'row' }, '作者顯示為', sel([['anon', '匿名旅人'], ['name', T.me]], st.author, { class: 'in sm', disabled: !ed, onchange: e => { st.author = e.target.value; } }))),
+        h('fieldset', { class: 'fs' }, h('legend', null, '預算參考'),
+          rd('none', '不顯示'), rd('range', '只顯示每人金額範圍', '例如「每人約 HK$10,000 – 15,000」，不顯示實際金額及明細'))),
+      never,
+      ed ? h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn pri', onclick: () => doRpc('tfr_pub_request', { p_opts: { notes: !!st.notes, stays: !!st.stays, author: st.author, budget: st.budget } }, '已提出公開申請，等待其他成員同意') }, '申請公開'))
+        : h('p', { class: 'small muted' }, '只有可編輯的成員可以申請公開。')];
+  } else {
+    const myVote = votes[T.me];
+    const isEditor = editors.includes(T.me);
+    body = [
+      h('p', { class: 'small muted' }, (p.by || '有成員') + ' 已申請公開此旅程。' + (p.public ? '全體可編輯成員已同意，行程現已公開。' : '必須全體可編輯成員同意才會公開。')),
+      h('div', { class: 'small' }, h('b', null, '公開內容：'), ['每日景點及路線', opts.notes ? '景點備註' : null, opts.stays ? '住宿名稱' : null].filter(Boolean).join('、'),
+        '；作者顯示為', opts.author === 'name' ? '「' + (p.by || '') + '」' : '「匿名旅人」', '；預算參考：', opts.budget === 'range' ? '只顯示每人金額範圍' : '不顯示'),
+      never,
+      h('div', null, h('div', { class: 'small b', style: 'margin-bottom:4px' }, '成員同意（' + agreed + ' / ' + editors.length + '）'),
+        h('div', { class: 'grid votes', style: '--min:150px;gap:6px' }, editors.map(n => {
+          const v = votes[n];
+          return h('span', { class: 'vote ' + (v === true ? 'yes' : v === false ? 'no' : 'wait') }, n + '・' + (v === true ? '已同意' : v === false ? '不同意' : '待回覆') + (n === p.by ? '（申請人）' : ''));
+        }))),
+      h('div', { class: 'row wrap' },
+        isEditor && myVote !== true ? h('button', { type: 'button', class: 'btn pri', onclick: () => doRpc('tfr_pub_vote', { p_agree: true }, '已同意公開') }, '同意') : null,
+        isEditor && myVote !== false ? h('button', { type: 'button', class: 'btn', onclick: () => doRpc('tfr_pub_vote', { p_agree: false }, '已表示不同意') }, '不同意') : null,
+        p.public ? h('a', { class: 'btn', href: '#/p/' + T.id, target: '_blank', rel: 'noopener' }, '預覽公開頁面') : h('span', { class: 'btn', 'aria-disabled': 'true', title: '公開後才可預覽', style: 'opacity:.5;cursor:not-allowed' }, '預覽公開頁面'),
+        ed ? h('button', { type: 'button', class: 'btn danger', onclick: () => confirmBox('撤回公開', '撤回後行程會即時轉回私人，所有同意記錄會清除。', '撤回', () => doRpc('tfr_pub_request', { p_opts: null }, '已撤回，行程現為私人'), true) }, p.public ? '撤回公開' : '撤回申請') : null)];
+  }
+  return h('section', { class: 'card col', style: 'gap:12px' },
+    h('div', { class: 'row between wrap' }, h('h2', null, '公開分享'), h('span', { class: 'pubst ' + status[1] }, status[0])),
+    body);
+}
+function dangerCard() {
+  const out = () => confirmBox('登出此裝置', '登出後此裝置會刪除這個旅程的記錄，下次需重新輸入密碼。', '登出', async () => {
+    try { await rpc('tfr_logout', { p_token: T.token }); } catch (e) { }
+    MY.drop(T.id); T.close(); App.go('#/');
+  });
+  const del = () => {
+    const name = T.meta().name || '';
+    const inp = h('input', { class: 'in', autocomplete: 'off', 'aria-label': '輸入旅程名稱' });
+    const err = h('p', { class: 'err small', role: 'alert' });
+    modal('刪除旅程', h('div', { class: 'col' },
+      h('p', null, '旅程的所有資料（行程、待辦、行李、支出、資訊及成員）會永久刪除，所有成員都不能再進入，無法復原。'),
+      field('請輸入旅程名稱「' + name + '」確認', inp), err), [
+      { label: '取消' },
+      { label: '永久刪除', cls: 'danger', fn: async () => {
+        err.textContent = '';
+        if (inp.value.trim() !== name.trim()) { err.textContent = ERR.bad_confirm; return false; }
+        try { await rpc('tfr_delete', { p_token: T.token, p_confirm: inp.value.trim() }); }
+        catch (e) { err.textContent = errText(e); return false; }
+        const id = T.id; MY.drop(id); T.close(); toast('旅程已刪除'); App.go('#/');
+      } }]);
+  };
+  return h('section', { class: 'card col danger-zone' }, h('h2', null, '危險區域'),
+    h('button', { type: 'button', class: 'btn', onclick: out }, '登出此裝置'),
+    T.canEdit ? h('button', { type: 'button', class: 'btn danger', onclick: del }, '刪除此旅程') : null,
+    h('p', { class: 'tiny muted' }, T.canEdit ? '刪除旅程需輸入旅程名稱確認，所有成員的資料會一併刪除。' : '只有可編輯成員可以刪除旅程。'));
+}
+
+window.TFR = { T, App, MB, FX, D, LS, MY, rpc, routeSig, dayPoints };
+})();

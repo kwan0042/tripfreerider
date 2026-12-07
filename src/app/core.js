@@ -232,7 +232,7 @@ const T = {
         this.docs[k] = { d: x.d, r: x.r, b: x.b, u: x.u };
         changed = true;
       }
-      if (JSON.stringify(r.members) !== JSON.stringify(this.members) || JSON.stringify(r.pub) !== JSON.stringify(this.pub) || r.role !== this.role) changed = true;
+      if (JSON.stringify(r.members) !== JSON.stringify(this.members) || JSON.stringify(r.pub) !== JSON.stringify(this.pub) || r.role !== this.role || r.hasView !== this.hasView) changed = true;
       Object.assign(this, { rev: r.rev, members: r.members, pub: r.pub, hasView: r.hasView, role: r.role, me: r.name, status: 'ok', syncedAt: Date.now() });
       MY.setSession(id, { token: this.token, name: r.name, role: r.role });
       const m = this.meta();

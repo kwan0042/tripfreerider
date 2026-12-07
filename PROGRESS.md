@@ -41,7 +41,7 @@ Pages (hash routes, sidebar layout, small type 13px):
 1. [x] Write v2 migration `supabase/migrations/20261208000000_tfr_multitrip.sql` (schema tfr + public.tfr_* RPCs)
 2. [x] Apply migration (+ tfr.config table and tfr_config() RPC for the Mapbox token) to Supabase; run security advisors
 3. [x] Seed Iceland trip (id `iceland-2027`, edit password hash copied from `trip.secret`, latest 9-day itinerary with Mapbox routes)
-4. [ ] Frontend: `src/app/` (index.html template, app.css, app.js, sw.js) + `tools/build.py` -> root `index.html`, `assets/app.<hash>.js|css`, `sw.js`, `manifest.webmanifest`
+4. [x] Frontend: `src/app/` (index.html template, app.css, app.js, sw.js) + `tools/build.py` -> root `index.html`, `assets/app.<hash>.js|css`, `sw.js`, `manifest.webmanifest`
 5. [x] vercel.json: cache headers, CSP (self, supabase, api.mapbox.com, events.mapbox.com, frankfurter), noindex; disable preview deploys for the work branch
 6. [ ] Tests: Playwright e2e against live Supabase (create trip, join, sync between two browsers, personal redaction, publish votes, public view)
 7. [ ] Review, merge to main, push (= deploy), smoke-test the live URL
@@ -72,6 +72,12 @@ Rule from the user: after EVERY finished step, update this file first, then comm
   2026-12-07: `p_plan.js` + `plan.css` DONE (overview, itinerary with edit mode, calendar month/timeline + .ics export, map with ONE GL
   instance kept in UI.map). Agent-tested on throwaway trips (all passed, trips deleted). Known gaps: stop reorder = up/down buttons
   (no drag), map has no fuel/supermarket POI layers (cost), todos in .ics are all-day events. `p_prep.js` still being written.
+- 2026-12-07: step 4 DONE. `p_prep.js` + `prep.css` (checklist, packing, budget with FX + CAD + display currency + settlement,
+  info, members with roles / passwords / publish votes / delete). Agent-tested (11 throwaway trips, all deleted): personal redaction,
+  CAD->HKD conversion, offline manual rate, 3-person settlement, publish flow (public_get has no private data), view role.
+  Fixes applied: `header.top` CSS scope, sync re-renders when hasView changes. Full bundle built (assets/app.<hash>.js ~155 KB).
+  Known gaps: settlement share counts joined + planned people; start-date change does not move todo/expense dates.
+- NEXT: step 6 e2e (tests/serve.js serves a build with vercel.json headers incl. CSP).
   Tests must NOT log in to the real trip iceland-2027 (it would add a member); create throwaway trips and delete them (tfr_delete).
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
 

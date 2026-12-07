@@ -136,10 +136,10 @@ const PACK_CATS = ['證件及金錢', '衣物', '電子產品', '盥洗及個人
 function catPicker(cur, cats) {
   const NEW = '__new';
   const list = Array.from(new Set(cats.concat(cur ? [cur] : []).concat(['其他'])));
-  const s = sel(list.map(c => [c, c]).concat([[NEW, '＋ 新類別…']]), cur || list[0], { 'aria-label': '類別' });
-  const nw = h('input', { class: 'in', placeholder: '新類別名稱', maxlength: 30, 'aria-label': '新類別名稱', style: 'display:none' });
+  const s = sel(list.map(c => [c, c]).concat([[NEW, '＋ 新類別…']]), cur || list[0], { 'aria-label': '類別', style: 'flex:1 1 130px' });
+  const nw = h('input', { class: 'in', placeholder: '新類別名稱', maxlength: 30, 'aria-label': '新類別名稱', style: 'display:none;flex:1 1 130px' });
   s.addEventListener('change', () => { nw.style.display = s.value === NEW ? '' : 'none'; if (s.value === NEW) nw.focus(); });
-  return { el: h('span', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, s, nw), get value() { return s.value === NEW ? (nw.value.trim() || '其他') : s.value; } };
+  return { el: h('span', { class: 'row catpick', style: 'gap:6px;flex-wrap:wrap' }, s, nw), get value() { return s.value === NEW ? (nw.value.trim() || '其他') : s.value; } };
 }
 PAGES.packing = page => {
   const st = UI.packing = UI.packing || { tab: 'g' };
@@ -711,7 +711,7 @@ function publicCard() {
   if (!opts) {
     const st = UI.pubForm = UI.pubForm || { notes: true, stays: false, author: 'anon', budget: 'none' };
     const cb = (k, label) => h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: st[k], disabled: !ed, onchange: e => { st[k] = e.target.checked; } }), label);
-    const rd = (v, label, hint) => h('label', { class: 'row top' }, h('input', { type: 'radio', name: 'pubbud', checked: st.budget === v, disabled: !ed, onchange: () => { st.budget = v; }, style: 'margin-top:3px' }),
+    const rd = (v, label, hint) => h('label', { class: 'row', style: 'align-items:flex-start' }, h('input', { type: 'radio', name: 'pubbud', checked: st.budget === v, disabled: !ed, onchange: () => { st.budget = v; }, style: 'margin-top:3px' }),
       h('span', null, label, hint ? h('span', { class: 'tiny muted', style: 'display:block' }, hint) : null));
     body = [
       h('p', { class: 'small muted' }, '公開後，其他人可在首頁「探索公開行程」查看並複製你的行程。必須全體可編輯成員同意才會公開；任何可編輯成員可隨時撤回，行程會即時轉回私人。'),
