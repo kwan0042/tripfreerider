@@ -98,7 +98,8 @@ input[type=checkbox].org { accent-color: var(--org); width: 16px; height: 16px; 
 .code { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--bg); border-radius: 6px; padding: 8px; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
 .kv dt { color: var(--mut); } .kv dd { margin: 0; }
-.fs { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fs { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 6px; min-width: 0; align-self: start; }
+.fs > label { flex: none; }
 .fs legend { font-size: 12px; font-weight: 600; margin-bottom: 4px; padding: 0; }
 .never { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
 .vote { padding: 5px 8px; border-radius: 8px; font-size: 12px; }

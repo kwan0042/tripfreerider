@@ -680,7 +680,7 @@ function passCard() {
         err.textContent = '';
         if (p1.value.length < 4) { err.textContent = '密碼最少 4 個字元。'; return false; }
         if (p1.value !== p2.value) { err.textContent = '兩次輸入的密碼不相同。'; return false; }
-        try { await rpc('tfr_set_pass', { p_token: T.token, p_kind: kind, p_new: p1.value }); toast('已更新密碼'); await resync(); }
+        try { await rpc('tfr_set_pass', { p_token: T.token, p_kind: kind, p_new: p1.value }); toast('已更新密碼'); await resync(); App.render(); }
         catch (e) { err.textContent = errText(e); return false; }
       } }]);
   };
@@ -715,7 +715,7 @@ function publicCard() {
       h('span', null, label, hint ? h('span', { class: 'tiny muted', style: 'display:block' }, hint) : null));
     body = [
       h('p', { class: 'small muted' }, '公開後，其他人可在首頁「探索公開行程」查看並複製你的行程。必須全體可編輯成員同意才會公開；任何可編輯成員可隨時撤回，行程會即時轉回私人。'),
-      h('div', { class: 'grid', style: '--min:220px;gap:14px' },
+      !ed ? null : h('div', { class: 'grid', style: '--min:220px;gap:14px' },
         h('fieldset', { class: 'fs' }, h('legend', null, '公開內容'),
           h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: true, disabled: true }), '每日景點及路線（必定包括）'),
           cb('notes', '景點備註'), cb('stays', '住宿名稱'),
