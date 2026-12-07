@@ -48,7 +48,9 @@ Pages (hash routes, sidebar layout, small type 13px):
 8. [ ] Update README
 
 ## Status
-- 2026-12-07: step 2 BLOCKED: Supabase MCP apply_migration asked the user a confirmation question that got no answer (timed out). Not applied yet; re-run apply_migration with the migration file content once the user is there to approve.
+Rule from the user: after EVERY finished step, update this file first, then commit and push to GitHub (branch `claude/v2-planner`).
+
+- 2026-12-07: step 2 IN PROGRESS: user approved; applying the migration via Supabase MCP apply_migration (name tfr_multitrip).
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
 
 ## Data model (docs in tfr.docs, per trip)
