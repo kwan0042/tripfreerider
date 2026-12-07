@@ -1,0 +1,59 @@
+# tripfreerider v2 — progress log (for handover)
+
+Read this first if you are continuing the work. Newest status at the top of "Status".
+
+## Goal
+Turn tripfreerider (was a single shared Iceland trip page) into a general, no-login
+travel planner anyone can use, following the approved design canvas
+(Claude design artifact "tripfreerider 介面設計預覽", slug 53228c09-bd8d-49cb-a89d-9c01c3109e70).
+UI copy: 書面中文 (Traditional Chinese, written style). Place names: real local names (Icelandic etc.), not Chinese translations.
+
+Pages (hash routes, sidebar layout, small type 13px):
+- `#/` landing: my trips (stored on this device), join trip (code + password + name), create trip, explore public trips
+- `#/new` create trip (3 steps: basics, members note, password/share)
+- `#/p/<id>` public read-only view of a published trip + "copy to my trips"
+- `#/t/<id>/overview|itinerary|calendar|map|checklist|packing|budget|info|members`
+
+## Hard requirements from the user
+- Cheapest possible Vercel + Mapbox usage:
+  - Vercel: static files only, no functions, no image optimisation, long-cache hashed assets, system fonts (no web fonts).
+  - Mapbox GL JS only on the Map page, loaded lazily, ONE map instance per page load (billing = map loads).
+  - Itinerary page map = Mapbox Static Images API (one image per day, lazy, stable URL so the browser caches it).
+  - Directions API called only when a day's stops change (result + signature stored in the day doc, shared by everyone).
+  - Place search only on submit (Search Box /forward), never per keystroke.
+- Itinerary must use Mapbox too (static image).
+- Group (全團) vs personal (個人) for todos and packing; personal items of others are hidden server-side (only owner + done flag returned).
+- Budget: per-expense currency, live daily rates from Frankfurter (api.frankfurter.dev / .app, free, no key), cached per day in localStorage; CAD (加幣) must be supported; display currency switch (HKD/CAD/ISK/EUR...).
+- Public trips: only if ALL edit members agree (votes); public view shows only days/stops/route; notes and stay names optional; budget only as a rounded per-person range (optional); never todos, packing, expenses, info, members, booking refs.
+- Never commit the Iceland trip password. Commit as `kwan0042 <90717173+kwan0042@users.noreply.github.com>` (Vercel Hobby blocks other authors).
+
+## Infra facts
+- Repo: github.com/kwan0042/tripfreerider- ; Vercel auto-deploys `main` (static, preset Other, no build; index.html committed).
+- Supabase project ref `gxpprixomvlkwqqlbuiu`, URL https://gxpprixomvlkwqqlbuiu.supabase.co, publishable key `sb_publishable_mCKiEiIk7m_cEN1QMNGPcA_DGthWRj2`.
+- Old v1 schema `trip` (functions trip_login/trip_sync/trip_write) holds only test tombstones; keep it, v2 uses schema `tfr`.
+- Mapbox public token: NOT in the repo (GitHub push protection blocks it). It is stored in Supabase
+  table `tfr.config` (key `mapbox_token`) and served to the browser by `public.tfr_config()`; the app caches it in localStorage.
+  Read it with SQL if you need it: `select value from tfr.config where key = 'mapbox_token';`
+- Cloud env "tripfreerider" allows api.mapbox.com and the Supabase host (Frankfurter is NOT allowed there; mock it in tests).
+- Mapbox-derived data for the Iceland seed (coordinates, per-day routes) was generated in the earlier session; seed lives in `supabase/seed_iceland.sql` (see below) once written.
+
+## Plan / checklist
+1. [x] Write v2 migration `supabase/migrations/20261208000000_tfr_multitrip.sql` (schema tfr + public.tfr_* RPCs)
+2. [ ] Apply migration (+ tfr.config table and tfr_config() RPC for the Mapbox token) to Supabase; run security advisors
+3. [ ] Seed Iceland trip (id `iceland-2027`, edit password hash copied from `trip.secret`, latest 9-day itinerary with Mapbox routes)
+4. [ ] Frontend: `src/app/` (index.html template, app.css, app.js, sw.js) + `tools/build.py` -> root `index.html`, `assets/app.<hash>.js|css`, `sw.js`, `manifest.webmanifest`
+5. [ ] vercel.json: cache headers, CSP (self, supabase, api.mapbox.com, events.mapbox.com, frankfurter), noindex; disable preview deploys for the work branch
+6. [ ] Tests: Playwright e2e against live Supabase (create trip, join, sync between two browsers, personal redaction, publish votes, public view)
+7. [ ] Review, merge to main, push (= deploy), smoke-test the live URL
+8. [ ] Update README
+
+## Status
+- 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
+
+## Data model (docs in tfr.docs, per trip)
+- `meta/trip`: {name, dest, start:'YYYY-MM-DD', end, cur (settle currency), transport, budget:{total, cats:{name:amount}}}
+- `day/dNN` (d01, d02, ...): {title, start:'08:00', note, from?:{name,lon,lat}, stay:{name,lon,lat}, stops:[{id,name,lon,lat,dur,tag:''|'bk'|'need'|'opt',note,done}], route:{sig,km,min,legs:[[km,min]],poly}}
+- `todo/<id>`: {text, scope:'g'|'p', owner (server-set for p), who (assignee for g), due:'YYYY-MM-DD', done}
+- `pack/<id>`: {name, qty, scope, owner, who, cat, done, note}
+- `exp/<id>`: {date, item, cat, payer, amt, ccy, rate, base (amount in trip currency), split:'all'|'self'}
+- `info/<id>`: {cat, title, body, url, pin}
