@@ -44,7 +44,7 @@ Pages (hash routes, sidebar layout, small type 13px):
 4. [x] Frontend: `src/app/` (index.html template, app.css, app.js, sw.js) + `tools/build.py` -> root `index.html`, `assets/app.<hash>.js|css`, `sw.js`, `manifest.webmanifest`
 5. [x] vercel.json: cache headers, CSP (self, supabase, api.mapbox.com, events.mapbox.com, frankfurter), noindex; disable preview deploys for the work branch
 6. [x] Tests: Playwright e2e against live Supabase (create trip, join, sync between two browsers, personal redaction, publish votes, public view)
-7. [ ] Review, merge to main, push (= deploy), smoke-test the live URL
+7. [~] Review, merge to main, push (= deploy) DONE; smoke-test the live URL PENDING (URL unknown)
 8. [x] Update README
 
 ## Status
@@ -82,7 +82,12 @@ Rule from the user: after EVERY finished step, update this file first, then comm
   (1 canvas), static itinerary image, CAD->HKD, join via link, personal redaction (UI + raw sync), live sync between two users,
   publish needs all editors, public data has no todos/expenses and budget only as a range, public view + copy, view-only cannot write.
 - 2026-12-07: step 8 DONE (README rewritten for v2).
-- 2026-12-07: step 7 IN PROGRESS: fast-forwarding main to claude/v2-planner (= Vercel production deploy), then live smoke test.
+- 2026-12-07: step 7 MOSTLY DONE: main fast-forwarded to dcbcf18 (v2) -> Vercel auto-deploys main.
+  Live smoke test NOT done: the Vercel project is not in the Vercel account connected to this session (team CHOPSBOOK only has
+  `chopsbook`), the production URL is unknown, and the sandbox proxy blocks *.vercel.app. The identical build passed tests/e2e.js
+  with the same vercel.json headers. TODO when someone has the URL: open it, create a test trip, check map + itinerary images load,
+  delete the test trip; then restrict the Mapbox token to that domain (Mapbox dashboard -> token -> URL restrictions).
+  Note: pushing to main triggers a production build; PROGRESS-only commits go to claude/v2-planner only (branch deploys are off).
   Tests must NOT log in to the real trip iceland-2027 (it would add a member); create throwaway trips and delete them (tfr_delete).
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
 
