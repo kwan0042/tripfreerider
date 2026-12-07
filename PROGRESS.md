@@ -91,6 +91,17 @@ Rule from the user: after EVERY finished step, update this file first, then comm
   Tests must NOT log in to the real trip iceland-2027 (it would add a member); create throwaway trips and delete them (tfr_delete).
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
 
+## Next request from the user (2026-12-07) — NOT approved yet, show the flow first
+Replace "trip password + any name" login with per-member accounts:
+1. Entry stays: share link `/#/j/<code>` or home page code + trip password (gate only).
+2. Then "你是誰？": pick your name from the trip's members + 4-digit PIN, or 「我是新成員」 = new name + set 4-digit PIN (twice).
+3. Owner (trip creator): in 成員與設定 can add members (name + initial PIN, or blank = member sets PIN at first login),
+   reset a PIN, change role, remove. Existing members without a PIN set one at their first login.
+4. Device remembers the session; 登出 returns to 「你是誰？」.
+Security notes: PIN bcrypt-hashed; throttle per member (e.g. 5 wrong -> 15 min lock) + existing IP throttle; the old
+`tfr_login(trip, pass, name)` must be removed (it lets anyone act as any name). Open decisions for the user: keep the view-only
+password or use per-member roles only; allow self-join or owner-created members only; owner PIN recovery (one-time recovery code?).
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
