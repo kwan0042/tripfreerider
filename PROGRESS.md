@@ -56,8 +56,21 @@ Rule from the user: after EVERY finished step, update this file first, then comm
   Generator: `tools/seed_iceland.py` (input `tools/iceland_routes.json`) -> `supabase/seed_iceland.sql`; loaded through the live
   tfr_login/tfr_write RPCs (temporary member `seed` removed afterwards). Login: trip code `iceland-2027` + the old trip password (ask the user; never commit it).
   Open question for the user: R3 COZY Studio real location (D5 stay; currently assumed Egilsstaðir, note in day d05).
-- NEXT: step 4 frontend.
+- 2026-12-07: step 4 IN PROGRESS.
+  Done: `src/app/core.js` (helpers h()/D/money/LS, rpc, MY device trip list, T store with optimistic writes + offline queue + 20 s incremental sync,
+  router, sidebar shell), `services.js` (MB Mapbox helpers: token, staticUrl, overviewUrl, ensureRoute, search, gl lazy-load; FX rates),
+  `p_home.js` (landing, join, create 3-step, share dialog, public view + copy), `app.css`, `index.html`, `sw.js`, `manifest`, `tools/build.py`.
+  Extra migration `20261208010000_tfr_member_set.sql` applied (change member role / remove member).
+  Smoke-tested in Chromium: landing renders, create trip works against live Supabase, sidebar sync OK.
+  TODO: `p_plan.js` (overview, itinerary, calendar, map) and `p_prep.js` (checklist, packing, budget, info, members).
+  Tests must NOT log in to the real trip iceland-2027 (it would add a member); create throwaway trips and delete them (tfr_delete).
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
+
+## Frontend conventions (src/app)
+- Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
+- A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
+- Data: `T.meta()`, `T.days()`, `T.all(coll)` (array with `id`, `_by`, `_at`), `T.doc(c,i)`, `T.set/update/del(c,i,data)`, `T.canEdit`, `T.me`, `T.people()`, `T.members`, `T.pub`.
+- UI helpers: `h(tag, attrs, ...kids)`, `pageHead`, `seg`, `field`, `modal`, `confirmBox`, `toast`, `avatar`, `money`, `D.*` dates, `dur`, `hm`.
 
 ## Route signature (frontend must match tools/seed_iceland.py)
 - Day start point = `day.from` if set, else previous day's `stay`. Points = [start] + stops + [stay].

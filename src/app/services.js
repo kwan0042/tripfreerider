@@ -1,0 +1,144 @@
+'use strict';
+/* Mapbox (cost-minimised) and exchange rates. */
+
+/* ---------- Mapbox ----------
+   Billing notes (keep usage low):
+   - Static Images: one image per day card, lazy-loaded, deterministic URL (browser cache hits are free).
+   - Directions: only when a day's route signature changes; the result is stored in the day doc for everyone.
+   - Search Box /forward: only when the user presses search (never per keystroke).
+   - GL JS: only on the Map page, one map per page load (MB.gl() reuses it). */
+const MB = {
+  STYLE: 'mapbox/light-v11',
+  _tok: null,
+  async token() {
+    if (MB._tok) return MB._tok;
+    const c = LS.get('tfr.mbt');
+    if (c && c.t && Date.now() - c.at < 7 * 864e5) return (MB._tok = c.t);
+    try { const r = await rpc('tfr_config'); if (r && r.mapbox_token) { LS.set('tfr.mbt', { t: r.mapbox_token, at: Date.now() }); return (MB._tok = r.mapbox_token); } } catch (e) { }
+    return (MB._tok = c && c.t) || null;
+  },
+  /* static map URL for a day: route polyline + numbered pins. size w x h (CSS px), @2x */
+  staticUrl(tok, day, start, w, h) {
+    const ov = [];
+    if (day.route && day.route.poly) ov.push('path-4+1D6FB0-0.85(' + encodeURIComponent(day.route.poly) + ')');
+    const pin = (p, label, col) => p && p.lon != null && ov.push('pin-s' + (label ? '-' + label : '') + '+' + col + '(' + (+p.lon).toFixed(4) + ',' + (+p.lat).toFixed(4) + ')');
+    pin(start, '', '59646D');
+    (day.stops || []).slice(0, 30).forEach((s, i) => pin(s, String(i + 1), s.tag === 'opt' ? '8A93A0' : '1D6FB0'));
+    pin(day.stay, 'lodging', 'B4530A');
+    if (!ov.length) return null;
+    const pos = ov.length === 1 && !(day.route && day.route.poly) ? (+((day.stops || [])[0] || day.stay || start).lon).toFixed(4) + ',' + (+((day.stops || [])[0] || day.stay || start).lat).toFixed(4) + ',9' : 'auto';
+    return 'https://api.mapbox.com/styles/v1/' + MB.STYLE + '/static/' + ov.join(',') + '/' + pos + '/' + Math.round(w) + 'x' + Math.round(h) + '@2x?padding=36&logo=false&access_token=' + tok;
+  },
+  /* make sure day i has an up-to-date route; writes it back (edit role only) */
+  _inflight: {},
+  async ensureRoute(i) {
+    const days = T.days(), d = days[i];
+    if (!d || !T.canEdit) return;
+    const pts = dayPoints(days, i), sig = routeSig(pts);
+    if (d.route && d.route.sig === sig) return;
+    if (pts.length < 2) { if (d.route) T.update('day', d.id, { route: null }); return; }
+    if (pts.length > 25 || MB._inflight[d.id] === sig || !navigator.onLine) return;
+    MB._inflight[d.id] = sig;
+    try {
+      const tok = await MB.token(); if (!tok) return;
+      const u = 'https://api.mapbox.com/directions/v5/mapbox/driving/' + pts.map(p => (+p[0]).toFixed(5) + ',' + (+p[1]).toFixed(5)).join(';') +
+        '?geometries=polyline&overview=simplified&access_token=' + tok;
+      const r = await fetch(u).then(x => x.json());
+      const rt = r.routes && r.routes[0];
+      const cur = T.days()[i];
+      if (!cur || cur.id !== d.id || routeSig(dayPoints(T.days(), i)) !== sig) return;   // changed meanwhile
+      if (!rt) { T.update('day', d.id, { route: { sig, km: 0, min: 0, legs: [], poly: '', err: r.code || 'NoRoute' } }); return; }
+      T.update('day', d.id, { route: { sig, km: Math.round(rt.distance / 1000), min: Math.round(rt.duration / 60), legs: rt.legs.map(l => [Math.round(l.distance / 1000), Math.round(l.duration / 60)]), poly: rt.geometry } });
+    } catch (e) { /* offline: try again next time */ } finally { delete MB._inflight[d.id]; }
+  },
+  /* place search, only on submit */
+  async search(q, near) {
+    const tok = await MB.token(); if (!tok || !q.trim()) return [];
+    let u = 'https://api.mapbox.com/search/searchbox/v1/forward?limit=6&q=' + encodeURIComponent(q.trim()) + '&access_token=' + tok;
+    if (near) u += '&proximity=' + (+near[0]).toFixed(3) + ',' + (+near[1]).toFixed(3);
+    const r = await fetch(u).then(x => x.json());
+    return (r.features || []).map(f => ({ name: f.properties.name, addr: f.properties.place_formatted || f.properties.full_address || '', lon: +f.geometry.coordinates[0].toFixed(5), lat: +f.geometry.coordinates[1].toFixed(5), kind: f.properties.feature_type }));
+  },
+  /* lazy-load Mapbox GL JS once */
+  _glp: null,
+  gl() {
+    if (MB._glp) return MB._glp;
+    const V = 'https://api.mapbox.com/mapbox-gl-js/v3.15.0/';
+    MB._glp = new Promise((res, rej) => {
+      document.head.append(h('link', { rel: 'stylesheet', href: V + 'mapbox-gl.css' }));
+      const s = h('script', { src: V + 'mapbox-gl.js' });
+      s.onload = () => res(window.mapboxgl); s.onerror = () => { MB._glp = null; rej(new Error('Mapbox 載入失敗')); };
+      document.head.append(s);
+    });
+    return MB._glp;
+  },
+  /* one static image for a whole trip: all routes (downsampled) + a numbered pin per day.
+     days: day docs (route.poly) or public days (poly). */
+  overviewUrl(tok, days, w, h) {
+    let all = [];
+    const segs = days.map(d => MB.decode((d.route && d.route.poly) || d.poly || ''));
+    const total = segs.reduce((a, s) => a + s.length, 0), step = Math.max(1, Math.ceil(total / 300));
+    for (const sgm of segs) sgm.forEach((p, i) => { if (i % step === 0 || i === sgm.length - 1) all.push(p); });
+    const ov = [];
+    if (all.length > 1) ov.push('path-3+1D6FB0-0.85(' + encodeURIComponent(MB.encode(all)) + ')');
+    days.forEach((d, i) => { const s = (d.stops || [])[0]; if (s && s.lon != null && i < 99) ov.push('pin-s-' + (i + 1) + '+1D6FB0(' + (+s.lon).toFixed(3) + ',' + (+s.lat).toFixed(3) + ')'); });
+    if (!ov.length) return null;
+    return 'https://api.mapbox.com/styles/v1/' + MB.STYLE + '/static/' + ov.join(',') + '/auto/' + Math.round(w) + 'x' + Math.round(h) + '@2x?padding=30&logo=false&access_token=' + tok;
+  },
+  encode(coords) {           // [[lon,lat]] -> Google polyline precision 5
+    let out = '', pl = 0, pn = 0;
+    const e = v => { v = v < 0 ? ~(v << 1) : v << 1; let s = ''; while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); };
+    for (const [lon, lat] of coords) { const a = Math.round(lat * 1e5), b = Math.round(lon * 1e5); out += e(a - pl) + e(b - pn); pl = a; pn = b; }
+    return out;
+  },
+  /* decode Google polyline (precision 5) -> [[lon,lat]] */
+  decode(str) {
+    const out = []; let i = 0, lat = 0, lon = 0;
+    while (i < (str || '').length) {
+      for (const k of [0, 1]) {
+        let b, shift = 0, res = 0;
+        do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+        const v = res & 1 ? ~(res >> 1) : res >> 1;
+        if (k === 0) lat += v; else lon += v;
+      }
+      out.push([lon / 1e5, lat / 1e5]);
+    }
+    return out;
+  },
+  navUrl(p) { return 'https://www.google.com/maps/dir/?api=1&destination=' + (+p.lat).toFixed(5) + ',' + (+p.lon).toFixed(5); }
+};
+
+/* ---------- exchange rates (Frankfurter = ECB, free, no key; cached once per day) ---------- */
+const FX = {
+  _p: null,
+  /* -> {date, src, rates: {EUR:1, HKD:.., CAD:.., ISK:..}} (EUR based) */
+  load() {
+    const c = LS.get('tfr.fx');
+    if (c && c.day === D.today() && c.rates) return Promise.resolve(c);
+    if (FX._p) return FX._p;
+    const srcs = [
+      ['https://api.frankfurter.dev/v1/latest?base=EUR', j => ({ date: j.date, rates: j.rates, src: '歐洲央行（Frankfurter）' })],
+      ['https://api.frankfurter.app/latest?from=EUR', j => ({ date: j.date, rates: j.rates, src: '歐洲央行（Frankfurter）' })],
+      ['https://open.er-api.com/v6/latest/EUR', j => ({ date: (j.time_last_update_utc || '').slice(5, 16), rates: j.rates, src: 'ExchangeRate-API' })]
+    ];
+    FX._p = (async () => {
+      for (const [u, f] of srcs) {
+        try {
+          const j = await fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); });
+          const v = f(j); if (!v.rates) continue;
+          v.rates = Object.assign({}, v.rates, { EUR: 1 }); v.day = D.today();
+          LS.set('tfr.fx', v); return v;
+        } catch (e) { }
+      }
+      if (c && c.rates) return Object.assign({ stale: true }, c);   // offline: last known rates
+      return null;
+    })().finally(() => { FX._p = null; });
+    return FX._p;
+  },
+  /* rate to multiply an amount in `from` to get `to`; null if unknown */
+  rate(fx, from, to) {
+    if (from === to) return 1;
+    if (!fx || !fx.rates[from] || !fx.rates[to]) return null;
+    return fx.rates[to] / fx.rates[from];
+  }
+};
