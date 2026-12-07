@@ -138,6 +138,23 @@ User decisions (2026-12-07):
   Until Daniel sets a PIN, anyone with the trip password could claim "Daniel" first (same rule as any member without a PIN).
   Live check by the user PENDING (production URL still not reachable from the sandbox).
 
+## Next request from the user (2026-12-07, after PIN login) — PREVIEW SHOWN, WAITING FOR APPROVAL
+User asked (show a preview first, then build):
+1. Below md (phone/tablet) the app must feel like an app, easy to use.
+2. Itinerary: each stop/day gets its own edit button (no single 「編輯」 that unlocks the whole page).
+3. The start-time editing (native time input in the day header) looks bad.
+4. Personal packing: add members, to share a list with family/partner.
+5. Destination = country dropdown; the country sets its local currency automatically.
+Preview: Claude design canvas 「tripfreerider 手機版介面預覽」 (slug 461c4595-38ea-4c5b-8899-c185a71ccdd9), 6 phone frames:
+行程 (day chips, stat tiles, per-stop ✎ button, FAB 加入景點, bottom tabs 總覽/行程/地圖/準備/更多), 編輯單一景點 (bottom sheet:
+name, location, duration stepper + quick chips, tag chips, note, up/down/move to day, delete/save), 編輯當日 (time picker: big
+HH:MM, ±15 min, hour grid 05–22, minute chips every 5), 行李 (準備 = 待辦/行李/預算 segment; lists 全團 / 只有我 / named shared
+lists e.g. 家庭 with avatars), 建立共享清單 (name + members), 建立旅程 step 1 (searchable country list, local currency card, 結算貨幣).
+Planned data changes (after approval): meta.country (ISO code) + meta.lccy; pack scope 's' + list id, doc `plist/<id>` {name, members};
+server view_doc/tfr_write must hide shared lists from non-members (migration). Desktop keeps the sidebar but gets the same per-item
+edit, time picker, country list and shared lists.
+Open questions asked: shared = named lists (as drawn) vs "share my list with X"; one country or several per trip; tab grouping.
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
