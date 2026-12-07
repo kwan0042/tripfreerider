@@ -153,8 +153,14 @@ User decisions (2026-12-07):
   6 preview artboards. User also asked whether every page has its own md+/md- view: today it is one responsive layout (860px
   breakpoint: sidebar -> drawer + top bar, cards stack); only 6 phone screens are in the preview so far.
   e2e: +4 checks -> 67/67 PASS.
+- 2026-12-07: user (screenshot of the day header squashed in edit mode on a narrow screen): 「圖要修好」 -> `.dayhead > .grow` keeps
+  min 260px, stats wrap below (checked at 390 / 520 / 1280 px). 「日歷default係時間軸」 -> calendar opens in 時間軸 view.
+  Also: 「完全唔要總edit btn，係每個可以改嘅field右邊用pen icon edit」, 「出埋其他preview比我」, then 「做哂所有野就去main deploy」 =
+  APPROVAL to build the whole mobile redesign + pen icons + country/currency + shared packing lists, then deploy.
+  Open questions not answered -> defaults chosen: named shared lists (as drawn), one country per trip, tabs 準備 = 待辦/行李/預算,
+  更多 = 日曆/資訊/成員與設定.
 
-## Next request from the user (2026-12-07, after PIN login) — PREVIEW SHOWN, WAITING FOR APPROVAL
+## Next request from the user (2026-12-07, after PIN login) — APPROVED 2026-12-07 (「做哂所有野就去main deploy」), BUILDING
 User asked (show a preview first, then build):
 1. Below md (phone/tablet) the app must feel like an app, easy to use.
 2. Itinerary: each stop/day gets its own edit button (no single 「編輯」 that unlocks the whole page).

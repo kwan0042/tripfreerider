@@ -34,6 +34,9 @@ a.card:hover { border-color: var(--line2); color: inherit; }
 .daystats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--mut); align-items: center; }
 .daystats b { color: var(--ink); }
 .daystats .in.sm { width: 112px; }
+/* the title block keeps a usable width; the stats wrap below it on narrow screens */
+.dayhead > .grow { flex: 1 1 260px; min-width: min(260px, 100%); }
+.dayhead .dn { white-space: nowrap; }
 .daynote { background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 12px; white-space: pre-wrap; }
 .tl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .tl > li { display: flex; flex-direction: column; }

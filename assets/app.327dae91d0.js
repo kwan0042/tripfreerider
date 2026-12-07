@@ -1303,7 +1303,7 @@ PAGES.itinerary = (page, args) => {
   const setStops = arr => upd({ stops: arr });
 
   /* header of the day */
-  const head = h('div', { class: 'row between top wrap' },
+  const head = h('div', { class: 'row between top wrap dayhead' },
     h('div', { class: 'grow' },
       h('div', { class: 'dn' }, '第 ' + (i + 1) + ' 天・' + D.md(date) + D.wd(date)),
       st.edit ? h('input', { class: 'in title-in', value: d.title || '', placeholder: '當日標題，例如「黃金圈」', maxlength: 80, 'aria-label': '當日標題', onchange: e => upd({ title: e.target.value.trim() }) })
@@ -1487,7 +1487,7 @@ function calData(f) {
 }
 PAGES.calendar = page => {
   const m = T.meta(), id = T.id;
-  const st = UI.calendar = UI.calendar || { view: 'month', ym: (D.valid(m.start) ? m.start : D.today()).slice(0, 7), f: { t: true, g: true, p: true } };
+  const st = UI.calendar = UI.calendar || { view: 'line', ym: (D.valid(m.start) ? m.start : D.today()).slice(0, 7), f: { t: true, g: true, p: true } };
   const { days, byDate } = calData(st.f);
   const today = D.today();
   const chk = (k, label) => h('label', { class: 'calf' }, h('input', { type: 'checkbox', checked: !!st.f[k], onchange: e => { st.f[k] = e.target.checked; App.render(); } }), label);
