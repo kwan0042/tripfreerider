@@ -67,7 +67,7 @@ DAYS = [
   [('fjadr', 'Fjaðrárgljúfur', 60, '', '步行約 1 小時，拍攝青苔峽谷'), ('skaft', 'Skaftafell 冰川徒步', 240, 'bk', '隨導遊走冰川，約 3 至 4 小時'),
    ('fjalls', 'Fjallsárlón', 40, '', '沿岸拍照，不坐船'), ('jokul', 'Jökulsárlón', 30, '', '沿岸漫步'),
    ('diamond', 'Diamond Beach', 45, '', '黃昏光線下拍攝黑沙灘上的冰塊')]),
- ('東部峽灣', '08:36', '住宿位置待確認（暫定 Egilsstaðir）。', ('r3', 'R3 COZY Studio'),
+ ('東部峽灣', '08:36', '住宿：R3 COZY Studio（Egilsstaðir）。', ('r3', 'R3 COZY Studio'),
   [('jokul', 'Jökulsárlón 遊船', 60, 'need', '09:00 水陸兩用船 30 至 40 分鐘，或 Zodiac 約 75 分鐘'),
    ('hofn', 'Höfn', 75, '', '午餐吃龍蝦（langoustine）'), ('djupi', 'Djúpivogur', 45, '', '漁港及蛋雕塑'),
    ('seydis', 'Seyðisfjörður', 90, '', '彩虹街及藍色教堂')]),

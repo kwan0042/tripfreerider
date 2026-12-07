@@ -55,7 +55,7 @@ Rule from the user: after EVERY finished step, update this file first, then comm
 - 2026-12-07: step 3 DONE. iceland-2027 has meta/trip + day/d01..d09 (stops, coords, Mapbox route km/min/legs + encoded polyline).
   Generator: `tools/seed_iceland.py` (input `tools/iceland_routes.json`) -> `supabase/seed_iceland.sql`; loaded through the live
   tfr_login/tfr_write RPCs (temporary member `seed` removed afterwards). Login: trip code `iceland-2027` + the old trip password (ask the user; never commit it).
-  Open question for the user: R3 COZY Studio real location (D5 stay; currently assumed Egilsstaðir, note in day d05).
+  R3 COZY Studio (D5 stay) confirmed by the user to be in Egilsstaðir (2026-12-07); d05 note updated live and in the seed.
 - 2026-12-07: step 4 IN PROGRESS.
   Done: `src/app/core.js` (helpers h()/D/money/LS, rpc, MY device trip list, T store with optimistic writes + offline queue + 20 s incremental sync,
   router, sidebar shell), `services.js` (MB Mapbox helpers: token, staticUrl, overviewUrl, ensureRoute, search, gl lazy-load; FX rates),
