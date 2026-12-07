@@ -171,16 +171,6 @@ language sql immutable set search_path = '' as $$
     else p_data end
 $$;
 
-create or replace function tfr.pub_state(p_trip text) returns json
-language sql stable security definer set search_path = '' as $$
-  select json_build_object(
-    'opts', t.pub_opts,
-    'by', t.pub_by,
-    'votes', coalesce((select json_object_agg(v.name, v.agree) from tfr.votes v where v.trip_id = t.id), '{}'::json),
-    'public', tfr.is_public(t.id))
-  from tfr.trips t where t.id = p_trip
-$$;
-
 create or replace function tfr.is_public(p_trip text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select t.pub_opts is not null
@@ -191,6 +181,17 @@ language sql stable security definer set search_path = '' as $$
           and not exists (select 1 from tfr.votes v where v.trip_id = t.id and v.name = m.name and v.agree))
   from tfr.trips t where t.id = p_trip
 $$;
+
+create or replace function tfr.pub_state(p_trip text) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'opts', t.pub_opts,
+    'by', t.pub_by,
+    'votes', coalesce((select json_object_agg(v.name, v.agree) from tfr.votes v where v.trip_id = t.id), '{}'::json),
+    'public', tfr.is_public(t.id))
+  from tfr.trips t where t.id = p_trip
+$$;
+
 
 create or replace function public.tfr_sync(p_token text, p_since bigint) returns json
 language plpgsql security definer set search_path = '' as $$
@@ -407,6 +408,14 @@ begin
   delete from tfr.trips where id = w.trip_id;
 end $$;
 
+-- public app settings (e.g. the Mapbox public token), kept out of the git repo
+create table if not exists tfr.config (key text primary key, value text not null);
+alter table tfr.config enable row level security;
+create or replace function public.tfr_config() returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_object_agg(c.key, c.value), '{}'::json) from tfr.config c where c.key in ('mapbox_token')
+$$;
+
 revoke all on all functions in schema tfr from public, anon, authenticated;
 do $$
 declare f text;
@@ -415,7 +424,7 @@ begin
     'public.tfr_create(text, text, jsonb)', 'public.tfr_login(text, text, text)', 'public.tfr_logout(text)',
     'public.tfr_sync(text, bigint)', 'public.tfr_write(text, text, text, jsonb, text)', 'public.tfr_set_pass(text, text, text)',
     'public.tfr_pub_request(text, jsonb)', 'public.tfr_pub_vote(text, boolean)', 'public.tfr_public_list(text, int)',
-    'public.tfr_public_get(text)', 'public.tfr_delete(text, text)']
+    'public.tfr_public_get(text)', 'public.tfr_delete(text, text)', 'public.tfr_config()']
   loop
     execute format('revoke all on function %s from public', f);
     execute format('grant execute on function %s to anon, authenticated', f);
