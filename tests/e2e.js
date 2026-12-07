@@ -2,6 +2,7 @@
 // Builds the site into a temp folder, serves it with the vercel.json headers (CSP!), and drives Chromium.
 // Run: node tests/e2e.js        (needs: python3, playwright with chromium)
 // Mapbox usage per run: 1 GL map load, a few static images, 0 directions/search calls.
+// Login = trip code + trip password (gate) -> 「你是誰？」 -> name + 4-digit PIN. Throttles per IP: pin 20, recover 5 fails / 15 min.
 const { chromium } = require('playwright');
 const { execFileSync, spawn } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -11,11 +12,13 @@ const SB = 'https://gxpprixomvlkwqqlbuiu.supabase.co/rest/v1/rpc/';
 const KEY = 'sb_publishable_mCKiEiIk7m_cEN1QMNGPcA_DGthWRj2';
 const PORT = 8790, BASE = 'http://localhost:' + PORT + '/';
 const PASS = 'e2e-' + Math.random().toString(36).slice(2, 10);
+const PIN_A = '4821', PIN_B = '7350';
 const NAME = 'E2E 自動測試 ' + Date.now().toString(36);
 const FX = { amount: 1, base: 'EUR', date: '2026-12-07', rates: { HKD: 8.4, CAD: 1.5, ISK: 145, USD: 1.08, JPY: 160 } };
 
 let fails = 0;
 const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
+async function rpcErr(fn, args) { try { await rpc(fn, args); return ''; } catch (e) { return e.message; } }
 async function rpc(fn, args) {
   const r = await fetch(SB + fn, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
   const t = await r.text(); const j = t ? JSON.parse(t) : null;
@@ -37,6 +40,7 @@ async function newPage(browser, watch) {
   return p;
 }
 const settle = p => p.waitForTimeout(1200);
+const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.' + id)), id);
 
 (async () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'tfr-e2e-'));
@@ -59,14 +63,23 @@ const settle = p => p.waitForTimeout(1200);
     await A.click('text=下一步');
     await A.fill('input[placeholder="同行者會看到這個名稱"]', '測試甲');
     await A.click('text=下一步');
-    await A.locator('input[type=password]').first().fill(PASS);
+    const pw = A.locator('input[type=password]');
+    await pw.nth(0).fill(PASS); await pw.nth(1).fill(PIN_A); await pw.nth(2).fill(PIN_A);
     await A.click('text=建立旅程');
+    await A.waitForSelector('#rcode', { timeout: 15000 });
+    const CODE = (await A.locator('#rcode').innerText()).trim();
+    ok(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/.test(CODE), 'create: last step shows the owner recovery code once');
+    ok(await A.locator('button', { hasText: '我已抄低，進入旅程' }).isDisabled(), 'create: cannot continue before confirming the code is written down');
+    await A.check('#rc-ok');
+    await A.click('text=我已抄低，進入旅程');
     await A.waitForURL(/#\/t\/[a-z0-9-]+\/overview/, { timeout: 15000 });
     const trip = A.url().match(/#\/t\/([a-z0-9-]+)\//)[1];
     await A.keyboard.press('Escape');
-    const sA = await A.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.' + id)), trip);
-    made.push([sA.token, NAME]);
-    ok(sA.role === 'edit', 'creator has edit role (trip ' + trip + ')');
+    const sA = await sess(A, trip);
+    const del = [sA.token, NAME]; made.push(del);
+    ok(sA.role === 'edit' && sA.owner === '測試甲', 'creator is the owner with edit role (trip ' + trip + ')');
+    const days0 = (await rpc('tfr_sync', { p_token: sA.token, p_since: 0 })).docs.filter(d => d.c === 'day').length;
+    ok(days0 === 3, 'create: the 3 day documents were uploaded before the recovery step');
 
     /* seed real days + a personal todo + a CAD expense through the API as 甲 */
     const days = seedDays();
@@ -91,14 +104,19 @@ const settle = p => p.waitForTimeout(1200);
     await A.goto(BASE + '#/t/' + trip + '/budget'); await settle(A);
     ok((await A.locator('#main').innerText()).includes('5,600'), 'CAD expense shown in HKD (HK$5,600)');
 
-    /* 3. 乙 joins through the landing form */
+    /* 3. 乙 enters with code + trip password, then 「你是誰？」 -> 我是新成員 */
     const B = await newPage(browser, errsB);
     await B.goto(BASE); await settle(B);
-    await B.fill('#j-code', BASE + '#/j/' + trip); await B.fill('#j-pass', PASS); await B.fill('#j-name', '測試乙');
+    await B.fill('#j-code', BASE + '#/j/' + trip); await B.fill('#j-pass', PASS);
     await B.click('#join button[type=submit]');
+    await B.waitForSelector('.whobtn', { timeout: 15000 });
+    ok((await B.locator('.whobtn').count()) === 1 && (await B.locator('.whobtn').innerText()).includes('測試甲'), 'gate: 「你是誰？」 lists the members (only 甲)');
+    await B.click('text=＋ 我是新成員');
+    await B.fill('#w-name', '測試乙'); await B.fill('#w-npin', PIN_B); await B.fill('#w-npin2', PIN_B);
+    await B.click('text=加入旅程');
     await B.waitForURL(/overview/, { timeout: 15000 });
-    const sB = await B.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.' + id)), trip);
-    ok(sB && sB.role === 'edit', '乙 joined with edit role');
+    let sB = await sess(B, trip);
+    ok(sB && sB.role === 'edit' && sB.name === '測試乙', 'new member 乙 joined (self-join, edit role)');
     await B.goto(BASE + '#/t/' + trip + '/checklist'); await settle(B);
     const bText = await B.locator('#main').innerText();
     ok(!bText.includes('甲的私人待辦XYZ'), '乙 cannot see 甲\'s personal todo text');
@@ -132,11 +150,14 @@ const settle = p => p.waitForTimeout(1200);
     await dlg.locator('input').nth(0).fill(NAME + ' 副本');
     await dlg.locator('input[type=date]').fill('2027-08-01');
     await dlg.locator('input').nth(2).fill('測試丙');
-    await dlg.locator('input[type=password]').fill(PASS);
+    await dlg.locator('input[type=password]').nth(0).fill(PASS);
+    await C.fill('#c-pin', '1111'); await C.fill('#c-pin2', '1111');
     await dlg.locator('text=確認複製').click();
     await C.waitForURL(/#\/t\/[a-z0-9-]+\/itinerary/, { timeout: 15000 });
+    await C.waitForSelector('#rcode', { timeout: 5000 });
+    await C.check('#rc-ok'); await C.click('.modal >> text=完成');
     const copy = C.url().match(/#\/t\/([a-z0-9-]+)\//)[1];
-    const sC = await C.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.' + id)), copy);
+    const sC = await sess(C, copy);
     made.push([sC.token, NAME + ' 副本']);
     await C.waitForTimeout(2500);
     const cs = await rpc('tfr_sync', { p_token: sC.token, p_since: 0 });
@@ -144,13 +165,88 @@ const settle = p => p.waitForTimeout(1200);
     ok(copy !== trip && cDays.length === 3 && JSON.stringify(cDays).includes('Brúarfoss'), 'copy created a new private trip with the stops');
     ok(!cs.docs.some(d => d.c === 'todo' || d.c === 'exp'), 'copy has no todos or expenses');
 
-    /* 7. view password gives a read-only member */
-    await rpc('tfr_set_pass', { p_token: sA.token, p_kind: 'view', p_new: PASS + '-v' });
-    const v = await rpc('tfr_login', { p_trip: trip, p_pass: PASS + '-v', p_name: '測試觀' });
-    ok(v.ok && v.role === 'view', 'view password logs in read-only');
-    let denied = false;
-    try { await rpc('tfr_write', { p_token: v.token, p_coll: 'todo', p_id: 'x', p_data: { text: 'x', scope: 'g' }, p_mode: 'set' }); } catch (e) { denied = /read_only/.test(e.message); }
-    ok(denied, 'read-only member cannot write');
+    /* 7. log out -> 「你是誰？」 (no trip password needed) -> pick name + PIN */
+    await B.goto(BASE + '#/t/' + trip + '/overview'); await settle(B);
+    await B.click('.navfoot >> text=登出'); await B.click('.modal >> button:has-text("登出")');
+    await B.waitForSelector('.whobtn', { timeout: 15000 });
+    ok(/#\/j\//.test(B.url()) && !(await B.locator('#j-pass').count()), 'logout returns to 「你是誰？」 without asking the trip password again');
+    ok(await B.evaluate(id => !localStorage.getItem('tfr.s.' + id) && !localStorage.getItem('tfr.c.' + id), trip), 'logout clears the session and cached data on this device');
+    let dead = await rpcErr('tfr_sync', { p_token: sB.token, p_since: 0 });
+    ok(/bad_session/.test(dead), 'logged-out token no longer works');
+    await B.click('.whobtn:has-text("測試乙")'); await B.fill('#w-pin', '0000'); await B.click('form >> button:has-text("登入")');
+    await B.waitForSelector('.err:has-text("尚餘 4 次")', { timeout: 8000 });
+    ok(true, 'wrong PIN in the UI shows the remaining tries');
+    await B.fill('#w-pin', PIN_B); await B.click('form >> button:has-text("登入")');
+    await B.waitForURL(/overview/, { timeout: 15000 });
+    sB = await sess(B, trip);
+    ok(sB && sB.name === '測試乙', 'pick name + PIN logs in as 乙');
+
+    /* 8. owner opens an account (no PIN) in the UI; the member sets the PIN at first login */
+    await A.goto(BASE + '#/t/' + trip + '/members'); await settle(A);
+    await A.click('text=＋ 為成員開戶');
+    await A.locator('.modal input').first().fill('測試丁');
+    await A.click('.modal >> button:has-text("開戶")'); await settle(A);
+    ok((await A.locator('#main .mlist').innerText()).includes('測試丁'), 'owner opened an account for 丁');
+    let g = await rpc('tfr_gate', { p_trip: trip, p_pass: PASS });
+    ok(g.ok && g.members.some(m => m.name === '測試丁' && m.pin === false) && !JSON.stringify(g).includes('hash'), 'gate lists 丁 without a PIN (names only, no hashes)');
+    const d1 = await rpc('tfr_pin_login', { p_gate: g.gate, p_name: '測試丁', p_pin: '2468' });
+    ok(d1.ok && d1.role === 'edit', '丁 sets the PIN at first login');
+    const d2 = await rpc('tfr_pin_login', { p_gate: g.gate, p_name: '測試丁', p_pin: '1111' });
+    ok(d2.ok === false && d2.err === 'bad_pin' && d2.left === 4, 'the first PIN is now required (wrong PIN refused)');
+
+    /* 9. 5 wrong PINs lock the member for 15 minutes; owner reset unlocks */
+    let last;
+    for (let k = 0; k < 4; k++) last = await rpc('tfr_pin_login', { p_gate: g.gate, p_name: '測試丁', p_pin: '1111' });
+    ok(last.err === 'member_locked' && last.until, '5th wrong PIN locks the member');
+    last = await rpc('tfr_pin_login', { p_gate: g.gate, p_name: '測試丁', p_pin: '2468' });
+    ok(last.ok === false && last.err === 'member_locked', 'locked member cannot log in even with the right PIN');
+    await A.evaluate(() => TFR.T.sync()); await A.goto(BASE + '#/t/' + trip + '/members'); await settle(A);
+    ok((await A.locator('#main .mlist').innerText()).includes('暫時鎖定'), 'owner sees the lock');
+    await A.locator('.mlist li', { hasText: '測試丁' }).locator('text=重設 PIN').click();
+    await A.locator('.modal input').first().fill('1357');
+    await A.click('.modal >> button:has-text("重設 PIN")'); await settle(A);
+    dead = await rpcErr('tfr_sync', { p_token: d1.token, p_since: 0 });
+    ok(/bad_session/.test(dead), 'PIN reset logs 丁 out everywhere');
+    last = await rpc('tfr_pin_login', { p_gate: g.gate, p_name: '測試丁', p_pin: '1357' });
+    ok(last.ok, 'owner reset PIN (and lock): 丁 logs in with the new PIN');
+
+    /* 10. only the owner manages members */
+    ok(/not_owner/.test(await rpcErr('tfr_member_add', { p_token: sB.token, p_name: 'x', p_pin: '', p_role: 'edit' })), 'non-owner cannot open accounts');
+    ok(/not_owner/.test(await rpcErr('tfr_pin_reset', { p_token: sB.token, p_name: '測試甲', p_pin: '0000' })), 'non-owner cannot reset PINs');
+    ok(/not_owner/.test(await rpcErr('tfr_member_set', { p_token: sB.token, p_name: '測試丁', p_role: null })), 'non-owner cannot remove members');
+    ok(/not_owner/.test(await rpcErr('tfr_delete', { p_token: sB.token, p_confirm: NAME })), 'non-owner cannot delete the trip');
+    ok(/owner_fixed/.test(await rpcErr('tfr_member_set', { p_token: sA.token, p_name: '測試甲', p_role: null })), 'owner cannot remove themself');
+    await rpc('tfr_member_set', { p_token: sA.token, p_name: '測試丁', p_role: 'view' });
+    ok(/read_only/.test(await rpcErr('tfr_write', { p_token: last.token, p_coll: 'todo', p_id: 'x', p_data: { text: 'x', scope: 'g' }, p_mode: 'set' })), 'owner sets 丁 to view-only: 丁 cannot write');
+
+    /* 11. self-join switch */
+    await A.goto(BASE + '#/t/' + trip + '/members'); await settle(A);
+    await A.uncheck('#allow-join'); await settle(A);
+    g = await rpc('tfr_gate', { p_trip: trip, p_pass: PASS });
+    ok(g.join === false, 'owner turned 「允許新成員自行加入」 off');
+    ok(/join_closed/.test(await rpcErr('tfr_pin_join', { p_gate: g.gate, p_name: '陌生人', p_pin: '1234' })), 'self-join refused while the switch is off');
+    const E = await newPage(browser, errsC);
+    await E.goto(BASE + '#/j/' + trip); await settle(E);
+    await E.fill('#j-pass', PASS); await E.click('#join button[type=submit]');
+    await E.waitForSelector('.whobtn', { timeout: 15000 });
+    ok(!(await E.locator('text=我是新成員').count()) && (await E.locator('#main, body').first().innerText()).includes('擁有人已關閉自行加入'), '「你是誰？」 hides 我是新成員 when the switch is off');
+    ok(!/join_closed/.test(await rpcErr('tfr_trip_settings', { p_token: sA.token, p_allow_join: true })) && (await rpc('tfr_gate', { p_trip: trip, p_pass: PASS })).join === true, 'switch back on');
+
+    /* 12. owner recovery code -> new PIN (UI), old owner sessions end */
+    ok((await rpc('tfr_owner_recover', { p_trip: trip, p_code: 'AAAA-BBBB-CCCC-DDDD', p_pin: '9999' })).ok === false, 'wrong recovery code refused');
+    await E.click('text=擁有人忘記 PIN？');
+    await E.fill('#r-code', CODE.toLowerCase().replace(/-/g, ' ')); await E.fill('#r-pin', '8642'); await E.fill('#r-pin2', '8642');
+    await E.click('text=重設 PIN 並登入');
+    await E.waitForURL(/overview/, { timeout: 15000 });
+    const sE = await sess(E, trip);
+    ok(sE && sE.name === '測試甲' && sE.owner === '測試甲', 'recovery code resets the owner PIN and logs in as owner');
+    del[0] = sE.token;
+    ok(/bad_session/.test(await rpcErr('tfr_sync', { p_token: sA.token, p_since: 0 })), 'owner\'s other sessions ended by the recovery');
+    g = await rpc('tfr_gate', { p_trip: trip, p_pass: PASS });
+    ok((await rpc('tfr_pin_login', { p_gate: g.gate, p_name: '測試甲', p_pin: '8642' })).ok, 'owner logs in with the new PIN');
+
+    /* 13. the old name-only login is gone */
+    ok(/Could not find the function|tfr_login/.test(await rpcErr('tfr_login', { p_trip: trip, p_pass: PASS, p_name: '測試甲' })), 'old tfr_login(trip, pass, name) no longer exists');
 
     ok(errsB.length === 0 && errsC.length === 0, 'no browser errors for 乙 / visitor' + (errsB.concat(errsC).length ? ' :: ' + errsB.concat(errsC).join(' | ') : ''));
   } catch (e) {

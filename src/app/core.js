@@ -110,7 +110,9 @@ function confirmBox(title, text, okLabel, fn, danger) {
 
 /* ---------- Supabase RPC ---------- */
 const ERR = {
-  bad_session: '登入已失效，請重新輸入密碼。', read_only: '你只有檢視權限。', locked: '嘗試次數過多，請 15 分鐘後再試。',
+  bad_session: '登入已失效，請重新登入。', bad_gate: '驗證已逾時，請重新輸入旅程密碼。', bad_pin_format: 'PIN 必須為 4 位數字。',
+  name_taken: '已有成員使用這個名稱，請改用其他名稱。', join_closed: '擁有人已關閉自行加入，請聯絡擁有人為你開戶。', not_owner: '只有擁有人可以進行此操作。',
+  owner_fixed: '不能更改或移除擁有人。', bad_name: '請輸入名稱。', too_many_members: '成員人數已達上限（50 人）。', bad_role: '權限設定不正確。', read_only: '你只有檢視權限。', locked: '嘗試次數過多，請 15 分鐘後再試。',
   bad_pass: '密碼需為 4 至 100 個字元。', not_yours: '這是其他成員的個人項目，不能修改。', too_large: '資料太大，未能儲存。',
   too_many: '此旅程的項目數量已達上限。', offline: '未能連線，變更已暫存於此裝置。', bad_confirm: '輸入的名稱不符。',
   no_request: '目前沒有公開申請。', last_editor: '旅程最少要有一位可編輯的成員。', bad_data: '資料格式不正確。', try_again: '請再試一次。',
@@ -137,26 +139,33 @@ const MY = {
   list() { return LS.get('tfr.trips', []); },
   put(t) { const l = MY.list().filter(x => x.id !== t.id); l.unshift(Object.assign({}, MY.get(t.id) || {}, t)); LS.set('tfr.trips', l.slice(0, 50)); },
   get(id) { return MY.list().find(x => x.id === id); },
-  drop(id) { LS.set('tfr.trips', MY.list().filter(x => x.id !== id)); LS.del('tfr.s.' + id); LS.del('tfr.c.' + id); LS.del('tfr.q.' + id); },
+  drop(id) { LS.set('tfr.trips', MY.list().filter(x => x.id !== id)); MY.signOut(id); MY.dropGate(id); },
   session(id) { return LS.get('tfr.s.' + id); },
-  setSession(id, s) { LS.set('tfr.s.' + id, s); }
+  setSession(id, s) { LS.set('tfr.s.' + id, s); },
+  /* gate = trip password already checked on this device: {gate, at, owner, join, members} (valid 2 h on the server) */
+  gate(id) { const g = LS.get('tfr.g.' + id); if (g && Date.now() - (g.at || 0) < 115 * 60000) return g; LS.del('tfr.g.' + id); return null; },
+  setGate(id, g) { LS.set('tfr.g.' + id, g); },
+  dropGate(id) { LS.del('tfr.g.' + id); },
+  /* forget who is logged in here (and that person's cached data); the trip stays in 我的旅程 */
+  signOut(id) { LS.del('tfr.s.' + id); LS.del('tfr.c.' + id); LS.del('tfr.q.' + id); }
 };
 
 /* ---------- the open trip (store + sync) ---------- */
 const T = {
-  id: null, token: null, me: '', role: 'view', rev: 0, docs: {}, members: [], pub: null, hasView: false, q: [],
+  id: null, token: null, me: '', role: 'view', rev: 0, docs: {}, members: [], pub: null, owner: '', join: true, q: [],
   status: 'ok', syncedAt: 0, busy: false,
   get canEdit() { return this.role === 'edit'; },
+  get isOwner() { return !!this.me && this.owner === this.me; },
   open(id) {
     const s = MY.session(id);
     if (!s) return false;
     if (this.id === id && this.token === s.token) return true;
     const c = LS.get('tfr.c.' + id, {});
-    Object.assign(this, { id, token: s.token, me: s.name, role: s.role, rev: c.rev || 0, docs: c.docs || {}, members: c.members || [], pub: c.pub || null, hasView: !!c.hasView, q: LS.get('tfr.q.' + id, []), status: 'ok', syncedAt: c.at || 0 });
+    Object.assign(this, { id, token: s.token, me: s.name, role: s.role, rev: c.rev || 0, docs: c.docs || {}, members: c.members || [], pub: c.pub || null, owner: c.owner || s.owner || '', join: c.join !== false, q: LS.get('tfr.q.' + id, []), status: 'ok', syncedAt: c.at || 0 });
     return true;
   },
   close() { this.id = null; this.token = null; },
-  persist() { LS.set('tfr.c.' + this.id, { rev: this.rev, docs: this.docs, members: this.members, pub: this.pub, hasView: this.hasView, at: this.syncedAt }); LS.set('tfr.q.' + this.id, this.q); },
+  persist() { LS.set('tfr.c.' + this.id, { rev: this.rev, docs: this.docs, members: this.members, pub: this.pub, owner: this.owner, join: this.join, at: this.syncedAt }); LS.set('tfr.q.' + this.id, this.q); },
   doc(c, i) { const x = this.docs[c + '/' + i]; return x && x.d ? x.d : null; },
   info(c, i) { return this.docs[c + '/' + i] || null; },          // {d, r, b (by), u (updated), p (pending)}
   all(c) {
@@ -232,9 +241,9 @@ const T = {
         this.docs[k] = { d: x.d, r: x.r, b: x.b, u: x.u };
         changed = true;
       }
-      if (JSON.stringify(r.members) !== JSON.stringify(this.members) || JSON.stringify(r.pub) !== JSON.stringify(this.pub) || r.role !== this.role || r.hasView !== this.hasView) changed = true;
-      Object.assign(this, { rev: r.rev, members: r.members, pub: r.pub, hasView: r.hasView, role: r.role, me: r.name, status: 'ok', syncedAt: Date.now() });
-      MY.setSession(id, { token: this.token, name: r.name, role: r.role });
+      if (JSON.stringify(r.members) !== JSON.stringify(this.members) || JSON.stringify(r.pub) !== JSON.stringify(this.pub) || r.role !== this.role || r.owner !== this.owner || r.join !== this.join) changed = true;
+      Object.assign(this, { rev: r.rev, members: r.members, pub: r.pub, owner: r.owner || '', join: r.join !== false, role: r.role, me: r.name, status: 'ok', syncedAt: Date.now() });
+      MY.setSession(id, { token: this.token, name: r.name, role: r.role, owner: r.owner });
       const m = this.meta();
       MY.put({ id, name: m.name, dest: m.dest, start: m.start, end: m.end, n: this.people().length, role: r.role });
       this.persist();
@@ -245,7 +254,7 @@ const T = {
     } finally { this.busy = false; App.sidebarStatus(); }
   },
   expired() {
-    LS.del('tfr.s.' + this.id);
+    MY.signOut(this.id);
     const id = this.id; this.close();
     toast(ERR.bad_session, 'err');
     App.go('#/j/' + id);
@@ -363,10 +372,20 @@ const App = {
       h('div', { class: 'grow' }),
       h('div', { class: 'navfoot' },
         h('div', { id: 'syncst', class: 'syncst' }),
-        h('div', { class: 'row' }, avatar(T.me, 28), h('span', { class: 'grow', style: 'font-weight:500' }, T.me, T.canEdit ? '' : h('span', { class: 'muted small' }, '（只可檢視）')),
-          h('button', { type: 'button', class: 'btn link sm', onclick: () => confirmBox('登出此旅程', '登出後此裝置會刪除這個旅程的記錄，下次需重新輸入密碼。', '登出', async () => { try { await rpc('tfr_logout', { p_token: T.token }); } catch (e) { } MY.drop(T.id); T.close(); App.go('#/'); }) }, '登出')))
+        h('div', { class: 'row' }, avatar(T.me, 28), h('span', { class: 'grow', style: 'font-weight:500' }, T.me, h('span', { class: 'muted small' }, T.isOwner ? '（擁有人）' : T.canEdit ? '' : '（只可檢視）')),
+          h('button', { type: 'button', class: 'btn link sm', onclick: App.askLogout }, '登出')))
     ]);
     App.sidebarStatus();
+  },
+  /* log out this device: back to 「你是誰？」 with a fresh gate, so another member can log in without the trip password */
+  askLogout() {
+    confirmBox('登出', '登出後會返回「你是誰？」頁面，可以選擇其他成員登入。此裝置暫存的個人資料會一併清除。', '登出', App.logout);
+  },
+  async logout() {
+    const id = T.id; if (!id) return;
+    try { const g = await rpc('tfr_logout', { p_token: T.token }); if (g && g.gate) MY.setGate(id, Object.assign({ at: Date.now() }, g)); } catch (e) { }
+    MY.signOut(id); T.close(); UI.who = null;
+    App.go('#/j/' + id);
   },
   sidebarStatus() {
     const el = $('#syncst'); if (!el) return;

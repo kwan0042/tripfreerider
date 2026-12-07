@@ -139,3 +139,12 @@ header.top .brand { font-weight: 700; font-size: 15px; color: var(--ink); text-d
   .page { padding: 0; }
 }
 .grid > .empty, .grid > p.muted { grid-column: 1 / -1; }
+
+/* login: 「你是誰？」, PIN boxes, recovery code */
+.in.pin { width: 9em; letter-spacing: .5em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 16px; }
+.wholist > li { padding: 0; }
+.whobtn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
+.whobtn:hover { background: var(--soft); }
+.rcode { display: block; padding: 12px; border-radius: 8px; background: var(--priL); color: var(--pri2); font: 600 18px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 1px; text-align: center; user-select: all; word-break: break-all; }
+.switch { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.switch input { margin-top: 3px; }

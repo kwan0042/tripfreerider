@@ -111,7 +111,9 @@ function confirmBox(title, text, okLabel, fn, danger) {
 
 /* ---------- Supabase RPC ---------- */
 const ERR = {
-  bad_session: '登入已失效，請重新輸入密碼。', read_only: '你只有檢視權限。', locked: '嘗試次數過多，請 15 分鐘後再試。',
+  bad_session: '登入已失效，請重新登入。', bad_gate: '驗證已逾時，請重新輸入旅程密碼。', bad_pin_format: 'PIN 必須為 4 位數字。',
+  name_taken: '已有成員使用這個名稱，請改用其他名稱。', join_closed: '擁有人已關閉自行加入，請聯絡擁有人為你開戶。', not_owner: '只有擁有人可以進行此操作。',
+  owner_fixed: '不能更改或移除擁有人。', bad_name: '請輸入名稱。', too_many_members: '成員人數已達上限（50 人）。', bad_role: '權限設定不正確。', read_only: '你只有檢視權限。', locked: '嘗試次數過多，請 15 分鐘後再試。',
   bad_pass: '密碼需為 4 至 100 個字元。', not_yours: '這是其他成員的個人項目，不能修改。', too_large: '資料太大，未能儲存。',
   too_many: '此旅程的項目數量已達上限。', offline: '未能連線，變更已暫存於此裝置。', bad_confirm: '輸入的名稱不符。',
   no_request: '目前沒有公開申請。', last_editor: '旅程最少要有一位可編輯的成員。', bad_data: '資料格式不正確。', try_again: '請再試一次。',
@@ -138,26 +140,33 @@ const MY = {
   list() { return LS.get('tfr.trips', []); },
   put(t) { const l = MY.list().filter(x => x.id !== t.id); l.unshift(Object.assign({}, MY.get(t.id) || {}, t)); LS.set('tfr.trips', l.slice(0, 50)); },
   get(id) { return MY.list().find(x => x.id === id); },
-  drop(id) { LS.set('tfr.trips', MY.list().filter(x => x.id !== id)); LS.del('tfr.s.' + id); LS.del('tfr.c.' + id); LS.del('tfr.q.' + id); },
+  drop(id) { LS.set('tfr.trips', MY.list().filter(x => x.id !== id)); MY.signOut(id); MY.dropGate(id); },
   session(id) { return LS.get('tfr.s.' + id); },
-  setSession(id, s) { LS.set('tfr.s.' + id, s); }
+  setSession(id, s) { LS.set('tfr.s.' + id, s); },
+  /* gate = trip password already checked on this device: {gate, at, owner, join, members} (valid 2 h on the server) */
+  gate(id) { const g = LS.get('tfr.g.' + id); if (g && Date.now() - (g.at || 0) < 115 * 60000) return g; LS.del('tfr.g.' + id); return null; },
+  setGate(id, g) { LS.set('tfr.g.' + id, g); },
+  dropGate(id) { LS.del('tfr.g.' + id); },
+  /* forget who is logged in here (and that person's cached data); the trip stays in 我的旅程 */
+  signOut(id) { LS.del('tfr.s.' + id); LS.del('tfr.c.' + id); LS.del('tfr.q.' + id); }
 };
 
 /* ---------- the open trip (store + sync) ---------- */
 const T = {
-  id: null, token: null, me: '', role: 'view', rev: 0, docs: {}, members: [], pub: null, hasView: false, q: [],
+  id: null, token: null, me: '', role: 'view', rev: 0, docs: {}, members: [], pub: null, owner: '', join: true, q: [],
   status: 'ok', syncedAt: 0, busy: false,
   get canEdit() { return this.role === 'edit'; },
+  get isOwner() { return !!this.me && this.owner === this.me; },
   open(id) {
     const s = MY.session(id);
     if (!s) return false;
     if (this.id === id && this.token === s.token) return true;
     const c = LS.get('tfr.c.' + id, {});
-    Object.assign(this, { id, token: s.token, me: s.name, role: s.role, rev: c.rev || 0, docs: c.docs || {}, members: c.members || [], pub: c.pub || null, hasView: !!c.hasView, q: LS.get('tfr.q.' + id, []), status: 'ok', syncedAt: c.at || 0 });
+    Object.assign(this, { id, token: s.token, me: s.name, role: s.role, rev: c.rev || 0, docs: c.docs || {}, members: c.members || [], pub: c.pub || null, owner: c.owner || s.owner || '', join: c.join !== false, q: LS.get('tfr.q.' + id, []), status: 'ok', syncedAt: c.at || 0 });
     return true;
   },
   close() { this.id = null; this.token = null; },
-  persist() { LS.set('tfr.c.' + this.id, { rev: this.rev, docs: this.docs, members: this.members, pub: this.pub, hasView: this.hasView, at: this.syncedAt }); LS.set('tfr.q.' + this.id, this.q); },
+  persist() { LS.set('tfr.c.' + this.id, { rev: this.rev, docs: this.docs, members: this.members, pub: this.pub, owner: this.owner, join: this.join, at: this.syncedAt }); LS.set('tfr.q.' + this.id, this.q); },
   doc(c, i) { const x = this.docs[c + '/' + i]; return x && x.d ? x.d : null; },
   info(c, i) { return this.docs[c + '/' + i] || null; },          // {d, r, b (by), u (updated), p (pending)}
   all(c) {
@@ -233,9 +242,9 @@ const T = {
         this.docs[k] = { d: x.d, r: x.r, b: x.b, u: x.u };
         changed = true;
       }
-      if (JSON.stringify(r.members) !== JSON.stringify(this.members) || JSON.stringify(r.pub) !== JSON.stringify(this.pub) || r.role !== this.role || r.hasView !== this.hasView) changed = true;
-      Object.assign(this, { rev: r.rev, members: r.members, pub: r.pub, hasView: r.hasView, role: r.role, me: r.name, status: 'ok', syncedAt: Date.now() });
-      MY.setSession(id, { token: this.token, name: r.name, role: r.role });
+      if (JSON.stringify(r.members) !== JSON.stringify(this.members) || JSON.stringify(r.pub) !== JSON.stringify(this.pub) || r.role !== this.role || r.owner !== this.owner || r.join !== this.join) changed = true;
+      Object.assign(this, { rev: r.rev, members: r.members, pub: r.pub, owner: r.owner || '', join: r.join !== false, role: r.role, me: r.name, status: 'ok', syncedAt: Date.now() });
+      MY.setSession(id, { token: this.token, name: r.name, role: r.role, owner: r.owner });
       const m = this.meta();
       MY.put({ id, name: m.name, dest: m.dest, start: m.start, end: m.end, n: this.people().length, role: r.role });
       this.persist();
@@ -246,7 +255,7 @@ const T = {
     } finally { this.busy = false; App.sidebarStatus(); }
   },
   expired() {
-    LS.del('tfr.s.' + this.id);
+    MY.signOut(this.id);
     const id = this.id; this.close();
     toast(ERR.bad_session, 'err');
     App.go('#/j/' + id);
@@ -364,10 +373,20 @@ const App = {
       h('div', { class: 'grow' }),
       h('div', { class: 'navfoot' },
         h('div', { id: 'syncst', class: 'syncst' }),
-        h('div', { class: 'row' }, avatar(T.me, 28), h('span', { class: 'grow', style: 'font-weight:500' }, T.me, T.canEdit ? '' : h('span', { class: 'muted small' }, '（只可檢視）')),
-          h('button', { type: 'button', class: 'btn link sm', onclick: () => confirmBox('登出此旅程', '登出後此裝置會刪除這個旅程的記錄，下次需重新輸入密碼。', '登出', async () => { try { await rpc('tfr_logout', { p_token: T.token }); } catch (e) { } MY.drop(T.id); T.close(); App.go('#/'); }) }, '登出')))
+        h('div', { class: 'row' }, avatar(T.me, 28), h('span', { class: 'grow', style: 'font-weight:500' }, T.me, h('span', { class: 'muted small' }, T.isOwner ? '（擁有人）' : T.canEdit ? '' : '（只可檢視）')),
+          h('button', { type: 'button', class: 'btn link sm', onclick: App.askLogout }, '登出')))
     ]);
     App.sidebarStatus();
+  },
+  /* log out this device: back to 「你是誰？」 with a fresh gate, so another member can log in without the trip password */
+  askLogout() {
+    confirmBox('登出', '登出後會返回「你是誰？」頁面，可以選擇其他成員登入。此裝置暫存的個人資料會一併清除。', '登出', App.logout);
+  },
+  async logout() {
+    const id = T.id; if (!id) return;
+    try { const g = await rpc('tfr_logout', { p_token: T.token }); if (g && g.gate) MY.setGate(id, Object.assign({ at: Date.now() }, g)); } catch (e) { }
+    MY.signOut(id); T.close(); UI.who = null;
+    App.go('#/j/' + id);
   },
   sidebarStatus() {
     const el = $('#syncst'); if (!el) return;
@@ -628,30 +647,161 @@ function countdown(t) {
   return '已完成';
 }
 
-/* ---------- login form (used on landing and #/j/<id>) ---------- */
+/* ---------- entry: trip code + trip password (landing and #/j/<id>) -> gate -> 「你是誰？」 ---------- */
 function joinForm(code) {
   const err = h('p', { class: 'err small', role: 'alert' });
   const c = h('input', { class: 'in', id: 'j-code', value: code || '', placeholder: '例如 k3xq9z2a', autocomplete: 'off', required: true });
   const p = h('input', { class: 'in', id: 'j-pass', type: 'password', autocomplete: 'current-password', required: true });
-  const n = h('input', { class: 'in', id: 'j-name', value: LS.get('tfr.name', ''), placeholder: '同行者會看到這個名稱', maxlength: 30, required: true });
-  const btn = h('button', { class: 'btn pri', type: 'submit' }, '進入旅程');
+  const btn = h('button', { class: 'btn pri', type: 'submit' }, '下一步');
   return h('form', { class: 'card col join', id: 'join', onsubmit: async e => {
     e.preventDefault(); err.textContent = '';
     const id = tripCode(c.value);
     if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(id)) { err.textContent = '旅程代碼格式不正確。'; return; }
-    if (!n.value.trim()) { err.textContent = '請輸入你的名稱。'; return; }
     btn.disabled = true;
     try {
-      const r = await rpc('tfr_login', { p_trip: id, p_pass: p.value, p_name: n.value.trim() });
-      if (!r || !r.ok) { err.textContent = '旅程代碼或密碼不正確。'; return; }
-      LS.set('tfr.name', n.value.trim());
-      MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role });
-      MY.put({ id: r.trip, role: r.role });
-      App.go('#/t/' + r.trip + '/overview');
+      const r = await rpc('tfr_gate', { p_trip: id, p_pass: p.value });
+      if (!r || !r.ok) { err.textContent = '旅程代碼或旅程密碼不正確。'; return; }
+      const g = Object.assign({ at: Date.now() }, r);
+      MY.setGate(r.trip, g);
+      UI.who = { id: r.trip, view: 'list', name: '', fresh: g };
+      App.go('#/j/' + r.trip);
     } catch (x) { err.textContent = errText(x); } finally { btn.disabled = false; }
   } },
-  h('h2', null, '加入旅程'), h('p', { class: 'muted small' }, '輸入同行者分享的旅程代碼及密碼。'),
-  field('旅程連結或代碼', c), field('旅程密碼', p), field('你的名稱', n), err, btn);
+  h('h2', null, '進入旅程'), h('p', { class: 'muted small' }, '輸入同行者分享的旅程代碼及旅程密碼，下一步選擇你的名稱。'),
+  field('旅程連結或代碼', c), field('旅程密碼', p), err, btn);
+}
+
+const pinInput = (label, id) => h('input', { class: 'in pin', id, type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off', 'aria-label': label });
+/* checks two PIN boxes; returns an error text or '' */
+function pinCheck(a, b) {
+  if (!/^\d{4}$/.test(a.value)) return 'PIN 必須為 4 位數字。';
+  if (b && a.value !== b.value) return '兩次輸入的 PIN 不相同。';
+  return '';
+}
+const lockText = until => '輸入錯誤次數過多，此成員已暫時鎖定，請於 ' + hm(new Date(until).getHours() * 60 + new Date(until).getMinutes()) + ' 後再試。';
+/* after any successful login: remember the session on this device and open the trip */
+function loggedIn(r) {
+  MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role, owner: r.owner });
+  MY.put({ id: r.trip, role: r.role });
+  MY.dropGate(r.trip);
+  LS.set('tfr.name', r.name);
+  UI.who = null;
+  App.go('#/t/' + r.trip + '/overview');
+}
+
+/* 「你是誰？」: pick a name + PIN, or join as a new member */
+function whoCard(id, g) {
+  const st = UI.who;
+  const err = h('p', { class: 'err small', role: 'alert' });
+  const fail = x => {
+    if (x && x.message === 'bad_gate') { MY.dropGate(id); UI.who = null; toast(ERR.bad_gate, 'err'); App.render(); return; }
+    err.textContent = errText(x);
+  };
+  const back = h('button', { type: 'button', class: 'btn link sm', onclick: () => { st.view = 'list'; st.name = ''; App.render(); } }, '‹ 返回名單');
+  let body;
+  if (st.view === 'pin') {
+    const m = g.members.find(x => x.name === st.name);
+    if (!m) { st.view = 'list'; return whoCard(id, g); }
+    const p1 = pinInput('PIN', 'w-pin'), p2 = m.pin ? null : pinInput('再次輸入 PIN', 'w-pin2');
+    const btn = h('button', { class: 'btn pri', type: 'submit' }, m.pin ? '登入' : '設定 PIN 並登入');
+    body = h('form', { class: 'col', onsubmit: async e => {
+      e.preventDefault(); err.textContent = '';
+      const bad = pinCheck(p1, p2); if (bad) { err.textContent = bad; return; }
+      btn.disabled = true;
+      try {
+        const r = await rpc('tfr_pin_login', { p_gate: g.gate, p_name: m.name, p_pin: p1.value });
+        if (r && r.ok) return loggedIn(r);
+        p1.value = ''; if (p2) p2.value = '';
+        err.textContent = r && r.err === 'member_locked' ? lockText(r.until) : 'PIN 不正確，尚餘 ' + (r && r.left) + ' 次機會。';
+        p1.focus();
+      } catch (x) { fail(x); } finally { btn.disabled = false; }
+    } },
+    h('div', { class: 'row' }, avatar(m.name, 36), h('div', { class: 'grow' }, h('b', { style: 'font-size:15px' }, m.name),
+      m.name === g.owner ? h('span', { class: 'pill g', style: 'margin-left:6px' }, '擁有人') : null)),
+    m.pin ? field('你的 4 位數字 PIN', p1)
+      : [h('p', { class: 'note' }, '這是你第一次登入。請設定你的 4 位數字 PIN，之後每次登入都需要輸入。'), field('設定 PIN', p1), field('再次輸入 PIN', p2)],
+    err, btn, back);
+    setTimeout(() => p1.focus(), 30);
+  } else if (st.view === 'new') {
+    const n = h('input', { class: 'in', id: 'w-name', value: LS.get('tfr.name', ''), maxlength: 30, placeholder: '同行者會看到這個名稱' });
+    const p1 = pinInput('PIN', 'w-npin'), p2 = pinInput('再次輸入 PIN', 'w-npin2');
+    const btn = h('button', { class: 'btn pri', type: 'submit' }, '加入旅程');
+    body = h('form', { class: 'col', onsubmit: async e => {
+      e.preventDefault(); err.textContent = '';
+      const nm = n.value.trim();
+      if (!nm) { err.textContent = '請輸入你的名稱。'; return; }
+      if (g.members.some(x => x.name.toLowerCase() === nm.toLowerCase())) { err.textContent = '名單上已有「' + nm + '」。如果這是你，請返回名單選擇自己的名稱。'; return; }
+      const bad = pinCheck(p1, p2); if (bad) { err.textContent = bad; return; }
+      btn.disabled = true;
+      try { loggedIn(await rpc('tfr_pin_join', { p_gate: g.gate, p_name: nm, p_pin: p1.value })); }
+      catch (x) { fail(x); } finally { btn.disabled = false; }
+    } },
+    h('h3', null, '我是新成員'), field('你的名稱', n), field('設定 4 位數字 PIN', p1, '登入時用來確認身份，請勿與他人分享。'), field('再次輸入 PIN', p2), err, btn, back);
+    setTimeout(() => n.focus(), 30);
+  } else {
+    body = h('div', { class: 'col' },
+      g.members.length ? h('ul', { class: 'list wholist' }, g.members.map(m => h('li', null,
+        h('button', { type: 'button', class: 'whobtn', onclick: () => { st.view = 'pin'; st.name = m.name; App.render(); } },
+          avatar(m.name, 32), h('span', { class: 'grow' }, h('b', null, m.name),
+            m.pin ? null : h('span', { class: 'tiny muted', style: 'display:block' }, '未設定 PIN，首次登入時設定')),
+          m.name === g.owner ? h('span', { class: 'pill g' }, '擁有人') : null, h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')))))
+        : h('p', { class: 'muted small' }, '此旅程未有成員。'),
+      g.join ? h('button', { type: 'button', class: 'btn', onclick: () => { st.view = 'new'; App.render(); } }, '＋ 我是新成員')
+        : h('p', { class: 'note' }, '擁有人已關閉自行加入。如你是新成員，請聯絡擁有人為你開戶。'));
+  }
+  return h('div', { class: 'card col' },
+    h('div', null, h('h2', { style: 'font-size:16px' }, '你是誰？'),
+      h('p', { class: 'muted small' }, st.view === 'list' ? '選擇你的名稱，再輸入你的 4 位數字 PIN。' : '旅程代碼 ' + id)),
+    body,
+    h('div', { class: 'row between wrap', style: 'margin-top:4px' },
+      h('button', { type: 'button', class: 'btn link sm', onclick: () => { MY.dropGate(id); UI.who = null; App.go('#/'); } }, '使用其他旅程'),
+      h('button', { type: 'button', class: 'btn link sm', onclick: () => { st.view = 'recover'; App.render(); } }, '擁有人忘記 PIN？')));
+}
+
+/* owner: trip code + recovery code -> new PIN */
+function recoverCard(id) {
+  const err = h('p', { class: 'err small', role: 'alert' });
+  const c = h('input', { class: 'in', id: 'r-code', autocomplete: 'off', placeholder: 'XXXX-XXXX-XXXX-XXXX', style: 'font-family:ui-monospace,monospace;text-transform:uppercase' });
+  const p1 = pinInput('新 PIN', 'r-pin'), p2 = pinInput('再次輸入新 PIN', 'r-pin2');
+  const btn = h('button', { class: 'btn pri', type: 'submit' }, '重設 PIN 並登入');
+  setTimeout(() => c.focus(), 30);
+  return h('form', { class: 'card col', onsubmit: async e => {
+    e.preventDefault(); err.textContent = '';
+    if (c.value.replace(/[^a-z0-9]/gi, '').length !== 16) { err.textContent = '復原碼共 16 個字元。'; return; }
+    const bad = pinCheck(p1, p2); if (bad) { err.textContent = bad; return; }
+    btn.disabled = true;
+    try {
+      const r = await rpc('tfr_owner_recover', { p_trip: id, p_code: c.value, p_pin: p1.value });
+      if (!r || !r.ok) { err.textContent = '復原碼不正確。'; return; }
+      toast('已重設 PIN'); loggedIn(r);
+    } catch (x) { err.textContent = errText(x); } finally { btn.disabled = false; }
+  } },
+  h('h2', { style: 'font-size:16px' }, '以復原碼重設 PIN'),
+  h('p', { class: 'muted small' }, '只限旅程擁有人。輸入建立旅程時取得的擁有人復原碼，再設定新的 PIN。重設後，擁有人在其他裝置的登入會失效。'),
+  field('旅程代碼', h('input', { class: 'in', value: id, readonly: true })), field('擁有人復原碼', c), field('新的 4 位數字 PIN', p1), field('再次輸入新 PIN', p2), err, btn,
+  h('button', { type: 'button', class: 'btn link sm', onclick: () => { UI.who.view = 'list'; App.render(); } }, '‹ 返回'));
+}
+
+/* recovery code box (shown once): the button only works after the tick */
+function recoveryBox(code, onDone, label) {
+  const cb = h('input', { type: 'checkbox', id: 'rc-ok' });
+  const btn = h('button', { type: 'button', class: 'btn pri', disabled: true, onclick: onDone }, label || '完成');
+  cb.addEventListener('change', () => { btn.disabled = !cb.checked; });
+  const copy = () => (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).then(() => toast('已複製'), () => toast('請手動抄低'));
+  return h('div', { class: 'col' },
+    h('p', null, '這是你作為擁有人的復原碼，', h('b', null, '只會顯示這一次'), '。如你忘記自己的 PIN，可以用「旅程代碼＋復原碼」重設。'),
+    h('div', { class: 'row' }, h('code', { class: 'rcode grow', id: 'rcode' }, code), h('button', { type: 'button', class: 'btn', onclick: copy }, '複製')),
+    h('p', { class: 'small muted' }, '請把復原碼抄低或儲存在安全的地方，不要分享給同行者。伺服器只儲存加密後的版本，之後無法再次顯示；如遺失，可在「成員與設定」產生新的復原碼。'),
+    h('label', { class: 'row' }, cb, '我已抄低或儲存復原碼'),
+    h('div', { class: 'row end' }, btn));
+}
+/* a dialog that cannot be dismissed until the code is confirmed */
+function recoveryModal(code, then) {
+  const bg = h('div', { class: 'modal-bg' });
+  bg.append(h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '擁有人復原碼' },
+    h('h2', null, '擁有人復原碼'), recoveryBox(code, () => { bg.remove(); if (then) then(); })));
+  document.body.append(bg);
+  setTimeout(() => $('#rc-ok') && $('#rc-ok').focus(), 30);
 }
 
 /* ---------- landing ---------- */
@@ -663,16 +813,16 @@ PAGES.home = page => {
       h('div', { class: 'intro' },
         h('span', { class: 'k' }, '自由行規劃工具'),
         h('h1', null, '與同行者一起規劃', h('br'), '每一段旅程'),
-        h('p', { class: 'muted', style: 'max-width:520px' }, '行程、日曆、待辦、行李、預算與地圖集中於同一處。毋須註冊帳戶，把旅程連結及密碼分享給同行者，即可共同編輯並即時同步。'),
+        h('p', { class: 'muted', style: 'max-width:520px' }, '行程、日曆、待辦、行李、預算與地圖集中於同一處。毋須註冊帳戶，把旅程連結及密碼分享給同行者，各人以自己的名稱及 PIN 登入，即可共同編輯並即時同步。'),
         h('div', { class: 'row wrap' }, h('a', { class: 'btn pri', href: '#/new' }, '建立新旅程'),
           h('a', { class: 'btn', href: '#explore', onclick: e => { e.preventDefault(); $('#explore').scrollIntoView({ behavior: 'smooth' }); } }, '探索公開行程'))),
       h('div', { class: 'join' }, joinForm(''))),
     h('section', { class: 'col', style: 'margin-top:18px' },
-      h('div', { class: 'ph' }, h('div', null, h('h2', { style: 'font-size:16px' }, '我的旅程'), h('p', { class: 'muted small' }, '旅程記錄只儲存於此裝置，清除瀏覽器資料後需重新輸入密碼。'))),
+      h('div', { class: 'ph' }, h('div', null, h('h2', { style: 'font-size:16px' }, '我的旅程'), h('p', { class: 'muted small' }, '旅程記錄只儲存於此裝置，清除瀏覽器資料後需重新輸入旅程密碼及 PIN。'))),
       h('div', { class: 'grid tripcards' },
         mine.map(t => h('a', { class: 'card tcard', href: MY.session(t.id) ? '#/t/' + t.id + '/overview' : '#/j/' + t.id },
           h('div', { class: 'row' }, h('span', { class: 'daypill' }, countdown(t) || '規劃中'), h('span', { class: 'grow' }),
-            !MY.session(t.id) ? h('span', { class: 'pill p' }, '需重新登入') : t.role === 'view' ? h('span', { class: 'pill' }, '只可檢視') : null),
+            !MY.session(t.id) ? h('span', { class: 'pill p' }, '需要登入') : t.role === 'view' ? h('span', { class: 'pill' }, '只可檢視') : null),
           h('h3', null, t.name || t.id),
           h('span', { class: 'muted small' }, D.valid(t.start) ? D.range(t.start, t.end) + '・' + (D.diff(t.start, t.end) + 1) + ' 天' + (t.n ? '・' + t.n + ' 位成員' : '') : '代碼 ' + t.id))),
         h('a', { class: 'card newcard', href: '#/new' }, h('b', { style: 'font-size:15px;color:var(--ink)' }, '＋ 建立新旅程'), h('span', { class: 'small' }, '可由範本開始，或複製公開行程')))),
@@ -716,16 +866,39 @@ function exploreSection() {
     chips, list);
 }
 
-/* ---------- #/j/<id> ---------- */
-PAGES.join = (page, [id]) => {
+/* ---------- #/j/<id>: trip password (if this device has no gate yet), then 「你是誰？」 ---------- */
+PAGES.join = async (page, [id]) => {
   if (MY.session(id)) { App.go('#/t/' + id + '/overview'); return; }
-  add(page, [topBar(), h('div', { style: 'max-width:420px;margin:24px auto;width:100%' }, joinForm(id))]);
-  setTimeout(() => $('#j-pass') && $('#j-pass').focus(), 50);
+  const st = UI.who && UI.who.id === id ? UI.who : (UI.who = { id, view: 'list', name: '' });
+  const wrap = h('div', { style: 'max-width:440px;margin:24px auto;width:100%' });
+  add(page, [topBar(), wrap]);
+  if (st.view === 'recover') { wrap.append(recoverCard(id)); return; }
+  const g = MY.gate(id);
+  if (!g) {
+    add(wrap, [joinForm(id), h('p', { class: 'small', style: 'text-align:center;margin-top:10px' },
+      h('button', { type: 'button', class: 'btn link sm', onclick: () => { st.view = 'recover'; App.render(); } }, '擁有人忘記 PIN？以復原碼重設'))]);
+    setTimeout(() => $('#j-pass') && $('#j-pass').focus(), 50);
+    return;
+  }
+  if (!st.fresh || st.fresh.gate !== g.gate) {                 // refresh the member list once per visit
+    wrap.append(h('p', { class: 'muted' }, '載入中…'));
+    try {
+      const r = await rpc('tfr_whois', { p_gate: g.gate });
+      if (!r || !r.ok) throw new Error('bad_gate');
+      st.fresh = Object.assign({}, r, { at: g.at }); MY.setGate(id, st.fresh);
+    } catch (x) {
+      if (x.message === 'bad_gate') { MY.dropGate(id); st.fresh = null; }
+      else { wrap.textContent = ''; wrap.append(h('p', { class: 'err' }, errText(x))); return; }
+    }
+    if (App.route.name === 'join' && App.route.args[0] === id) App.render();
+    return;
+  }
+  wrap.append(whoCard(id, st.fresh));
 };
 
 /* ---------- #/new ---------- */
 PAGES.create = page => {
-  const st = UI.create = UI.create || { step: 1, name: '', dest: '', start: '', end: '', cur: 'HKD', transport: '自駕', tpl: 'drive', me: LS.get('tfr.name', ''), people: [], pass: '', vpass: '' };
+  const st = UI.create = UI.create || { step: 1, name: '', dest: '', start: '', end: '', cur: 'HKD', transport: '自駕', tpl: 'drive', me: LS.get('tfr.name', ''), people: [], pass: '', pin: '', pin2: '', code: '', trip: '' };
   const err = h('p', { class: 'err small', role: 'alert' });
   const bind = (k, a) => h('input', Object.assign({ class: 'in', value: st[k], oninput: e => { st[k] = e.target.value; } }, a || {}));
   const sel = (k, opts) => h('select', { class: 'in', onchange: e => { st[k] = e.target.value; } }, opts.map(o => Array.isArray(o) ? h('option', { value: o[0], selected: st[k] === o[0] }, o[1]) : o));
@@ -753,15 +926,20 @@ PAGES.create = page => {
     body = h('div', { class: 'col' },
       field('你的名稱', bind('me', { maxlength: 30, placeholder: '同行者會看到這個名稱' })),
       h('h3', { style: 'margin-top:6px' }, '同行成員'),
-      h('p', { class: 'small muted' }, '先輸入名稱，方便分配待辦、行李及分帳。成員之後以連結及密碼加入時，輸入相同名稱即可。'),
+      h('p', { class: 'small muted' }, '先輸入名稱，方便分配待辦、行李及分帳。建立後可在「成員與設定」為他們開戶，或讓他們以旅程連結及密碼自行加入。'),
       h('ul', { class: 'list' }, st.people.map(n => h('li', null, avatar(n), h('span', { class: 'grow' }, n),
         h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { st.people = st.people.filter(x => x !== n); App.render(); } }, '移除')))),
       h('div', { class: 'row' }, nn, h('button', { type: 'button', class: 'btn', onclick: addP }, '新增')));
-  } else {
+  } else if (st.step === 3) {
+    const pin = k => bind(k, { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off', class: 'in pin' });
     body = h('div', { class: 'col' },
-      h('p', { class: 'small muted' }, '旅程以密碼保護。任何人持有旅程代碼及密碼即可加入；你可另設「只供檢視」密碼。旅程頁面不會被搜尋器收錄。'),
-      field('編輯密碼（必填，最少 4 個字元）', bind('pass', { type: 'password', autocomplete: 'new-password' })),
-      field('檢視密碼（選填）', bind('vpass', { type: 'password', autocomplete: 'new-password' }), '持有檢視密碼的人只能查看，不能修改。'));
+      h('p', { class: 'small muted' }, '旅程密碼用來進入旅程，請連同旅程連結分享給同行者。每位成員另有自己的 4 位數字 PIN，用來確認身份。旅程頁面不會被搜尋器收錄。'),
+      field('旅程密碼（最少 4 個字元）', bind('pass', { type: 'password', autocomplete: 'new-password' })),
+      h('div', { class: 'grid', style: '--min:160px' },
+        field('你的 PIN（4 位數字）', pin('pin'), '只有你知道，登入時使用。'), field('再次輸入 PIN', pin('pin2'))),
+      h('p', { class: 'small muted' }, '你會成為此旅程的擁有人，可以為成員開戶、重設 PIN 及設定權限。'));
+  } else {
+    body = recoveryBox(st.code, () => { const id = st.trip; UI.create = null; App.go('#/t/' + id + '/overview'); shareModal(id, true); }, '我已抄低，進入旅程');
   }
   const next = () => {
     err.textContent = '';
@@ -776,37 +954,36 @@ PAGES.create = page => {
   };
   const create = async btn => {
     err.textContent = '';
-    if (st.pass.length < 4) return err.textContent = '編輯密碼最少 4 個字元。';
-    if (st.vpass && st.vpass.length < 4) return err.textContent = '檢視密碼最少 4 個字元。';
-    if (st.vpass && st.vpass === st.pass) return err.textContent = '檢視密碼不能與編輯密碼相同。';
+    if (st.pass.length < 4) return err.textContent = '旅程密碼最少 4 個字元。';
+    if (!/^\d{4}$/.test(st.pin)) return err.textContent = 'PIN 必須為 4 位數字。';
+    if (st.pin !== st.pin2) return err.textContent = '兩次輸入的 PIN 不相同。';
     btn.disabled = true;
     try {
       const meta = { name: st.name.trim(), dest: st.dest.trim(), start: st.start, end: st.end, cur: st.cur, transport: st.transport, people: st.people, budget: { total: 0, cats: {} } };
-      const r = await rpc('tfr_create', { p_pass: st.pass, p_name: st.me.trim(), p_meta: meta });
+      const r = await rpc('tfr_create', { p_pass: st.pass, p_name: st.me.trim(), p_pin: st.pin, p_meta: meta });
       LS.set('tfr.name', st.me.trim());
-      MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role });
+      MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role, owner: r.owner });
       MY.put({ id: r.trip, name: meta.name, dest: meta.dest, start: meta.start, end: meta.end, n: st.people.length + 1, role: 'edit' });
-      if (st.vpass) await rpc('tfr_set_pass', { p_token: r.token, p_kind: 'view', p_new: st.vpass }).catch(() => toast('檢視密碼未能設定，可稍後於「成員與設定」再設定。', 'err'));
       T.open(r.trip);
       T.docs['meta/trip'] = { d: meta, r: 1, b: r.name, u: new Date().toISOString() };
       const n = D.diff(st.start, st.end) + 1;
       for (let i = 0; i < n; i++) T.set('day', 'd' + String(i + 1).padStart(2, '0'), { title: '', start: '09:00', note: '', stops: [] });
       if (st.tpl !== 'none') applyTemplate(st.tpl);
-      UI.create = null;
-      App.go('#/t/' + r.trip + '/overview');
-      shareModal(r.trip, true);
+      for (let i = 0; i < 80 && T.q.length && T.status !== 'offline'; i++) await new Promise(f => setTimeout(f, 150));   // upload the days first
+      Object.assign(st, { step: 4, code: r.recovery, trip: r.trip, pass: '', pin: '', pin2: '' });
+      App.render();
     } catch (x) { err.textContent = errText(x); btn.disabled = false; }
   };
   add(page, [
     topBar(),
     h('div', { class: 'card col', style: 'max-width:760px;width:100%;margin:8px auto;gap:14px;padding:18px 20px' },
-      h('div', { class: 'row between wrap' }, h('a', { href: '#/' }, '‹ 返回我的旅程'), h('span', { class: 'muted small' }, '步驟 ' + st.step + ' / 3')),
+      h('div', { class: 'row between wrap' }, st.step === 4 ? h('span', { class: 'pill g' }, '旅程已建立') : h('a', { href: '#/' }, '‹ 返回我的旅程'), h('span', { class: 'muted small' }, '步驟 ' + st.step + ' / 4')),
       h('div', null, h('h1', null, '建立新旅程'), h('p', { class: 'muted' }, '只需填寫基本資料，其餘可於建立後隨時修改。')),
-      h('div', { class: 'steps' }, ['基本資料', '同行成員', '分享與私隱'].map((l, i) => h('span', { 'aria-current': st.step === i + 1 ? 'step' : null }, '第 ' + (i + 1) + ' 步 ' + l))),
+      h('div', { class: 'steps' }, ['基本資料', '同行成員', '密碼與 PIN', '復原碼'].map((l, i) => h('span', { 'aria-current': st.step === i + 1 ? 'step' : null }, '第 ' + (i + 1) + ' 步 ' + l))),
       body, err,
       h('div', { class: 'row between' },
-        st.step > 1 ? h('button', { type: 'button', class: 'btn', onclick: () => { st.step--; App.render(); } }, '上一步') : h('span'),
-        st.step < 3 ? h('button', { type: 'button', class: 'btn pri', onclick: next }, '下一步') : h('button', { type: 'button', class: 'btn pri', onclick: e => create(e.currentTarget) }, '建立旅程')))
+        st.step > 1 && st.step < 4 ? h('button', { type: 'button', class: 'btn', onclick: () => { st.step--; App.render(); } }, '上一步') : h('span'),
+        st.step === 4 ? h('span') : st.step < 3 ? h('button', { type: 'button', class: 'btn pri', onclick: next }, '下一步') : h('button', { type: 'button', class: 'btn pri', onclick: e => create(e.currentTarget) }, '建立旅程')))
   ]);
 };
 
@@ -815,10 +992,10 @@ function shareModal(id, fresh) {
   const link = shareLink(id);
   const copy = txt => { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('已複製'), () => toast('請手動複製')); };
   modal(fresh ? '旅程已建立' : '邀請同行者', h('div', { class: 'col' },
-    h('p', null, '把以下連結及密碼分享給同行者。對方打開連結後輸入密碼及自己的名稱即可加入。'),
+    h('p', null, '把以下連結及旅程密碼分享給同行者。對方打開連結並輸入旅程密碼後，選擇自己的名稱及輸入 PIN 即可登入；新成員可以自行加入（擁有人可在「成員與設定」關閉）。'),
     field('旅程連結', h('div', { class: 'row' }, h('input', { class: 'in grow', readonly: true, value: link, onfocus: e => e.target.select() }), h('button', { type: 'button', class: 'btn', onclick: () => copy(link) }, '複製'))),
     field('旅程代碼', h('div', { class: 'row' }, h('input', { class: 'in grow', readonly: true, value: id }), h('button', { type: 'button', class: 'btn', onclick: () => copy(id) }, '複製'))),
-    h('p', { class: 'small muted' }, '密碼不會顯示在這裏，請另行告知同行者。')), [{ label: '完成', cls: 'pri' }]);
+    h('p', { class: 'small muted' }, '旅程密碼不會顯示在這裏，請另行告知同行者。')), [{ label: '完成', cls: 'pri' }]);
 }
 
 /* ---------- #/p/<id> public trip ---------- */
@@ -870,21 +1047,24 @@ function copyPublic(t) {
   const sd = h('input', { class: 'in', type: 'date' });
   const me = h('input', { class: 'in', value: LS.get('tfr.name', ''), maxlength: 30 });
   const pw = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
+  const p1 = pinInput('PIN', 'c-pin'), p2 = pinInput('再次輸入 PIN', 'c-pin2');
   const err = h('p', { class: 'err small', role: 'alert' });
   modal('複製此行程', h('div', { class: 'col' },
     h('p', { class: 'small muted' }, '只會複製每日景點、次序及路線。複製後成為你自己的私人旅程，可自由修改。'),
-    field('旅程名稱', nm), field('新的出發日期', sd), field('你的名稱', me), field('編輯密碼（最少 4 個字元）', pw), err),
+    field('旅程名稱', nm), field('新的出發日期', sd), field('你的名稱', me), field('旅程密碼（最少 4 個字元）', pw),
+    h('div', { class: 'grid', style: '--min:140px' }, field('你的 PIN（4 位數字）', p1), field('再次輸入 PIN', p2)), err),
   [{ label: '取消' }, { label: '確認複製', cls: 'pri', fn: async () => {
     err.textContent = '';
     if (!D.valid(sd.value)) { err.textContent = '請選擇出發日期。'; return false; }
     if (!me.value.trim()) { err.textContent = '請輸入你的名稱。'; return false; }
-    if (pw.value.length < 4) { err.textContent = '密碼最少 4 個字元。'; return false; }
+    if (pw.value.length < 4) { err.textContent = '旅程密碼最少 4 個字元。'; return false; }
+    const bad = pinCheck(p1, p2); if (bad) { err.textContent = bad; return false; }
     try {
       const end = D.add(sd.value, Math.max(t.days.length, 1) - 1);
       const meta = { name: nm.value.trim() || t.name || '旅程', dest: t.dest || '', start: sd.value, end, cur: (t.budget && t.budget.cur) || 'HKD', transport: t.transport || '', people: [], budget: { total: 0, cats: {} }, copiedFrom: t.id };
-      const r = await rpc('tfr_create', { p_pass: pw.value, p_name: me.value.trim(), p_meta: meta });
+      const r = await rpc('tfr_create', { p_pass: pw.value, p_name: me.value.trim(), p_pin: p1.value, p_meta: meta });
       LS.set('tfr.name', me.value.trim());
-      MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role });
+      MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role, owner: r.owner });
       MY.put({ id: r.trip, name: meta.name, start: meta.start, end, n: 1, role: 'edit' });
       T.open(r.trip);
       T.docs['meta/trip'] = { d: meta, r: 1, b: r.name, u: new Date().toISOString() };
@@ -893,7 +1073,7 @@ function copyPublic(t) {
         stops: d.stops.map((s, j) => ({ id: uid(), name: s.name, lon: s.lon, lat: s.lat, dur: s.dur || 60, tag: '', note: s.note || '', done: false }))
       }));
       App.go('#/t/' + r.trip + '/itinerary');
-      toast('已複製到你的旅程');
+      recoveryModal(r.recovery, () => toast('已複製到你的旅程'));
     } catch (x) { err.textContent = errText(x); return false; }
   } }]);
 }
@@ -2125,7 +2305,7 @@ function editInfo(x) {
 
 /* ======================= 成員與設定 ======================= */
 PAGES.members = page => {
-  const m = T.meta(), ed = T.canEdit;
+  const m = T.meta(), ed = T.canEdit, own = T.isOwner;
   const joined = T.members.slice();
   const planned = (m.people || []).filter(n => !joined.some(x => x.name === n));
   const fail = e => toast(errText(e), 'err');
@@ -2136,19 +2316,22 @@ PAGES.members = page => {
   };
   const dropPlanned = name => { const p = T.meta().people || []; if (p.includes(name)) T.update('meta', 'trip', { people: p.filter(x => x !== name) }); };
   const memRow = x => {
-    const me = x.name === T.me;
+    const me = x.name === T.me, isOwn = x.name === T.owner;
     let role;
-    if (ed && !me) role = sel([['edit', '可編輯'], ['view', '只可檢視']], x.role, { class: 'in sm', 'aria-label': x.name + ' 的權限', onchange: e => setRole(x.name, e.target.value) });
+    if (isOwn) role = h('span', { class: 'pill g' }, '擁有人');
+    else if (own) role = sel([['edit', '可編輯'], ['view', '只可檢視']], x.role, { class: 'in sm', 'aria-label': x.name + ' 的權限', onchange: e => setRole(x.name, e.target.value) });
     else role = h('span', { class: 'pill' + (x.role === 'edit' ? ' g' : '') }, x.role === 'edit' ? '可編輯' : '只可檢視');
+    const sub = [me ? '此裝置' : '最後上線：' + (agoIso(x.seen) || '—'), x.pin === false ? '未設定 PIN' : '', x.locked ? '輸入錯誤過多，暫時鎖定' : ''].filter(Boolean).join('・');
     return h('li', null, avatar(x.name, 32),
       h('span', { class: 'grow' }, h('b', null, x.name), me ? h('span', { class: 'muted small' }, '（你）') : null,
-        h('span', { class: 'tiny muted', style: 'display:block' }, me ? '此裝置' : '最後上線：' + (agoIso(x.seen) || '—'))),
+        h('span', { class: 'tiny muted', style: 'display:block' }, sub)),
       role,
-      ed && !me ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + x.name, title: '移除成員', onclick: () => confirmBox('移除成員', '移除「' + x.name + '」？對方的所有裝置會即時登出；如對方仍知道密碼，可以再次加入。對方的個人待辦及行李項目會保留。', '移除', () => setRole(x.name, null), true) }, '×') : null);
+      own && !isOwn ? h('button', { type: 'button', class: 'btn sm', onclick: () => resetPin(x.name) }, '重設 PIN') : null,
+      own && !isOwn ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + x.name, title: '移除成員', onclick: () => confirmBox('移除成員', '移除「' + x.name + '」？對方的所有裝置會即時登出。如自行加入仍然開啟，對方知道旅程密碼便可以新成員身份再次加入。對方的個人待辦及行李項目會保留。', '移除', () => setRole(x.name, null), true) }, '×') : null);
   };
   const planRow = n => h('li', null, avatar(n, 32),
-    h('span', { class: 'grow' }, h('b', null, n), h('span', { class: 'tiny muted', style: 'display:block' }, '預計同行者，尚未以連結加入')),
-    h('span', { class: 'pill' }, '尚未加入'),
+    h('span', { class: 'grow' }, h('b', null, n), h('span', { class: 'tiny muted', style: 'display:block' }, '預計同行者，未有帳戶')),
+    own ? h('button', { type: 'button', class: 'btn sm', onclick: () => addMember(n) }, '開戶') : h('span', { class: 'pill' }, '尚未加入'),
     ed ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + n, title: '移除', onclick: () => confirmBox('移除預計同行者', '從成員名單移除「' + n + '」？', '移除', () => dropPlanned(n), true) }, '×') : null);
   let addPlanned = null;
   if (ed) {
@@ -2161,22 +2344,121 @@ PAGES.members = page => {
     } }, nn, h('button', { type: 'submit', class: 'btn' }, '新增'));
   }
   const membersCard = h('section', { class: 'card' },
-    h('div', { class: 'row between wrap' }, h('h2', null, '成員（' + (joined.length + planned.length) + '）'), h('span', { class: 'small muted' }, '成員以名稱識別，毋須註冊帳戶')),
-    h('ul', { class: 'list mlist' }, joined.map(memRow), planned.map(planRow)), addPlanned);
+    h('div', { class: 'row between wrap' }, h('h2', null, '成員（' + (joined.length + planned.length) + '）'),
+      own ? h('button', { type: 'button', class: 'btn pri sm', onclick: () => addMember('') }, '＋ 為成員開戶') : h('span', { class: 'small muted' }, '每位成員以自己的名稱及 PIN 登入')),
+    h('ul', { class: 'list mlist' }, joined.map(memRow), planned.map(planRow)), addPlanned,
+    own ? null : h('p', { class: 'tiny muted', style: 'margin-top:8px' }, '只有擁有人（' + (T.owner || '—') + '）可以開戶、重設 PIN、更改權限及移除成員。'));
 
   add(page, [
-    pageHead('成員與設定', '管理同行成員、分享方式及旅程資料。'),
+    pageHead('成員與設定', '管理同行成員、登入方式、分享及旅程資料。'),
     readOnlyNote(),
     h('div', { class: 'split' },
-      h('div', { class: 'main' }, membersCard, ed ? settingsCard() : tripSummary(), publicCard()),
+      h('div', { class: 'main' }, membersCard, own ? ownerCard() : null, ed ? settingsCard() : tripSummary(), publicCard()),
       h('aside', { class: 'aside' },
         h('section', { class: 'card col' }, h('h2', null, '邀請同行者'),
-          h('p', { class: 'small muted' }, '分享連結，對方輸入密碼及名稱即可加入。'),
+          h('p', { class: 'small muted' }, '分享連結及旅程密碼。對方輸入旅程密碼後，選擇自己的名稱及輸入 PIN 即可登入。'),
           h('div', { class: 'row' }, h('code', { class: 'code grow' }, shareLink(T.id)), h('button', { type: 'button', class: 'btn pri', onclick: () => shareModal(T.id) }, '分享'))),
-        ed ? passCard() : null,
+        myPinCard(),
         dangerCard()))
   ]);
 };
+/* owner: open an account for someone (name + role + optional first PIN) */
+function addMember(name) {
+  const n = h('input', { class: 'in', value: name || '', maxlength: 30 });
+  const r = sel([['edit', '可編輯'], ['view', '只可檢視']], 'edit');
+  const p = h('input', { class: 'in pin', type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off' });
+  const err = h('p', { class: 'err small', role: 'alert' });
+  modal('為成員開戶', h('div', { class: 'col' }, field('名稱', n), field('權限', r),
+    field('起始 PIN（選填，4 位數字）', p, '留空則由對方第一次登入時自行設定。如有填寫，請另行告知對方。'), err), [
+    { label: '取消' },
+    { label: '開戶', cls: 'pri', fn: async () => {
+      err.textContent = '';
+      if (!n.value.trim()) { err.textContent = '請輸入名稱。'; return false; }
+      if (p.value && !/^\d{4}$/.test(p.value)) { err.textContent = 'PIN 必須為 4 位數字。'; return false; }
+      try { const x = await rpc('tfr_member_add', { p_token: T.token, p_name: n.value.trim(), p_pin: p.value, p_role: r.value }); toast('已為「' + x.name + '」開戶'); }
+      catch (e) { err.textContent = errText(e); return false; }
+      await resync(); App.render();
+    } }]);
+  setTimeout(() => (name ? p : n).focus(), 30);
+}
+/* owner: reset someone's PIN (blank = they set a new one at their next login) */
+function resetPin(name) {
+  const p = h('input', { class: 'in pin', type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off' });
+  const err = h('p', { class: 'err small', role: 'alert' });
+  modal('重設「' + name + '」的 PIN', h('div', { class: 'col' },
+    h('p', { class: 'small' }, '重設後，「' + name + '」在所有裝置的登入會失效，鎖定亦會解除。'),
+    field('新 PIN（選填，4 位數字）', p, '留空則由對方下次登入時自行設定新的 PIN。'), err), [
+    { label: '取消' },
+    { label: '重設 PIN', cls: 'pri', fn: async () => {
+      err.textContent = '';
+      if (p.value && !/^\d{4}$/.test(p.value)) { err.textContent = 'PIN 必須為 4 位數字。'; return false; }
+      try { await rpc('tfr_pin_reset', { p_token: T.token, p_name: name, p_pin: p.value }); toast('已重設「' + name + '」的 PIN'); }
+      catch (e) { err.textContent = errText(e); return false; }
+      await resync(); App.render();
+    } }]);
+}
+/* owner: self-join switch, trip password, recovery code */
+function ownerCard() {
+  const join = h('input', { type: 'checkbox', id: 'allow-join', checked: T.join, onchange: async e => {
+    const v = e.target.checked;
+    try { await rpc('tfr_trip_settings', { p_token: T.token, p_allow_join: v }); toast(v ? '已允許新成員自行加入' : '已關閉自行加入，只可由擁有人開戶'); }
+    catch (x) { toast(errText(x), 'err'); }
+    await resync(); App.render();
+  } });
+  const changePass = () => {
+    const p1 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
+    const p2 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
+    const err = h('p', { class: 'err small', role: 'alert' });
+    modal('更改旅程密碼', h('div', { class: 'col' },
+      h('p', { class: 'small' }, '旅程密碼用來進入旅程（之後再選擇名稱及輸入 PIN）。更改後，已登入的成員不受影響；新裝置需要輸入新密碼。請記得把新密碼告知同行者。'),
+      field('新旅程密碼（最少 4 個字元）', p1), field('再次輸入新密碼', p2), err), [
+      { label: '取消' },
+      { label: '更改密碼', cls: 'pri', fn: async () => {
+        err.textContent = '';
+        if (p1.value.length < 4) { err.textContent = '旅程密碼最少 4 個字元。'; return false; }
+        if (p1.value !== p2.value) { err.textContent = '兩次輸入的密碼不相同。'; return false; }
+        try { await rpc('tfr_set_pass', { p_token: T.token, p_new: p1.value }); toast('已更改旅程密碼'); }
+        catch (e) { err.textContent = errText(e); return false; }
+      } }]);
+  };
+  const newCode = () => confirmBox('產生新的復原碼', '產生後，舊的復原碼會即時失效。新的復原碼只會顯示一次。', '產生', async () => {
+    try { const r = await rpc('tfr_recovery_new', { p_token: T.token }); recoveryModal(r.recovery); }
+    catch (e) { toast(errText(e), 'err'); }
+  });
+  return h('section', { class: 'card col', style: 'gap:12px' },
+    h('div', { class: 'row between wrap' }, h('h2', null, '擁有人設定'), h('span', { class: 'small muted' }, '只有你（擁有人）看到此部分')),
+    h('label', { class: 'switch' }, join, h('span', null, h('b', null, '允許新成員自行加入'),
+      h('span', { class: 'tiny muted', style: 'display:block' }, '開啟：持有旅程連結及密碼的人可以「我是新成員」加入（預設為可編輯）。關閉：只可由擁有人開戶。'))),
+    h('div', { class: 'row between' }, h('span', null, '旅程密碼'), h('button', { type: 'button', class: 'btn sm', onclick: changePass }, '更改')),
+    h('div', { class: 'row between' }, h('span', null, '擁有人復原碼', h('span', { class: 'tiny muted', style: 'display:block' }, '忘記 PIN 時，可用「旅程代碼＋復原碼」重設。')),
+      h('button', { type: 'button', class: 'btn sm', onclick: newCode }, '產生新的復原碼')));
+}
+/* every member: change own PIN */
+function myPinCard() {
+  const change = () => {
+    const pin = () => h('input', { class: 'in pin', type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off' });
+    const o = pin(), p1 = pin(), p2 = pin();
+    const err = h('p', { class: 'err small', role: 'alert' });
+    modal('更改我的 PIN', h('div', { class: 'col' }, field('目前的 PIN', o), field('新 PIN（4 位數字）', p1), field('再次輸入新 PIN', p2),
+      h('p', { class: 'tiny muted' }, '更改後，你在其他裝置的登入會失效。'), err), [
+      { label: '取消' },
+      { label: '更改 PIN', cls: 'pri', fn: async () => {
+        err.textContent = '';
+        if (!/^\d{4}$/.test(p1.value)) { err.textContent = 'PIN 必須為 4 位數字。'; return false; }
+        if (p1.value !== p2.value) { err.textContent = '兩次輸入的新 PIN 不相同。'; return false; }
+        try {
+          const r = await rpc('tfr_set_pin', { p_token: T.token, p_old: o.value, p_new: p1.value });
+          if (!r || !r.ok) { err.textContent = r && r.err === 'member_locked' ? '輸入錯誤次數過多，暫時鎖定，請 15 分鐘後再試。' : '目前的 PIN 不正確，尚餘 ' + (r && r.left) + ' 次機會。'; return false; }
+          toast('已更改 PIN');
+        } catch (e) { err.textContent = errText(e); return false; }
+      } }]);
+  };
+  return h('section', { class: 'card col' }, h('h2', null, '我的帳戶'),
+    h('div', { class: 'row' }, avatar(T.me, 28), h('b', { class: 'grow' }, T.me),
+      h('span', { class: 'pill' + (T.canEdit ? ' g' : '') }, T.isOwner ? '擁有人' : T.canEdit ? '可編輯' : '只可檢視')),
+    h('button', { type: 'button', class: 'btn', onclick: change }, '更改我的 PIN'),
+    h('p', { class: 'tiny muted' }, '忘記 PIN？請擁有人為你重設。'));
+}
 function tripSummary() {
   const m = T.meta();
   return h('section', { class: 'card col' }, h('h2', null, '旅程設定'),
@@ -2228,32 +2510,6 @@ function settingsCard() {
       field('交通方式', tr), field('結算貨幣', cur, '分帳以此貨幣計算；更改後所有支出會按今日匯率重新換算。')),
     h('p', { class: 'tiny muted' }, '旅程共 ' + days + ' 天。更改出發日期後，每日行程的日期會一併移動；待辦期限及支出日期維持不變。'),
     err, h('div', { class: 'row end' }, btn));
-}
-function passCard() {
-  const askPass = (title, intro, kind, okLabel) => {
-    const p1 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
-    const p2 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
-    const err = h('p', { class: 'err small', role: 'alert' });
-    modal(title, h('div', { class: 'col' }, h('p', { class: 'small' }, intro), field('新密碼（最少 4 個字元）', p1), field('再次輸入新密碼', p2), err), [
-      { label: '取消' },
-      { label: okLabel, cls: 'pri', fn: async () => {
-        err.textContent = '';
-        if (p1.value.length < 4) { err.textContent = '密碼最少 4 個字元。'; return false; }
-        if (p1.value !== p2.value) { err.textContent = '兩次輸入的密碼不相同。'; return false; }
-        try { await rpc('tfr_set_pass', { p_token: T.token, p_kind: kind, p_new: p1.value }); toast('已更新密碼'); await resync(); App.render(); }
-        catch (e) { err.textContent = errText(e); return false; }
-      } }]);
-  };
-  return h('section', { class: 'card col' }, h('h2', null, '密碼'),
-    h('div', { class: 'row between' }, h('span', null, '編輯密碼'),
-      h('button', { type: 'button', class: 'btn sm', onclick: () => askPass('更改編輯密碼', '更改後，除了此裝置外，所有成員（包括可編輯及只可檢視的成員）的裝置都會登出，需要輸入新密碼才可再次進入。請記得把新密碼告知同行者。', 'edit', '更改密碼') }, '更改')),
-    h('div', { class: 'row between' }, h('span', null, '檢視密碼 ', h('span', { class: 'tiny muted' }, T.hasView ? '已設定' : '未設定')),
-      h('span', { class: 'row', style: 'gap:6px' },
-        T.hasView ? h('button', { type: 'button', class: 'btn sm', onclick: () => confirmBox('移除檢視密碼', '移除後不能再以檢視密碼進入，所有「只可檢視」的裝置會即時登出。', '移除', async () => {
-          try { await rpc('tfr_set_pass', { p_token: T.token, p_kind: 'view', p_new: '' }); toast('已移除檢視密碼'); await resync(); App.render(); } catch (e) { toast(errText(e), 'err'); }
-        }, true) }, '移除') : null,
-        h('button', { type: 'button', class: 'btn sm', onclick: () => askPass(T.hasView ? '更改檢視密碼' : '設定檢視密碼', '持有檢視密碼的人只能查看行程，不能修改。' + (T.hasView ? '更改後，現有「只可檢視」的裝置會登出。' : ''), 'view', '儲存') }, T.hasView ? '更改' : '設定'))),
-    h('p', { class: 'tiny muted' }, '密碼不會顯示或儲存於此裝置。更改編輯密碼後，其他成員需重新輸入新密碼。'));
 }
 function publicCard() {
   const p = T.pub || {}, ed = T.canEdit;
@@ -2309,10 +2565,11 @@ function publicCard() {
     body);
 }
 function dangerCard() {
-  const out = () => confirmBox('登出此裝置', '登出後此裝置會刪除這個旅程的記錄，下次需重新輸入密碼。', '登出', async () => {
+  const out = App.askLogout;
+  const forget = () => confirmBox('從此裝置移除旅程', '登出並從此裝置的「我的旅程」移除這個旅程。之後需要旅程代碼、旅程密碼及 PIN 才可再次進入。', '移除', async () => {
     try { await rpc('tfr_logout', { p_token: T.token }); } catch (e) { }
     MY.drop(T.id); T.close(); App.go('#/');
-  });
+  }, true);
   const del = () => {
     const name = T.meta().name || '';
     const inp = h('input', { class: 'in', autocomplete: 'off', 'aria-label': '輸入旅程名稱' });
@@ -2330,9 +2587,10 @@ function dangerCard() {
       } }]);
   };
   return h('section', { class: 'card col danger-zone' }, h('h2', null, '危險區域'),
-    h('button', { type: 'button', class: 'btn', onclick: out }, '登出此裝置'),
-    T.canEdit ? h('button', { type: 'button', class: 'btn danger', onclick: del }, '刪除此旅程') : null,
-    h('p', { class: 'tiny muted' }, T.canEdit ? '刪除旅程需輸入旅程名稱確認，所有成員的資料會一併刪除。' : '只有可編輯成員可以刪除旅程。'));
+    h('button', { type: 'button', class: 'btn', onclick: out }, '登出（返回「你是誰？」）'),
+    h('button', { type: 'button', class: 'btn', onclick: forget }, '從此裝置移除旅程'),
+    T.isOwner ? h('button', { type: 'button', class: 'btn danger', onclick: del }, '刪除此旅程') : null,
+    h('p', { class: 'tiny muted' }, T.isOwner ? '刪除旅程需輸入旅程名稱確認，所有成員的資料會一併刪除。' : '只有擁有人可以刪除旅程。'));
 }
 
 window.TFR = { T, App, MB, FX, D, LS, MY, rpc, routeSig, dayPoints };

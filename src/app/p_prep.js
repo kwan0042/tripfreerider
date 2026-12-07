@@ -565,7 +565,7 @@ function editInfo(x) {
 
 /* ======================= 成員與設定 ======================= */
 PAGES.members = page => {
-  const m = T.meta(), ed = T.canEdit;
+  const m = T.meta(), ed = T.canEdit, own = T.isOwner;
   const joined = T.members.slice();
   const planned = (m.people || []).filter(n => !joined.some(x => x.name === n));
   const fail = e => toast(errText(e), 'err');
@@ -576,19 +576,22 @@ PAGES.members = page => {
   };
   const dropPlanned = name => { const p = T.meta().people || []; if (p.includes(name)) T.update('meta', 'trip', { people: p.filter(x => x !== name) }); };
   const memRow = x => {
-    const me = x.name === T.me;
+    const me = x.name === T.me, isOwn = x.name === T.owner;
     let role;
-    if (ed && !me) role = sel([['edit', '可編輯'], ['view', '只可檢視']], x.role, { class: 'in sm', 'aria-label': x.name + ' 的權限', onchange: e => setRole(x.name, e.target.value) });
+    if (isOwn) role = h('span', { class: 'pill g' }, '擁有人');
+    else if (own) role = sel([['edit', '可編輯'], ['view', '只可檢視']], x.role, { class: 'in sm', 'aria-label': x.name + ' 的權限', onchange: e => setRole(x.name, e.target.value) });
     else role = h('span', { class: 'pill' + (x.role === 'edit' ? ' g' : '') }, x.role === 'edit' ? '可編輯' : '只可檢視');
+    const sub = [me ? '此裝置' : '最後上線：' + (agoIso(x.seen) || '—'), x.pin === false ? '未設定 PIN' : '', x.locked ? '輸入錯誤過多，暫時鎖定' : ''].filter(Boolean).join('・');
     return h('li', null, avatar(x.name, 32),
       h('span', { class: 'grow' }, h('b', null, x.name), me ? h('span', { class: 'muted small' }, '（你）') : null,
-        h('span', { class: 'tiny muted', style: 'display:block' }, me ? '此裝置' : '最後上線：' + (agoIso(x.seen) || '—'))),
+        h('span', { class: 'tiny muted', style: 'display:block' }, sub)),
       role,
-      ed && !me ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + x.name, title: '移除成員', onclick: () => confirmBox('移除成員', '移除「' + x.name + '」？對方的所有裝置會即時登出；如對方仍知道密碼，可以再次加入。對方的個人待辦及行李項目會保留。', '移除', () => setRole(x.name, null), true) }, '×') : null);
+      own && !isOwn ? h('button', { type: 'button', class: 'btn sm', onclick: () => resetPin(x.name) }, '重設 PIN') : null,
+      own && !isOwn ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + x.name, title: '移除成員', onclick: () => confirmBox('移除成員', '移除「' + x.name + '」？對方的所有裝置會即時登出。如自行加入仍然開啟，對方知道旅程密碼便可以新成員身份再次加入。對方的個人待辦及行李項目會保留。', '移除', () => setRole(x.name, null), true) }, '×') : null);
   };
   const planRow = n => h('li', null, avatar(n, 32),
-    h('span', { class: 'grow' }, h('b', null, n), h('span', { class: 'tiny muted', style: 'display:block' }, '預計同行者，尚未以連結加入')),
-    h('span', { class: 'pill' }, '尚未加入'),
+    h('span', { class: 'grow' }, h('b', null, n), h('span', { class: 'tiny muted', style: 'display:block' }, '預計同行者，未有帳戶')),
+    own ? h('button', { type: 'button', class: 'btn sm', onclick: () => addMember(n) }, '開戶') : h('span', { class: 'pill' }, '尚未加入'),
     ed ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + n, title: '移除', onclick: () => confirmBox('移除預計同行者', '從成員名單移除「' + n + '」？', '移除', () => dropPlanned(n), true) }, '×') : null);
   let addPlanned = null;
   if (ed) {
@@ -601,22 +604,121 @@ PAGES.members = page => {
     } }, nn, h('button', { type: 'submit', class: 'btn' }, '新增'));
   }
   const membersCard = h('section', { class: 'card' },
-    h('div', { class: 'row between wrap' }, h('h2', null, '成員（' + (joined.length + planned.length) + '）'), h('span', { class: 'small muted' }, '成員以名稱識別，毋須註冊帳戶')),
-    h('ul', { class: 'list mlist' }, joined.map(memRow), planned.map(planRow)), addPlanned);
+    h('div', { class: 'row between wrap' }, h('h2', null, '成員（' + (joined.length + planned.length) + '）'),
+      own ? h('button', { type: 'button', class: 'btn pri sm', onclick: () => addMember('') }, '＋ 為成員開戶') : h('span', { class: 'small muted' }, '每位成員以自己的名稱及 PIN 登入')),
+    h('ul', { class: 'list mlist' }, joined.map(memRow), planned.map(planRow)), addPlanned,
+    own ? null : h('p', { class: 'tiny muted', style: 'margin-top:8px' }, '只有擁有人（' + (T.owner || '—') + '）可以開戶、重設 PIN、更改權限及移除成員。'));
 
   add(page, [
-    pageHead('成員與設定', '管理同行成員、分享方式及旅程資料。'),
+    pageHead('成員與設定', '管理同行成員、登入方式、分享及旅程資料。'),
     readOnlyNote(),
     h('div', { class: 'split' },
-      h('div', { class: 'main' }, membersCard, ed ? settingsCard() : tripSummary(), publicCard()),
+      h('div', { class: 'main' }, membersCard, own ? ownerCard() : null, ed ? settingsCard() : tripSummary(), publicCard()),
       h('aside', { class: 'aside' },
         h('section', { class: 'card col' }, h('h2', null, '邀請同行者'),
-          h('p', { class: 'small muted' }, '分享連結，對方輸入密碼及名稱即可加入。'),
+          h('p', { class: 'small muted' }, '分享連結及旅程密碼。對方輸入旅程密碼後，選擇自己的名稱及輸入 PIN 即可登入。'),
           h('div', { class: 'row' }, h('code', { class: 'code grow' }, shareLink(T.id)), h('button', { type: 'button', class: 'btn pri', onclick: () => shareModal(T.id) }, '分享'))),
-        ed ? passCard() : null,
+        myPinCard(),
         dangerCard()))
   ]);
 };
+/* owner: open an account for someone (name + role + optional first PIN) */
+function addMember(name) {
+  const n = h('input', { class: 'in', value: name || '', maxlength: 30 });
+  const r = sel([['edit', '可編輯'], ['view', '只可檢視']], 'edit');
+  const p = h('input', { class: 'in pin', type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off' });
+  const err = h('p', { class: 'err small', role: 'alert' });
+  modal('為成員開戶', h('div', { class: 'col' }, field('名稱', n), field('權限', r),
+    field('起始 PIN（選填，4 位數字）', p, '留空則由對方第一次登入時自行設定。如有填寫，請另行告知對方。'), err), [
+    { label: '取消' },
+    { label: '開戶', cls: 'pri', fn: async () => {
+      err.textContent = '';
+      if (!n.value.trim()) { err.textContent = '請輸入名稱。'; return false; }
+      if (p.value && !/^\d{4}$/.test(p.value)) { err.textContent = 'PIN 必須為 4 位數字。'; return false; }
+      try { const x = await rpc('tfr_member_add', { p_token: T.token, p_name: n.value.trim(), p_pin: p.value, p_role: r.value }); toast('已為「' + x.name + '」開戶'); }
+      catch (e) { err.textContent = errText(e); return false; }
+      await resync(); App.render();
+    } }]);
+  setTimeout(() => (name ? p : n).focus(), 30);
+}
+/* owner: reset someone's PIN (blank = they set a new one at their next login) */
+function resetPin(name) {
+  const p = h('input', { class: 'in pin', type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off' });
+  const err = h('p', { class: 'err small', role: 'alert' });
+  modal('重設「' + name + '」的 PIN', h('div', { class: 'col' },
+    h('p', { class: 'small' }, '重設後，「' + name + '」在所有裝置的登入會失效，鎖定亦會解除。'),
+    field('新 PIN（選填，4 位數字）', p, '留空則由對方下次登入時自行設定新的 PIN。'), err), [
+    { label: '取消' },
+    { label: '重設 PIN', cls: 'pri', fn: async () => {
+      err.textContent = '';
+      if (p.value && !/^\d{4}$/.test(p.value)) { err.textContent = 'PIN 必須為 4 位數字。'; return false; }
+      try { await rpc('tfr_pin_reset', { p_token: T.token, p_name: name, p_pin: p.value }); toast('已重設「' + name + '」的 PIN'); }
+      catch (e) { err.textContent = errText(e); return false; }
+      await resync(); App.render();
+    } }]);
+}
+/* owner: self-join switch, trip password, recovery code */
+function ownerCard() {
+  const join = h('input', { type: 'checkbox', id: 'allow-join', checked: T.join, onchange: async e => {
+    const v = e.target.checked;
+    try { await rpc('tfr_trip_settings', { p_token: T.token, p_allow_join: v }); toast(v ? '已允許新成員自行加入' : '已關閉自行加入，只可由擁有人開戶'); }
+    catch (x) { toast(errText(x), 'err'); }
+    await resync(); App.render();
+  } });
+  const changePass = () => {
+    const p1 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
+    const p2 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
+    const err = h('p', { class: 'err small', role: 'alert' });
+    modal('更改旅程密碼', h('div', { class: 'col' },
+      h('p', { class: 'small' }, '旅程密碼用來進入旅程（之後再選擇名稱及輸入 PIN）。更改後，已登入的成員不受影響；新裝置需要輸入新密碼。請記得把新密碼告知同行者。'),
+      field('新旅程密碼（最少 4 個字元）', p1), field('再次輸入新密碼', p2), err), [
+      { label: '取消' },
+      { label: '更改密碼', cls: 'pri', fn: async () => {
+        err.textContent = '';
+        if (p1.value.length < 4) { err.textContent = '旅程密碼最少 4 個字元。'; return false; }
+        if (p1.value !== p2.value) { err.textContent = '兩次輸入的密碼不相同。'; return false; }
+        try { await rpc('tfr_set_pass', { p_token: T.token, p_new: p1.value }); toast('已更改旅程密碼'); }
+        catch (e) { err.textContent = errText(e); return false; }
+      } }]);
+  };
+  const newCode = () => confirmBox('產生新的復原碼', '產生後，舊的復原碼會即時失效。新的復原碼只會顯示一次。', '產生', async () => {
+    try { const r = await rpc('tfr_recovery_new', { p_token: T.token }); recoveryModal(r.recovery); }
+    catch (e) { toast(errText(e), 'err'); }
+  });
+  return h('section', { class: 'card col', style: 'gap:12px' },
+    h('div', { class: 'row between wrap' }, h('h2', null, '擁有人設定'), h('span', { class: 'small muted' }, '只有你（擁有人）看到此部分')),
+    h('label', { class: 'switch' }, join, h('span', null, h('b', null, '允許新成員自行加入'),
+      h('span', { class: 'tiny muted', style: 'display:block' }, '開啟：持有旅程連結及密碼的人可以「我是新成員」加入（預設為可編輯）。關閉：只可由擁有人開戶。'))),
+    h('div', { class: 'row between' }, h('span', null, '旅程密碼'), h('button', { type: 'button', class: 'btn sm', onclick: changePass }, '更改')),
+    h('div', { class: 'row between' }, h('span', null, '擁有人復原碼', h('span', { class: 'tiny muted', style: 'display:block' }, '忘記 PIN 時，可用「旅程代碼＋復原碼」重設。')),
+      h('button', { type: 'button', class: 'btn sm', onclick: newCode }, '產生新的復原碼')));
+}
+/* every member: change own PIN */
+function myPinCard() {
+  const change = () => {
+    const pin = () => h('input', { class: 'in pin', type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off' });
+    const o = pin(), p1 = pin(), p2 = pin();
+    const err = h('p', { class: 'err small', role: 'alert' });
+    modal('更改我的 PIN', h('div', { class: 'col' }, field('目前的 PIN', o), field('新 PIN（4 位數字）', p1), field('再次輸入新 PIN', p2),
+      h('p', { class: 'tiny muted' }, '更改後，你在其他裝置的登入會失效。'), err), [
+      { label: '取消' },
+      { label: '更改 PIN', cls: 'pri', fn: async () => {
+        err.textContent = '';
+        if (!/^\d{4}$/.test(p1.value)) { err.textContent = 'PIN 必須為 4 位數字。'; return false; }
+        if (p1.value !== p2.value) { err.textContent = '兩次輸入的新 PIN 不相同。'; return false; }
+        try {
+          const r = await rpc('tfr_set_pin', { p_token: T.token, p_old: o.value, p_new: p1.value });
+          if (!r || !r.ok) { err.textContent = r && r.err === 'member_locked' ? '輸入錯誤次數過多，暫時鎖定，請 15 分鐘後再試。' : '目前的 PIN 不正確，尚餘 ' + (r && r.left) + ' 次機會。'; return false; }
+          toast('已更改 PIN');
+        } catch (e) { err.textContent = errText(e); return false; }
+      } }]);
+  };
+  return h('section', { class: 'card col' }, h('h2', null, '我的帳戶'),
+    h('div', { class: 'row' }, avatar(T.me, 28), h('b', { class: 'grow' }, T.me),
+      h('span', { class: 'pill' + (T.canEdit ? ' g' : '') }, T.isOwner ? '擁有人' : T.canEdit ? '可編輯' : '只可檢視')),
+    h('button', { type: 'button', class: 'btn', onclick: change }, '更改我的 PIN'),
+    h('p', { class: 'tiny muted' }, '忘記 PIN？請擁有人為你重設。'));
+}
 function tripSummary() {
   const m = T.meta();
   return h('section', { class: 'card col' }, h('h2', null, '旅程設定'),
@@ -668,32 +770,6 @@ function settingsCard() {
       field('交通方式', tr), field('結算貨幣', cur, '分帳以此貨幣計算；更改後所有支出會按今日匯率重新換算。')),
     h('p', { class: 'tiny muted' }, '旅程共 ' + days + ' 天。更改出發日期後，每日行程的日期會一併移動；待辦期限及支出日期維持不變。'),
     err, h('div', { class: 'row end' }, btn));
-}
-function passCard() {
-  const askPass = (title, intro, kind, okLabel) => {
-    const p1 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
-    const p2 = h('input', { class: 'in', type: 'password', autocomplete: 'new-password' });
-    const err = h('p', { class: 'err small', role: 'alert' });
-    modal(title, h('div', { class: 'col' }, h('p', { class: 'small' }, intro), field('新密碼（最少 4 個字元）', p1), field('再次輸入新密碼', p2), err), [
-      { label: '取消' },
-      { label: okLabel, cls: 'pri', fn: async () => {
-        err.textContent = '';
-        if (p1.value.length < 4) { err.textContent = '密碼最少 4 個字元。'; return false; }
-        if (p1.value !== p2.value) { err.textContent = '兩次輸入的密碼不相同。'; return false; }
-        try { await rpc('tfr_set_pass', { p_token: T.token, p_kind: kind, p_new: p1.value }); toast('已更新密碼'); await resync(); App.render(); }
-        catch (e) { err.textContent = errText(e); return false; }
-      } }]);
-  };
-  return h('section', { class: 'card col' }, h('h2', null, '密碼'),
-    h('div', { class: 'row between' }, h('span', null, '編輯密碼'),
-      h('button', { type: 'button', class: 'btn sm', onclick: () => askPass('更改編輯密碼', '更改後，除了此裝置外，所有成員（包括可編輯及只可檢視的成員）的裝置都會登出，需要輸入新密碼才可再次進入。請記得把新密碼告知同行者。', 'edit', '更改密碼') }, '更改')),
-    h('div', { class: 'row between' }, h('span', null, '檢視密碼 ', h('span', { class: 'tiny muted' }, T.hasView ? '已設定' : '未設定')),
-      h('span', { class: 'row', style: 'gap:6px' },
-        T.hasView ? h('button', { type: 'button', class: 'btn sm', onclick: () => confirmBox('移除檢視密碼', '移除後不能再以檢視密碼進入，所有「只可檢視」的裝置會即時登出。', '移除', async () => {
-          try { await rpc('tfr_set_pass', { p_token: T.token, p_kind: 'view', p_new: '' }); toast('已移除檢視密碼'); await resync(); App.render(); } catch (e) { toast(errText(e), 'err'); }
-        }, true) }, '移除') : null,
-        h('button', { type: 'button', class: 'btn sm', onclick: () => askPass(T.hasView ? '更改檢視密碼' : '設定檢視密碼', '持有檢視密碼的人只能查看行程，不能修改。' + (T.hasView ? '更改後，現有「只可檢視」的裝置會登出。' : ''), 'view', '儲存') }, T.hasView ? '更改' : '設定'))),
-    h('p', { class: 'tiny muted' }, '密碼不會顯示或儲存於此裝置。更改編輯密碼後，其他成員需重新輸入新密碼。'));
 }
 function publicCard() {
   const p = T.pub || {}, ed = T.canEdit;
@@ -749,10 +825,11 @@ function publicCard() {
     body);
 }
 function dangerCard() {
-  const out = () => confirmBox('登出此裝置', '登出後此裝置會刪除這個旅程的記錄，下次需重新輸入密碼。', '登出', async () => {
+  const out = App.askLogout;
+  const forget = () => confirmBox('從此裝置移除旅程', '登出並從此裝置的「我的旅程」移除這個旅程。之後需要旅程代碼、旅程密碼及 PIN 才可再次進入。', '移除', async () => {
     try { await rpc('tfr_logout', { p_token: T.token }); } catch (e) { }
     MY.drop(T.id); T.close(); App.go('#/');
-  });
+  }, true);
   const del = () => {
     const name = T.meta().name || '';
     const inp = h('input', { class: 'in', autocomplete: 'off', 'aria-label': '輸入旅程名稱' });
@@ -770,7 +847,8 @@ function dangerCard() {
       } }]);
   };
   return h('section', { class: 'card col danger-zone' }, h('h2', null, '危險區域'),
-    h('button', { type: 'button', class: 'btn', onclick: out }, '登出此裝置'),
-    T.canEdit ? h('button', { type: 'button', class: 'btn danger', onclick: del }, '刪除此旅程') : null,
-    h('p', { class: 'tiny muted' }, T.canEdit ? '刪除旅程需輸入旅程名稱確認，所有成員的資料會一併刪除。' : '只有可編輯成員可以刪除旅程。'));
+    h('button', { type: 'button', class: 'btn', onclick: out }, '登出（返回「你是誰？」）'),
+    h('button', { type: 'button', class: 'btn', onclick: forget }, '從此裝置移除旅程'),
+    T.isOwner ? h('button', { type: 'button', class: 'btn danger', onclick: del }, '刪除此旅程') : null,
+    h('p', { class: 'tiny muted' }, T.isOwner ? '刪除旅程需輸入旅程名稱確認，所有成員的資料會一併刪除。' : '只有擁有人可以刪除旅程。'));
 }

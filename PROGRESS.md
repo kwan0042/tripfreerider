@@ -120,7 +120,19 @@ User decisions (2026-12-07):
   iceland-2027: owner NOT set yet (no members exist; wait for the user to confirm the owner name, then
   `insert into tfr.members (trip_id,name,role) values ('iceland-2027','<name>','edit'); update tfr.trips set owner='<name>' where id='iceland-2027';`
   — the owner sets a PIN at first login and can make a recovery code in 成員與設定).
-- NEXT: P2 frontend (p_home gate -> 你是誰, create step 4 recovery code, p_prep owner tools, core logout), P3 tests, P4 deploy.
+- 2026-12-07: P2 DONE. Frontend: core.js (MY.gate/setGate/dropGate/signOut, T.owner/T.join/T.isOwner, App.askLogout/logout ->
+  tfr_logout gives a fresh gate, clears session + cached docs + queue, goes to #/j/<id>), p_home.js (joinForm = code + trip password ->
+  tfr_gate -> #/j/<id>; whoCard 「你是誰？」 list / PIN / first-login PIN twice / 我是新成員; recoverCard (code + new PIN);
+  recoveryBox/recoveryModal (must tick 「我已抄低」); create = 4 steps (3: trip password + PIN twice, 4: recovery code; days are uploaded
+  before step 4); copyPublic asks PIN and shows the recovery modal), p_prep.js members page (owner: 為成員開戶, 開戶 for planned names,
+  role select, 重設 PIN, remove; 擁有人設定 card: 允許新成員自行加入 / 旅程密碼 / 產生新的復原碼; 我的帳戶: 更改我的 PIN;
+  danger: 登出 / 從此裝置移除旅程 / 刪除 (owner only)). View-password UI removed. CSS: .in.pin .wholist .whobtn .rcode .switch.
+  Gate kept in localStorage `tfr.g.<id>` (115 min client-side, 2 h server-side).
+- 2026-12-07: P3 DONE. tests/e2e.js rewritten for the PIN flow: 61/61 PASS (create + recovery step, gate, self-join, logout -> 你是誰,
+  name + PIN, wrong-PIN counter, owner 開戶 without PIN + first-login PIN, 5-wrong lock + owner reset unlock, non-owner refused,
+  owner cannot remove self, view role read-only, self-join switch (API + UI), recovery code via UI ends old owner sessions,
+  tfr_login gone). Throwaway trips deleted. README updated.
+- NEXT: P4 — set iceland-2027 owner after the user confirms the name; push main (deploy); ask the user to try the live site.
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
