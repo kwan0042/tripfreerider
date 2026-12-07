@@ -43,7 +43,7 @@ Pages (hash routes, sidebar layout, small type 13px):
 3. [x] Seed Iceland trip (id `iceland-2027`, edit password hash copied from `trip.secret`, latest 9-day itinerary with Mapbox routes)
 4. [x] Frontend: `src/app/` (index.html template, app.css, app.js, sw.js) + `tools/build.py` -> root `index.html`, `assets/app.<hash>.js|css`, `sw.js`, `manifest.webmanifest`
 5. [x] vercel.json: cache headers, CSP (self, supabase, api.mapbox.com, events.mapbox.com, frankfurter), noindex; disable preview deploys for the work branch
-6. [ ] Tests: Playwright e2e against live Supabase (create trip, join, sync between two browsers, personal redaction, publish votes, public view)
+6. [x] Tests: Playwright e2e against live Supabase (create trip, join, sync between two browsers, personal redaction, publish votes, public view)
 7. [ ] Review, merge to main, push (= deploy), smoke-test the live URL
 8. [ ] Update README
 
@@ -77,7 +77,11 @@ Rule from the user: after EVERY finished step, update this file first, then comm
   CAD->HKD conversion, offline manual rate, 3-person settlement, publish flow (public_get has no private data), view role.
   Fixes applied: `header.top` CSS scope, sync re-renders when hasView changes. Full bundle built (assets/app.<hash>.js ~155 KB).
   Known gaps: settlement share counts joined + planned people; start-date change does not move todo/expense dates.
-- NEXT: step 6 e2e (tests/serve.js serves a build with vercel.json headers incl. CSP).
+- 2026-12-07: step 6 DONE. `node tests/e2e.js` (builds to a temp dir, serves with vercel.json headers incl. CSP, live Supabase,
+  throwaway trips deleted at the end, Frankfurter mocked): 30/30 PASS — all 9 trip pages render with no errors under CSP, GL map loads
+  (1 canvas), static itinerary image, CAD->HKD, join via link, personal redaction (UI + raw sync), live sync between two users,
+  publish needs all editors, public data has no todos/expenses and budget only as a range, public view + copy, view-only cannot write.
+- NEXT: step 8 README, then step 7 merge to main (= Vercel deploy) + live smoke test.
   Tests must NOT log in to the real trip iceland-2027 (it would add a member); create throwaway trips and delete them (tfr_delete).
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
 
