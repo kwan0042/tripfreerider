@@ -105,6 +105,23 @@ User decisions (2026-12-07):
 - B: self-join allowed by default; the owner has a switch 「允許新成員自行加入」 (off = only owner-created members).
 - C: at trip creation show a one-time 擁有人復原碼 (store bcrypt hash only); with trip code + recovery code the owner can reset their own PIN.
 
+### PIN login — work log (newest last)
+- 2026-12-07: P1 DONE. Migration `supabase/migrations/20261209000000_tfr_pin_login.sql` applied (name `tfr_pin_login`).
+  tfr.members + pin_hash/fail_count/locked_until; tfr.trips + owner/allow_join/recovery_hash, view_hash dropped; new table tfr.gates
+  (gate tokens, 2 h). RPCs: tfr_gate(trip,pass) -> {gate, owner, join, members[{name,pin}]}, tfr_whois(gate), tfr_pin_login(gate,name,pin)
+  (member without PIN: this PIN becomes theirs), tfr_pin_join(gate,name,pin) (allow_join, name_taken), tfr_set_pin(token,old,new),
+  tfr_owner_recover(trip,code,pin) (returns a session), tfr_logout(token) -> fresh gate + member list,
+  tfr_create(pass,name,pin,meta) -> session + one-time `recovery` code; owner only: tfr_member_add(token,name,pin|'' ,role),
+  tfr_pin_reset(token,name,pin|''), tfr_trip_settings(token,allow_join), tfr_recovery_new(token), tfr_set_pass(token,new),
+  tfr_member_set (owner cannot be changed/removed), tfr_delete. tfr_sync adds owner, join, members[].pin/.locked (hasView gone).
+  Removed: tfr_login, old tfr_create/tfr_set_pass(kind). Wrong PIN -> {ok:false, err:'bad_pin', left} ; 5th -> {err:'member_locked', until} (15 min).
+  Throttles per IP: login 8, pin 20, join 20, recover 5 per 15 min. Advisors: only the expected findings (as in step 2).
+  API smoke-tested on a throwaway trip (deleted). PRODUCTION FRONTEND IS BROKEN FOR JOINING until the new build is deployed.
+  iceland-2027: owner NOT set yet (no members exist; wait for the user to confirm the owner name, then
+  `insert into tfr.members (trip_id,name,role) values ('iceland-2027','<name>','edit'); update tfr.trips set owner='<name>' where id='iceland-2027';`
+  — the owner sets a PIN at first login and can make a recovery code in 成員與設定).
+- NEXT: P2 frontend (p_home gate -> 你是誰, create step 4 recovery code, p_prep owner tools, core logout), P3 tests, P4 deploy.
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
