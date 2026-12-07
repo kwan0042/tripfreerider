@@ -138,6 +138,11 @@ User decisions (2026-12-07):
   Until Daniel sets a PIN, anyone with the trip password could claim "Daniel" first (same rule as any member without a PIN).
   Live check by the user PENDING (production URL still not reachable from the sandbox).
 
+- 2026-12-07: FIX 導航 name mismatch (user report: Google shows a different name, coordinates nearby). Cause: MB.navUrl sent only
+  `destination=lat,lon`, so Google named the point after whatever is nearest. Now MB.search returns `nav` = name + full address
+  (Mapbox full_address), stops/stay/from added from search store it, and navUrl sends `nav` (falls back to coordinates for places
+  without it: typed-by-name or older data, e.g. the iceland-2027 seed). e2e: +2 checks (search + directions mocked) -> 63/63 PASS. Deployed.
+
 ## Next request from the user (2026-12-07, after PIN login) — PREVIEW SHOWN, WAITING FOR APPROVAL
 User asked (show a preview first, then build):
 1. Below md (phone/tablet) the app must feel like an app, easy to use.

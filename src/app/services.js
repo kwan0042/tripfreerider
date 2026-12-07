@@ -57,7 +57,11 @@ const MB = {
     let u = 'https://api.mapbox.com/search/searchbox/v1/forward?limit=6&q=' + encodeURIComponent(q.trim()) + '&access_token=' + tok;
     if (near) u += '&proximity=' + (+near[0]).toFixed(3) + ',' + (+near[1]).toFixed(3);
     const r = await fetch(u).then(x => x.json());
-    return (r.features || []).map(f => ({ name: f.properties.name, addr: f.properties.place_formatted || f.properties.full_address || '', lon: +f.geometry.coordinates[0].toFixed(5), lat: +f.geometry.coordinates[1].toFixed(5), kind: f.properties.feature_type }));
+    return (r.features || []).map(f => {
+      const pr = f.properties, full = pr.full_address || pr.place_formatted || '';
+      return { name: pr.name, addr: pr.place_formatted || full, lon: +f.geometry.coordinates[0].toFixed(5), lat: +f.geometry.coordinates[1].toFixed(5), kind: pr.feature_type,
+               nav: full ? pr.name + ', ' + full : '' };          // what Google Maps should search for (see navUrl)
+    });
   },
   /* lazy-load Mapbox GL JS once */
   _glp: null,
@@ -105,7 +109,13 @@ const MB = {
     }
     return out;
   },
-  navUrl(p) { return 'https://www.google.com/maps/dir/?api=1&destination=' + (+p.lat).toFixed(5) + ',' + (+p.lon).toFixed(5); }
+  /* Google Maps directions. With coordinates only, Google names the destination after whatever is nearest to that point
+     (another shop, a road, a plus code), so a place added from search keeps its name + address (p.nav) and Google
+     opens that same place. Places without it (typed by name, older data) fall back to the coordinates. */
+  navUrl(p) {
+    const dest = p.nav || ((+p.lat).toFixed(5) + ',' + (+p.lon).toFixed(5));
+    return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest);
+  }
 };
 
 /* ---------- exchange rates (Frankfurter = ECB, free, no key; cached once per day) ---------- */

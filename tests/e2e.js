@@ -1,7 +1,7 @@
 // End-to-end test against the LIVE Supabase project, using throwaway trips only (never iceland-2027).
 // Builds the site into a temp folder, serves it with the vercel.json headers (CSP!), and drives Chromium.
 // Run: node tests/e2e.js        (needs: python3, playwright with chromium)
-// Mapbox usage per run: 1 GL map load, a few static images, 0 directions/search calls.
+// Mapbox usage per run: 1 GL map load, a few static images, 0 directions/search calls (search and directions are mocked).
 // Login = trip code + trip password (gate) -> 「你是誰？」 -> name + 4-digit PIN. Throttles per IP: pin 20, recover 5 fails / 15 min.
 const { chromium } = require('playwright');
 const { execFileSync, spawn } = require('child_process');
@@ -103,6 +103,20 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     ok(!!img && img.includes('path-'), 'itinerary uses one Mapbox static image with the route');
     await A.goto(BASE + '#/t/' + trip + '/budget'); await settle(A);
     ok((await A.locator('#main').innerText()).includes('5,600'), 'CAD expense shown in HKD (HK$5,600)');
+
+    /* navigation link: a searched place keeps name + address so Google opens the same place (search + directions mocked: no Mapbox cost) */
+    await A.route(/api\.mapbox\.com\/directions/, r => r.fulfill({ json: { code: 'NoRoute', routes: [] } }));
+    await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
+    await A.evaluate(() => { TFR.MB.search = async () => [{ name: 'Bónus', addr: '800 Selfoss, Iceland', lon: -20.97381, lat: 63.93807, kind: 'poi', nav: 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland' }]; });
+    await A.click('.ph button:has-text("編輯")');
+    await A.fill('.addbox input[type=search]', 'Bónus Selfoss'); await A.click('.addbox button[type=submit]');
+    await A.click('.addbox .results button:has-text("加入")'); await settle(A);
+    const bon = await A.evaluate(() => TFR.T.days()[0].stops.find(s => s.name === 'Bónus'));
+    ok(bon && bon.nav === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland', 'a place added from search keeps its name + address for navigation');
+    const navs = await A.evaluate(st => [TFR.MB.navUrl(st), TFR.MB.navUrl({ lat: 64.1, lon: -21.9 })], bon);
+    ok(new URL(navs[0]).searchParams.get('destination') === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland' && new URL(navs[1]).searchParams.get('destination') === '64.10000,-21.90000',
+      '導航 sends Google the name + address (coordinates only when there is no address)');
+    await A.unroute(/api\.mapbox\.com\/directions/);
 
     /* 3. 乙 enters with code + trip password, then 「你是誰？」 -> 我是新成員 */
     const B = await newPage(browser, errsB);

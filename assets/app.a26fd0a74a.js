@@ -498,7 +498,11 @@ const MB = {
     let u = 'https://api.mapbox.com/search/searchbox/v1/forward?limit=6&q=' + encodeURIComponent(q.trim()) + '&access_token=' + tok;
     if (near) u += '&proximity=' + (+near[0]).toFixed(3) + ',' + (+near[1]).toFixed(3);
     const r = await fetch(u).then(x => x.json());
-    return (r.features || []).map(f => ({ name: f.properties.name, addr: f.properties.place_formatted || f.properties.full_address || '', lon: +f.geometry.coordinates[0].toFixed(5), lat: +f.geometry.coordinates[1].toFixed(5), kind: f.properties.feature_type }));
+    return (r.features || []).map(f => {
+      const pr = f.properties, full = pr.full_address || pr.place_formatted || '';
+      return { name: pr.name, addr: pr.place_formatted || full, lon: +f.geometry.coordinates[0].toFixed(5), lat: +f.geometry.coordinates[1].toFixed(5), kind: pr.feature_type,
+               nav: full ? pr.name + ', ' + full : '' };          // what Google Maps should search for (see navUrl)
+    });
   },
   /* lazy-load Mapbox GL JS once */
   _glp: null,
@@ -546,7 +550,13 @@ const MB = {
     }
     return out;
   },
-  navUrl(p) { return 'https://www.google.com/maps/dir/?api=1&destination=' + (+p.lat).toFixed(5) + ',' + (+p.lon).toFixed(5); }
+  /* Google Maps directions. With coordinates only, Google names the destination after whatever is nearest to that point
+     (another shop, a road, a plus code), so a place added from search keeps its name + address (p.nav) and Google
+     opens that same place. Places without it (typed by name, older data) fall back to the coordinates. */
+  navUrl(p) {
+    const dest = p.nav || ((+p.lat).toFixed(5) + ',' + (+p.lon).toFixed(5));
+    return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest);
+  }
 };
 
 /* ---------- exchange rates (Frankfurter = ECB, free, no key; cached once per day) ---------- */
@@ -1383,8 +1393,9 @@ function searchBox(days, i) {
   const q = h('input', { class: 'in grow', type: 'search', value: s.q, placeholder: s.mode === 'stop' ? '搜尋地點，例如 Gullfoss' : '搜尋酒店或地點名稱', 'aria-label': '搜尋地點', oninput: e => { s.q = e.target.value; } });
   const put = p => {
     const cur = T.doc('day', d.id); if (!cur) return;
-    if (s.mode === 'stop') T.update('day', d.id, { stops: (cur.stops || []).concat([Object.assign({ id: uid(), name: p.name, dur: 60, tag: '', note: '', done: false }, hasXY(p) ? { lon: p.lon, lat: p.lat } : {})]) });
-    else T.update('day', d.id, { [s.mode]: Object.assign({ name: p.name }, hasXY(p) ? { lon: p.lon, lat: p.lat } : {}) });
+    const loc = hasXY(p) ? Object.assign({ lon: p.lon, lat: p.lat }, p.nav ? { nav: p.nav } : {}) : {};
+    if (s.mode === 'stop') T.update('day', d.id, { stops: (cur.stops || []).concat([Object.assign({ id: uid(), name: p.name, dur: 60, tag: '', note: '', done: false }, loc)]) });
+    else T.update('day', d.id, { [s.mode]: Object.assign({ name: p.name }, loc) });
     toast(s.mode === 'stop' ? '已加入「' + p.name + '」' : '已更新');
     s.res = null; s.q = '';
     App.render();
@@ -1579,11 +1590,11 @@ function mapFeatures(S) {
   days.forEach((d, i) => {
     const poly = d.route && d.route.poly;
     if (poly) lines.push({ type: 'Feature', properties: { d: i, sel: on(i) }, geometry: { type: 'LineString', coordinates: MB.decode(poly) } });
-    if (d.from && hasXY(d.from)) pts.push({ type: 'Feature', properties: { d: i, sel: on(i), kind: 'from', lab: '起', name: d.from.name || '出發地點', col: MCOL.from }, geometry: { type: 'Point', coordinates: [+d.from.lon, +d.from.lat] } });
+    if (d.from && hasXY(d.from)) pts.push({ type: 'Feature', properties: { d: i, sel: on(i), kind: 'from', lab: '起', name: d.from.name || '出發地點', nav: d.from.nav || '', col: MCOL.from }, geometry: { type: 'Point', coordinates: [+d.from.lon, +d.from.lat] } });
     (d.stops || []).forEach((s, k) => {
-      if (hasXY(s)) pts.push({ type: 'Feature', properties: { d: i, k, sel: on(i), kind: 'stop', lab: String(k + 1), name: s.name, tag: s.tag || '', col: MCOL[s.tag] || MCOL.stop }, geometry: { type: 'Point', coordinates: [+s.lon, +s.lat] } });
+      if (hasXY(s)) pts.push({ type: 'Feature', properties: { d: i, k, sel: on(i), kind: 'stop', lab: String(k + 1), name: s.name, nav: s.nav || '', tag: s.tag || '', col: MCOL[s.tag] || MCOL.stop }, geometry: { type: 'Point', coordinates: [+s.lon, +s.lat] } });
     });
-    if (d.stay && hasXY(d.stay)) pts.push({ type: 'Feature', properties: { d: i, sel: on(i), kind: 'stay', lab: '宿', name: d.stay.name || '住宿', col: MCOL.stay }, geometry: { type: 'Point', coordinates: [+d.stay.lon, +d.stay.lat] } });
+    if (d.stay && hasXY(d.stay)) pts.push({ type: 'Feature', properties: { d: i, sel: on(i), kind: 'stay', lab: '宿', name: d.stay.name || '住宿', nav: d.stay.nav || '', col: MCOL.stay }, geometry: { type: 'Point', coordinates: [+d.stay.lon, +d.stay.lat] } });
   });
   return { lines: { type: 'FeatureCollection', features: lines }, pts: { type: 'FeatureCollection', features: pts } };
 }
@@ -1600,7 +1611,7 @@ function mapUpdate(refit) {
   const map = S.map, fc = mapFeatures(S);
   map.getSource('tfr-lines').setData(fc.lines);
   map.getSource('tfr-pts').setData(fc.pts);
-  map.getSource('tfr-srch').setData({ type: 'FeatureCollection', features: (S.res || []).map((r, i) => ({ type: 'Feature', properties: { i, name: r.name }, geometry: { type: 'Point', coordinates: [r.lon, r.lat] } })) });
+  map.getSource('tfr-srch').setData({ type: 'FeatureCollection', features: (S.res || []).map((r, i) => ({ type: 'Feature', properties: { i, name: r.name, nav: r.nav || '' }, geometry: { type: 'Point', coordinates: [r.lon, r.lat] } })) });
   const kf = ['in', ['get', 'kind'], ['literal', mapKinds(S)]];
   map.setFilter('tfr-pt', kf); map.setFilter('tfr-lab', kf);
   const key = S.day + '|' + T.id;
@@ -1614,7 +1625,7 @@ function mapPopup(f) {
   const S = UI.map, p = f.properties, c = f.geometry.coordinates;
   const box = h('div', { class: 'mpop' }, h('b', null, p.name),
     h('div', { class: 'tiny muted' }, p.kind === 'srch' ? '搜尋結果' : '第 ' + (p.d + 1) + ' 天・' + (p.kind === 'stay' ? '住宿' : p.kind === 'from' ? '出發地點' : '第 ' + (+p.k + 1) + ' 站' + (TAGS[p.tag] ? '・' + TAGS[p.tag][0] : ''))),
-    h('a', { href: MB.navUrl({ lon: c[0], lat: c[1] }), target: '_blank', rel: 'noopener' }, '導航'));
+    h('a', { href: MB.navUrl({ lon: c[0], lat: c[1], nav: p.nav }), target: '_blank', rel: 'noopener' }, '導航'));
   S.popup.setLngLat(c).setDOMContent(box).addTo(S.map);
 }
 function mapFly(p, props) {
@@ -1694,9 +1705,9 @@ PAGES.map = page => {
       hasXY(p) ? h('a', { class: 'small', href: MB.navUrl(p), target: '_blank', rel: 'noopener' }, '導航') : h('span', { class: 'tiny muted' }, '未定位'));
     const items = [];
     for (const x of pl.seq) {
-      if (x.type === 'start') items.push(row(x.p, '起', 'from', (d.from ? '出發地點' : '前一晚住宿') + '・' + hm(x.arr), { d: S.day, kind: 'from', name: x.p.name }));
-      else if (x.type === 'stay') items.push(row(x.p, '宿', 'stay', '住宿・約 ' + hm(x.arr) + ' 抵達', { d: S.day, kind: 'stay', name: x.p.name }));
-      else items.push(row(x.p, x.k + 1, x.p.tag || '', hm(x.arr) + (x.p.dur ? '・停留 ' + dur(x.p.dur) : '') + (TAGS[x.p.tag] ? '・' + TAGS[x.p.tag][0] : ''), { d: S.day, k: x.k, kind: 'stop', tag: x.p.tag || '', name: x.p.name }));
+      if (x.type === 'start') items.push(row(x.p, '起', 'from', (d.from ? '出發地點' : '前一晚住宿') + '・' + hm(x.arr), { d: S.day, kind: 'from', name: x.p.name, nav: x.p.nav }));
+      else if (x.type === 'stay') items.push(row(x.p, '宿', 'stay', '住宿・約 ' + hm(x.arr) + ' 抵達', { d: S.day, kind: 'stay', name: x.p.name, nav: x.p.nav }));
+      else items.push(row(x.p, x.k + 1, x.p.tag || '', hm(x.arr) + (x.p.dur ? '・停留 ' + dur(x.p.dur) : '') + (TAGS[x.p.tag] ? '・' + TAGS[x.p.tag][0] : ''), { d: S.day, k: x.k, kind: 'stop', tag: x.p.tag || '', name: x.p.name, nav: x.p.nav }));
     }
     add(panel, [h('div', { class: 'row between' }, h('h2', null, '第 ' + (S.day + 1) + ' 天・' + (d.title || '未命名')), h('a', { class: 'small', href: '#/t/' + id + '/itinerary/' + (S.day + 1) }, '行程')),
       h('p', { class: 'small muted' }, D.md(T.dayDate(S.day)) + D.wd(T.dayDate(S.day)) + (pl.fresh ? '・' + kmTxt(pl.km) + '・' + dur(pl.min) : '')),
@@ -1717,7 +1728,7 @@ PAGES.map = page => {
   };
   const addTo = r => {
     const di = clamp(+S.addDay || 0, 0, days.length - 1), d = T.days()[di]; if (!d) return;
-    T.update('day', d.id, { stops: (d.stops || []).concat([{ id: uid(), name: r.name, lon: r.lon, lat: r.lat, dur: 60, tag: '', note: '', done: false }]) });
+    T.update('day', d.id, { stops: (d.stops || []).concat([Object.assign({ id: uid(), name: r.name, lon: r.lon, lat: r.lat, dur: 60, tag: '', note: '', done: false }, r.nav ? { nav: r.nav } : {})]) });
     toast('已把「' + r.name + '」加入第 ' + (di + 1) + ' 天');
   };
   const sbox = h('div', { class: 'card col', style: 'gap:6px' }, h('h2', null, '搜尋並加入地點'),
@@ -1726,7 +1737,7 @@ PAGES.map = page => {
     S.res ? (S.res.length ? [
       ed && days.length ? h('label', { class: 'row small' }, '加入到', h('select', { class: 'in sm', onchange: e => { S.addDay = +e.target.value; } }, days.map((d, i) => h('option', { value: i, selected: i === +S.addDay }, '第 ' + (i + 1) + ' 天' + (d.title ? '・' + d.title : ''))))) : null,
       h('ul', { class: 'list results' }, S.res.map(r => h('li', null,
-        h('button', { type: 'button', class: 'plainbtn grow', onclick: () => mapFly(r, { kind: 'srch', name: r.name }) }, h('b', { class: 'ell', style: 'display:block' }, r.name), h('span', { class: 'tiny muted ell', style: 'display:block' }, r.addr || r.kind || '')),
+        h('button', { type: 'button', class: 'plainbtn grow', onclick: () => mapFly(r, { kind: 'srch', name: r.name, nav: r.nav }) }, h('b', { class: 'ell', style: 'display:block' }, r.name), h('span', { class: 'tiny muted ell', style: 'display:block' }, r.addr || r.kind || '')),
         ed && days.length ? h('button', { type: 'button', class: 'btn sm pri', onclick: () => addTo(r) }, '加入') : null))),
       h('button', { type: 'button', class: 'btn link sm', style: 'align-self:flex-start', onclick: () => { S.res = null; App.render(); } }, '清除結果')
     ] : h('p', { class: 'small muted' }, '找不到地點，可改用其他關鍵字。')) : h('p', { class: 'small muted' }, ed ? '搜尋結果可直接加入任何一天的行程。' : '搜尋結果會在地圖上以紫色顯示。'));
