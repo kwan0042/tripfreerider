@@ -40,7 +40,7 @@ Pages (hash routes, sidebar layout, small type 13px):
 ## Plan / checklist
 1. [x] Write v2 migration `supabase/migrations/20261208000000_tfr_multitrip.sql` (schema tfr + public.tfr_* RPCs)
 2. [x] Apply migration (+ tfr.config table and tfr_config() RPC for the Mapbox token) to Supabase; run security advisors
-3. [ ] Seed Iceland trip (id `iceland-2027`, edit password hash copied from `trip.secret`, latest 9-day itinerary with Mapbox routes)
+3. [x] Seed Iceland trip (id `iceland-2027`, edit password hash copied from `trip.secret`, latest 9-day itinerary with Mapbox routes)
 4. [ ] Frontend: `src/app/` (index.html template, app.css, app.js, sw.js) + `tools/build.py` -> root `index.html`, `assets/app.<hash>.js|css`, `sw.js`, `manifest.webmanifest`
 5. [ ] vercel.json: cache headers, CSP (self, supabase, api.mapbox.com, events.mapbox.com, frankfurter), noindex; disable preview deploys for the work branch
 6. [ ] Tests: Playwright e2e against live Supabase (create trip, join, sync between two browsers, personal redaction, publish votes, public view)
@@ -52,8 +52,18 @@ Rule from the user: after EVERY finished step, update this file first, then comm
 
 - 2026-12-07: step 2 DONE. Migration `tfr_multitrip` applied; Mapbox token inserted into tfr.config; trips row `iceland-2027` created (edit_hash copied from trip.secret).
   Security advisors: only expected findings (RLS on with no policies = intended, tables reachable only via SECURITY DEFINER RPCs; tfr_* RPCs executable by anon = intended, every RPC checks a session token or password itself).
-- NEXT: step 3 seed day/meta docs for iceland-2027 (script `tools/seed_iceland.py` -> `supabase/seed_iceland.sql`).
+- 2026-12-07: step 3 DONE. iceland-2027 has meta/trip + day/d01..d09 (stops, coords, Mapbox route km/min/legs + encoded polyline).
+  Generator: `tools/seed_iceland.py` (input `tools/iceland_routes.json`) -> `supabase/seed_iceland.sql`; loaded through the live
+  tfr_login/tfr_write RPCs (temporary member `seed` removed afterwards). Login: trip code `iceland-2027` + the old trip password (ask the user; never commit it).
+  Open question for the user: R3 COZY Studio real location (D5 stay; currently assumed Egilsstaðir, note in day d05).
+- NEXT: step 4 frontend.
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
+
+## Route signature (frontend must match tools/seed_iceland.py)
+- Day start point = `day.from` if set, else previous day's `stay`. Points = [start] + stops + [stay].
+- `sig` = FNV-1a 32-bit (hex, 8 chars) of `points.map(p => lon.toFixed(5)+','+lat.toFixed(5)).join(';')`.
+- If `route.sig` != computed sig -> call Mapbox Directions once (driving, overview=simplified, geometries=polyline) and write the day back.
+- `route.poly` = Google encoded polyline precision 5 (lat,lon order inside the encoding), used directly in Static Images `path-...(poly)`.
 
 ## Data model (docs in tfr.docs, per trip)
 - `meta/trip`: {name, dest, start:'YYYY-MM-DD', end, cur (settle currency), transport, budget:{total, cats:{name:amount}}}
