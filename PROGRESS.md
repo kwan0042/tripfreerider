@@ -69,6 +69,9 @@ Rule from the user: after EVERY finished step, update this file first, then comm
 - 2026-12-07: step 5 DONE (done early, independent of step 4): vercel.json = immutable cache for /assets, no-cache for the rest,
   CSP (self + Supabase + api.mapbox.com/events.mapbox.com + Frankfurter/open.er-api), noindex, `git.deploymentEnabled` off for `claude/**`.
   .vercelignore excludes src/, supabase/, tests/, tools/, docs. CSP still needs a check with Mapbox GL in step 6.
+  2026-12-07: `p_plan.js` + `plan.css` DONE (overview, itinerary with edit mode, calendar month/timeline + .ics export, map with ONE GL
+  instance kept in UI.map). Agent-tested on throwaway trips (all passed, trips deleted). Known gaps: stop reorder = up/down buttons
+  (no drag), map has no fuel/supermarket POI layers (cost), todos in .ics are all-day events. `p_prep.js` still being written.
   Tests must NOT log in to the real trip iceland-2027 (it would add a member); create throwaway trips and delete them (tfr_delete).
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
 
