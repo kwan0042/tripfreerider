@@ -42,7 +42,7 @@ Pages (hash routes, sidebar layout, small type 13px):
 2. [x] Apply migration (+ tfr.config table and tfr_config() RPC for the Mapbox token) to Supabase; run security advisors
 3. [x] Seed Iceland trip (id `iceland-2027`, edit password hash copied from `trip.secret`, latest 9-day itinerary with Mapbox routes)
 4. [ ] Frontend: `src/app/` (index.html template, app.css, app.js, sw.js) + `tools/build.py` -> root `index.html`, `assets/app.<hash>.js|css`, `sw.js`, `manifest.webmanifest`
-5. [ ] vercel.json: cache headers, CSP (self, supabase, api.mapbox.com, events.mapbox.com, frankfurter), noindex; disable preview deploys for the work branch
+5. [x] vercel.json: cache headers, CSP (self, supabase, api.mapbox.com, events.mapbox.com, frankfurter), noindex; disable preview deploys for the work branch
 6. [ ] Tests: Playwright e2e against live Supabase (create trip, join, sync between two browsers, personal redaction, publish votes, public view)
 7. [ ] Review, merge to main, push (= deploy), smoke-test the live URL
 8. [ ] Update README
@@ -63,6 +63,12 @@ Rule from the user: after EVERY finished step, update this file first, then comm
   Extra migration `20261208010000_tfr_member_set.sql` applied (change member role / remove member).
   Smoke-tested in Chromium: landing renders, create trip works against live Supabase, sidebar sync OK.
   TODO: `p_plan.js` (overview, itinerary, calendar, map) and `p_prep.js` (checklist, packing, budget, info, members).
+  2026-12-07: page work split: `p_plan.js`+`plan.css` (overview, itinerary, calendar, map) and `p_prep.js`+`prep.css`
+  (checklist, packing, budget, info, members). First attempt stopped at a usage limit before writing files; restarted.
+  `tools/build.py <dir>` builds into another folder (for parallel local tests); CSS = app.css + plan.css + prep.css.
+- 2026-12-07: step 5 DONE (done early, independent of step 4): vercel.json = immutable cache for /assets, no-cache for the rest,
+  CSP (self + Supabase + api.mapbox.com/events.mapbox.com + Frankfurter/open.er-api), noindex, `git.deploymentEnabled` off for `claude/**`.
+  .vercelignore excludes src/, supabase/, tests/, tools/, docs. CSP still needs a check with Mapbox GL in step 6.
   Tests must NOT log in to the real trip iceland-2027 (it would add a member); create throwaway trips and delete them (tfr_delete).
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
 

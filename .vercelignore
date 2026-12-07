@@ -1,4 +1,8 @@
 src
 supabase
 tests
+tools
 README.md
+PROGRESS.md
+package.json
+node_modules
