@@ -45,7 +45,7 @@ Pages (hash routes, sidebar layout, small type 13px):
 5. [x] vercel.json: cache headers, CSP (self, supabase, api.mapbox.com, events.mapbox.com, frankfurter), noindex; disable preview deploys for the work branch
 6. [x] Tests: Playwright e2e against live Supabase (create trip, join, sync between two browsers, personal redaction, publish votes, public view)
 7. [ ] Review, merge to main, push (= deploy), smoke-test the live URL
-8. [ ] Update README
+8. [x] Update README
 
 ## Status
 Rule from the user: after EVERY finished step, update this file first, then commit and push to GitHub (branch `claude/v2-planner`).
@@ -81,7 +81,8 @@ Rule from the user: after EVERY finished step, update this file first, then comm
   throwaway trips deleted at the end, Frankfurter mocked): 30/30 PASS — all 9 trip pages render with no errors under CSP, GL map loads
   (1 canvas), static itinerary image, CAD->HKD, join via link, personal redaction (UI + raw sync), live sync between two users,
   publish needs all editors, public data has no todos/expenses and budget only as a range, public view + copy, view-only cannot write.
-- NEXT: step 8 README, then step 7 merge to main (= Vercel deploy) + live smoke test.
+- 2026-12-07: step 8 DONE (README rewritten for v2).
+- 2026-12-07: step 7 IN PROGRESS: fast-forwarding main to claude/v2-planner (= Vercel production deploy), then live smoke test.
   Tests must NOT log in to the real trip iceland-2027 (it would add a member); create throwaway trips and delete them (tfr_delete).
 - 2026-12-07: step 1 done (migration written, not yet applied). Work branch: `claude/v2-planner`.
 

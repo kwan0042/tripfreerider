@@ -1,51 +1,45 @@
-# tripfreerider · 冰島環島 9 日 8 夜
+# TripFreeRider · 自由行規劃
 
-同行者一齊改嘅冰島自駕行程（2027-06-26 → 07-04）：地圖、逐日時間表、每個景點「要做」清單、已去／要預約剔、共享「資訊」分頁。
-唔使任何戶口：打開網址，入你個名同行程密碼就用得。
+毋須註冊帳戶的多人旅程規劃工具：行程、日曆、地圖、待辦、行李、預算分帳及資訊集中於一處，把旅程連結及密碼分享給同行者即可共同編輯，並即時同步。
 
-## 點樣用
+## 功能
 
-- **行程**（加減景點、改時間、酒店）：改完撳紅色「儲存」。其他人開住頁會自動更新；如果佢自己都改緊，會叫佢揀用邊個版本。
-- **要做清單、已去、要預約、資訊**：一撳就同步，唔使儲存（大約 4 秒內其他人見到）。
-- 右上角名牌可以登出，或者換名。
-- 有行程密碼嘅人全部都睇到、改到。唔好放護照號碼、密碼或者信用卡號碼。
+- **首頁**：建立新旅程（三個步驟，可由範本開始）、以代碼及密碼加入旅程、此裝置上的「我的旅程」、探索公開行程。
+- **行程**：逐日景點、停留時間、按實際道路計算的車程及到達時間（Mapbox），可搜尋並加入地點。
+- **日曆**：月曆／時間軸切換，可匯出 `.ics`。
+- **地圖**：全程路線及每日景點（Mapbox GL）。
+- **待辦清單／行李**：分為「全團」及「個人」；其他成員只會看到你的個人項目完成進度，伺服器不會傳送內容。
+- **預算與分帳**：每筆支出以原幣記錄，按當日匯率（歐洲央行，Frankfurter）換算為結算貨幣；支援加幣等多種貨幣，可切換顯示貨幣，並提供最少轉賬次數的結算建議。
+- **資訊**：預約確認、交通、緊急聯絡等資料。
+- **成員與設定**：權限、密碼、旅程設定、公開分享、刪除旅程。
+- **公開行程**：須全體可編輯成員同意才會公開；只顯示每日景點及路線（備註及住宿名稱可選），預算只可選擇以每人金額範圍顯示；待辦、行李、支出、資訊及成員資料一律不會公開。
+- 可離線閱讀（PWA），網絡恢復後自動上載變更。
 
-## 點運作
+## 架構
 
 | 部分 | 位置 |
 |---|---|
-| 網頁（Vercel 自動 deploy `main`） | `index.html`（由 `src/` build 出嚟，記得一齊 commit） |
-| 網頁原始檔 | `src/page.html`、`src/data.js`（景點同路網）、`src/todo.js`（要做清單） |
-| 同步層 | `src/shim.js`：用 Supabase 代替 Claude 嘅 `claude.use('db')` |
-| 資料庫 | Supabase project `tripfreerider`，schema 喺 `supabase/migrations/` |
+| 前端原始檔 | `src/app/`（純 JavaScript，沒有框架） |
+| 建置 | `python3 tools/build.py` → 根目錄 `index.html`、`assets/app.<hash>.js/css`、`sw.js`（輸出需一併 commit） |
+| 託管 | Vercel，自動部署 `main`；只有靜態檔案，沒有 serverless function |
+| 資料庫 | Supabase，schema `tfr`（`supabase/migrations/`）；瀏覽器只呼叫 `public.tfr_*` 函數 |
+| 地圖 | Mapbox；token 存於 Supabase `tfr.config`，不在 repo 內 |
+| 測試 | `node tests/e2e.js`（連接正式 Supabase，只使用臨時旅程並於完成後刪除） |
 
-資料放喺私人 schema `trip`（API 掂唔到），網頁只可以叫三個 function：
-`trip_login`（核對密碼，發 session）、`trip_sync`（攞改動）、`trip_write`（寫入）。
-密碼用 bcrypt 存，唔喺 repo 入面；同一個 IP 15 分鐘內錯 8 次會鎖。
-Supabase 安全檢查會話「anon 可以執行 SECURITY DEFINER function」同「RLS 冇 policy」：兩樣都係刻意咁設計（function 自己驗密碼；冇 policy＝表直接讀寫全部拒絕）。
+### 成本控制
 
-## 改網頁
+- Vercel：純靜態、帶 hash 的資源長期快取、不使用網絡字型及圖片優化。
+- Mapbox：行程頁每日只載入一張靜態地圖；只有景點改動時才重新計算路線，結果儲存供所有人共用；地點搜尋只在按下搜尋時進行；互動地圖只在地圖頁載入，每次開啟只建立一個地圖。
+- 匯率每日只取一次並快取於瀏覽器。
+
+## 開發
 
 ```bash
-python3 src/build.py
+python3 tools/build.py
 ```
 
 ```bash
-TRIP_PASS=行程密碼 node tests/e2e.js
+node tests/e2e.js
 ```
 
-（e2e 會開兩個瀏覽器互相同步，完咗會還原行程同刪走測試資料。）
-
-## 換行程密碼
-
-喺 Supabase → SQL Editor 跑：
-
-```sql
-update trip.secret set pass_hash = extensions.crypt('新密碼', extensions.gen_salt('bf', 10)) where id = 1;
-delete from trip.sessions;  -- 所有人要重新入密碼
-```
-
-## 注意
-
-- Supabase 免費 project 7 日冇人用會暫停：入 supabase.com 撳 Restore 就得。
-- 地圖底圖用 Natural Earth 海岸線；Leaflet 由 cdnjs 載入。
+交接記錄及詳細資料模型見 `PROGRESS.md`。
