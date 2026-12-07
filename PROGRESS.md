@@ -117,7 +117,7 @@ User decisions (2026-12-07):
   Removed: tfr_login, old tfr_create/tfr_set_pass(kind). Wrong PIN -> {ok:false, err:'bad_pin', left} ; 5th -> {err:'member_locked', until} (15 min).
   Throttles per IP: login 8, pin 20, join 20, recover 5 per 15 min. Advisors: only the expected findings (as in step 2).
   API smoke-tested on a throwaway trip (deleted). PRODUCTION FRONTEND IS BROKEN FOR JOINING until the new build is deployed.
-  iceland-2027: owner NOT set yet (no members exist; wait for the user to confirm the owner name, then
+  iceland-2027 owner: see P4 (was set with
   `insert into tfr.members (trip_id,name,role) values ('iceland-2027','<name>','edit'); update tfr.trips set owner='<name>' where id='iceland-2027';`
   — the owner sets a PIN at first login and can make a recovery code in 成員與設定).
 - 2026-12-07: P2 DONE. Frontend: core.js (MY.gate/setGate/dropGate/signOut, T.owner/T.join/T.isOwner, App.askLogout/logout ->
@@ -132,7 +132,11 @@ User decisions (2026-12-07):
   name + PIN, wrong-PIN counter, owner 開戶 without PIN + first-login PIN, 5-wrong lock + owner reset unlock, non-owner refused,
   owner cannot remove self, view role read-only, self-join switch (API + UI), recovery code via UI ends old owner sessions,
   tfr_login gone). Throwaway trips deleted. README updated.
-- NEXT: P4 — set iceland-2027 owner after the user confirms the name; push main (deploy); ask the user to try the live site.
+- 2026-12-07: P4 DONE (deploy). main fast-forwarded to 8eac4b9 (Vercel deploys main). User confirmed owner of iceland-2027 = Daniel:
+  member `Daniel` (edit, no PIN) inserted, trips.owner = 'Daniel', allow_join = true, recovery_hash still empty.
+  Daniel: open the link, enter the trip password, pick Daniel, set a PIN, then 成員與設定 -> 產生新的復原碼 and write it down.
+  Until Daniel sets a PIN, anyone with the trip password could claim "Daniel" first (same rule as any member without a PIN).
+  Live check by the user PENDING (production URL still not reachable from the sandbox).
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
