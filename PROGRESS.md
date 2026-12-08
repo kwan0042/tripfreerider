@@ -486,6 +486,18 @@ Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `rec
   device (localStorage) until 知道了 or the first swipe. prefers-reduced-motion: switch without the slide.
 - Works with today's itinerary page or the 少字多彩 one, whichever is built first. Desktop unchanged (B's ‹ › buttons).
 
+## Next request (2026-12-08) — 自己定時間・自由時間 — PREVIEW, PENDING APPROVAL
+User: 「我想行程可以自已改時間 就可以睇到咩時間有free time 而唔係加時間係同一個point 定係加一個自由時間 block入去? 比preivew我先」
+Canvas page `freetime` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma — boards FreeAP1–3, FreeAD1 (A), FreeBP1–2 (B).
+Generator: session scratchpad `fun/pages_g.py` (not committed).
+- A (recommended): optional fixed arrival time per stop (修改行程 row 到達時間: 自動 / 固定, −/+ 15 min). If the drive
+  gets there earlier, the gap shows as a green dashed 自由時間 row (from–to, length, ＋ adds a stop into it); later stops
+  count from the fixed time. If it cannot be reached: red time, 「遲 N 分」, 「預計 HH:MM 到」, red note at the top.
+  Optional whole-day bar 8–22 (stops / drives / 自由時間). Free time is computed, never stored. Data: stop gets an optional
+  `at: 'HH:MM'` in the day doc; no DB change.
+- B: 純加行程 gets a 自由時間 category (sun icon, green) — a block with a length; it pushes later stops (Mývatn 18:09).
+- Both can be done together. Build nothing until the user picks.
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
