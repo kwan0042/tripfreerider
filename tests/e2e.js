@@ -55,7 +55,7 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     const A = await newPage(browser, errsA);
     await A.goto(BASE); await settle(A);
     ok(await A.locator('h1').first().innerText() !== '', 'landing renders');
-    await A.click('header.top >> text=＋ 建立新旅程');
+    await A.click('header.top a[href="#/new"]');
     await A.fill('input[placeholder^="例如：冰島環島"]', NAME);
     await A.click('#c-country'); await A.fill('.modal input[type=search]', 'iceland'); await A.click('.modal .crow');
     ok((await A.locator('#main, #app').first().innerText()).includes('當地貨幣：冰島克朗 ISK'), 'create: picking 冰島 from the country list sets the local currency ISK');
@@ -219,7 +219,7 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await B.click('#join button[type=submit]');
     await B.waitForSelector('.whobtn', { timeout: 15000 });
     ok((await B.locator('.whobtn').count()) === 1 && (await B.locator('.whobtn').innerText()).includes('測試甲'), 'gate: 「你是誰？」 lists the members (only 甲)');
-    await B.click('text=＋ 我是新成員');
+    await B.click('.whonew');
     await B.fill('#w-name', '測試乙'); await B.fill('#w-npin', PIN_B); await B.fill('#w-npin2', PIN_B);
     await B.click('text=加入旅程');
     await B.waitForURL(/overview/, { timeout: 15000 });

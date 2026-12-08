@@ -387,6 +387,14 @@ Build order + status (update as each step lands):
        currency tag sits inside the country field; dates = one button showing the range + 天數, opens the date picker).
        Phone order: 成員, 邀請, 我的帳戶, 擁有人設定, 旅程設定, 公開分享, 危險區域 (CSS order + display:contents).
        e2e: member flow now uses `#mem-add` + the row's 開戶, and 重設 PIN = `button[aria-label^="重設"]`.
+     - 5k. [x] 首頁: `logo()` (blue square + nav arrow, also in the sidebar), white full-width top bar (‹ back on the login
+       pages, 以邀請碼加入 = link icon on phones, 「建立」), hero = 2-line title + 3 tags (毋須註冊 / 即時同步 / 各自 PIN 登入)
+       + 6 feature tiles + 建立新旅程 / 探索; 進入旅程 card with icon fields. 我的旅程 cards get a mountain cover in one of
+       six colours (fixed per trip id) with a badge (✈ N 天 / 需要登入 / 進行中 / 已完成). 探索 = search field + icon chips +
+       cards with 天數 / 交通 tags, 公里, 地點, 分享者. e2e: top bar button = `header.top a[href="#/new"]`.
+     - 5l. [x] 你是誰 / PIN: trip label, 2-column grid of big avatar cards (crown 擁有人 / green key / sparkle = 首次登入),
+       dashed 「我是新成員」 card (`.whonew`), footer 擁有人忘記 PIN？ + 使用其他旅程. PIN = 4 boxes over the real input
+       (`#w-pin` etc. still fillable) + number pad; on touch screens the input uses inputmode=none so only the pad shows.
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done

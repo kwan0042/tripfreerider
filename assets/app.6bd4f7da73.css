@@ -163,9 +163,6 @@ header.top .brand { font-weight: 700; font-size: 15px; color: var(--ink); text-d
 
 /* login: 「你是誰？」, PIN boxes, recovery code */
 .in.pin { width: 9em; letter-spacing: .5em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 16px; }
-.wholist > li { padding: 0; }
-.whobtn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 6px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
-.whobtn:hover { background: var(--soft); }
 .rcode { display: block; padding: 12px; border-radius: 8px; background: var(--priL); color: var(--pri2); font: 600 18px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 1px; text-align: center; user-select: all; word-break: break-all; }
 .switch { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
 .switch input { margin-top: 3px; }
@@ -267,6 +264,91 @@ header.top .brand { font-weight: 700; font-size: 15px; color: var(--ink); text-d
 .prepseg a { gap: 6px; } .prepseg a svg { color: var(--c); flex: none; }
 .prepseg a[aria-selected=true] { color: var(--x); font-weight: 800; }
 .backlnk { display: inline-flex; align-items: center; gap: 2px; }
+
+/* ---------- landing (colour redesign) ---------- */
+.logo { display: inline-flex; align-items: center; justify-content: center; flex: none; background: var(--pri); color: #fff; }
+#side .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; }
+header.top { padding: 12px 0; margin-bottom: 4px; background: var(--card); box-shadow: 0 0 0 100vmax var(--card), 0 1px 0 100vmax var(--line); clip-path: inset(0 -100vmax -1px); }
+header.top .brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 800; }
+header.top .btn { height: 42px; gap: 8px; }
+header.top .tback { margin-left: -8px; }
+.hero { gap: 28px; align-items: center; margin-top: 12px; }
+.hero .intro { padding: 18px 0 4px; gap: 14px; }
+.hero .intro h1 { font-size: 38px; line-height: 1.2; }
+.hero .join { flex: 2 1 320px; max-width: 470px; gap: 10px; padding: 14px; }
+.hero .join > .cardhead { margin-bottom: 0; }
+.htags { gap: 8px; }
+.feats { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 14px 28px; }
+.feats li { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 56px; font-size: 13px; font-weight: 700; color: var(--x); }
+.join .err:empty { display: none; }
+.join .jgo { width: 100%; height: 46px; justify-content: center; gap: 6px; font-size: 15px; }
+.homesec { margin-top: 18px; gap: 12px; }
+.sechead { gap: 10px; flex-wrap: wrap; }
+.sechead h2 { font-size: 19px; }
+.xsearch { flex: 0 1 300px; }
+.tripcards { --min: 300px; gap: 12px; }
+.tcard { padding: 0; overflow: hidden; gap: 0; }
+.cover { position: relative; height: 64px; background: var(--t); color: var(--c); }
+.cover > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cvtag { position: absolute; left: 12px; top: 10px; display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: rgba(255,255,255,.88); color: var(--x); font-size: 12px; font-weight: 700; }
+.tbody { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; }
+.tcard h3, .xcard h3 { font-size: 16px; }
+.tmeta, .xmeta { flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--mut); }
+.tm { display: inline-flex; align-items: center; gap: 4px; }
+.xmeta .tm[class*=" c-"] > svg { color: var(--c); }
+.newcard { border: 1.5px dashed var(--line2); min-height: 136px; gap: 10px; color: var(--ink2); font-size: 14px; }
+.xcards { --min: 280px; gap: 12px; }
+.xcard { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: var(--ink); }
+.xcard:hover { border-color: var(--line2); color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+.xchips { flex-wrap: nowrap; overflow-x: auto; }
+.xchips .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; font-size: 14px; font-weight: 500; }
+.xchips .chip[class*=" c-"] > svg { color: var(--c); }
+.xchips .chip[aria-selected=true] > svg { color: #fff; }
+@media (max-width: 860px) {
+  .page.solo { padding: 0 12px 32px; }
+  header.top .dsk { display: none; }
+  header.top .tjoin { width: 42px; padding: 0; justify-content: center; }
+  .hero { gap: 14px; margin-top: 4px; }
+  .hero .intro { flex-basis: 100%; padding-top: 8px; gap: 10px; }
+  .hero .intro h1 { font-size: 30px; }
+  .feats { gap: 6px; justify-content: space-between; }
+  .feats li { flex: 1 1 0; width: auto; }
+  .hero .join { flex-basis: 100%; max-width: none; }
+  .xsearch { flex-basis: 100%; order: 9; }
+  .sechead h2 { font-size: 18px; }
+}
+
+/* ---------- 你是誰 / PIN (colour redesign) ---------- */
+.whowrap { width: 100%; max-width: 460px; margin: 16px auto 0; }
+.wtrip { gap: 8px; font-size: 14px; min-width: 0; }
+.wlist, .wpin, .wnew { gap: 14px; }
+.wlist h1, .wnew h1 { font-size: 26px; }
+.whogrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.whobtn, .whonew { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 132px; padding: 16px 8px; cursor: pointer; font: inherit; color: var(--ink); text-align: center; }
+.whobtn b, .whonew b { font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whobtn:hover { border-color: var(--line2); box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.whonew { border: 1.5px dashed var(--line2); background: transparent; color: var(--ink2); }
+.whonew .tile { border-radius: 50% !important; }
+.wmark { position: absolute; right: 10px; top: 10px; display: inline-flex; }
+.wfoot { justify-content: center; gap: 16px; flex-wrap: wrap; }
+.wfoot .btn, .wback { gap: 6px; }
+.wback { align-self: center; }
+.wme { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.wme b { font-size: 19px; }
+.pinbox { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pbl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--mut); }
+.pbs { position: relative; display: flex; gap: 12px; }
+.pb { display: flex; align-items: center; justify-content: center; width: 58px; height: 64px; border: 2px solid var(--line2); border-radius: 14px; background: var(--card); }
+.pb.on::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); }
+.pb.on, .pb.cur { border-color: var(--pri); }
+.pbs > .in.pin { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; letter-spacing: 0; font-size: 16px; cursor: pointer; }
+.pinpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pk { display: flex; align-items: center; justify-content: center; height: 56px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); font: inherit; font-size: 22px; font-weight: 700; cursor: pointer; }
+.pk:active { background: var(--soft); }
+.pk:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+.wgo { width: 100%; height: 50px; justify-content: center; gap: 6px; font-size: 16px; }
+.wpin .note, .wnew .note { text-align: center; }
+.wnew .pinbox { align-items: flex-start; }
 
 /* tripfreerider v2 — planning pages: overview, itinerary, calendar, map (same tokens as app.css) */
 a.plain { color: var(--ink); text-decoration: none; } a.plain:hover { color: var(--pri2); text-decoration: underline; }

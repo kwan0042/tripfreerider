@@ -90,6 +90,7 @@ const IC = {
   monthgrid: 'M4 5h16v15H4zM4 10h16M4 15h16M9.3 10v10M14.7 10v10',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   mountain: 'M3 20l6-10 4 6 3-4 5 8z',
+  backspace: 'M20 5H9l-7 7 7 7h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1zM12 9l6 6M18 9l-6 6',
   nav: 'M3 11l18-8-8 18-2-8z',
   palette: 'M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5c0-4.4-4-7-9-7zM7.5 11.5h.01M9.5 7.5h.01M14.5 7.5h.01M17 11h.01',
   pen: 'M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4',
@@ -149,6 +150,8 @@ function tile(name, sec, size = 36, label, solid) {
   if (label) { t.setAttribute('role', 'img'); t.setAttribute('aria-label', label); t.title = label; }
   return t;
 }
+/* the app mark: a blue rounded square with a navigation arrow */
+const logo = (size = 32) => h('span', { class: 'logo', style: 'width:' + size + 'px;height:' + size + 'px;border-radius:' + Math.round(size * 0.28) + 'px', 'aria-hidden': 'true' }, ic('nav', Math.round(size * 0.56)));
 /* card title row: tile + h2 + anything at the right */
 const cardHead = (name, sec, title, ...right) => h('div', { class: 'row cardhead' }, tile(name, sec, 30), h('h2', null, title), h('span', { class: 'grow' }), right);
 /* an icon in its section colour, with a name for screen readers and a tooltip */
@@ -601,7 +604,7 @@ const App = {
     }
     nav.textContent = '';
     add(nav, [
-      h('a', { href: '#/', class: 'brand' }, 'TripFreeRider'),
+      h('a', { href: '#/', class: 'brand' }, logo(30), h('span', null, 'TripFreeRider')),
       h('a', { href: '#/', class: 'tripcard', title: '切換旅程' },
         h('b', null, m.name),
         h('span', null, (D.valid(m.start) ? D.md(m.start) + ' – ' + D.md(m.end) : '') + '・' + T.people().length + ' 人')),
