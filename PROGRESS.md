@@ -270,7 +270,7 @@ Per page: 總覽 「200 天後出發」 countdown card, 3 stat tiles (km / todo 
 section icons; 行程 = 少字版 + day colours, meal/rest/shop colours; 日曆 view/export → icons, 顯示 checkboxes + legend →
 3 coloured toggle chips; 地圖 day chips → 1–9 coloured dots, 景點/住宿 toggles + legend → icons; 待辦 two rings
 (全團 / 我的), 「由我負責」→ 「認領」 (hand icon), 「只有你」→ lock; 行李 list members → avatars + lock, coloured category
-icons; 預算 five currency buttons → one 「HKD」 picker, category bars coloured; 資訊 112 SOS card pinned on top with 撥打,
+icons; 預算 five currency buttons → one 「CAD」 picker, category bars coloured; 資訊 112 SOS card pinned on top with 撥打,
 form fields with leading icons; 成員與設定 hints → ⓘ, checkboxes → switches; 首頁 long intro → 3 tags + 6 feature icons,
 trip cards get coloured covers; 你是誰 big avatars; PIN 4 boxes + keypad; 建立旅程 4-step icon stepper, 4 template cards.
 Colour system (graphic / tint / text-on-tint, all text ≥4.5:1):
@@ -285,9 +285,12 @@ artifact's read_file). The Python generator that wrote the artboards lived in th
 Build only after the user approves; then run the full e2e (throwaway trips, tfr_delete) and deploy to main only if all pass.
 
 ## Next requests (2026-12-08, while reviewing 全站・少字多彩) — PREVIEWS SENT, PENDING APPROVAL
-Same design canvas, two new pages plus one change on page 「全站・少字多彩」. Generator: session scratchpad (not committed);
+Same design canvas, three new pages (`mycolor`, `receipt`, `swipe`) plus one change on page 「全站・少字多彩」. Generator: session scratchpad (not committed);
 the artboards are in the artifact (`project/MyColor*.dc.html`, `project/Rcpt*.dc.html`, `project/FunItinD.dc.html`).
-Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `receipt`; the arrows are on page `fun`).
+Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `receipt`, `swipe`; the arrows are on page `fun`).
+- Money in every preview is CAD (CA$), user: 「冰島成個default 係CAD 唔係HKD 最後結算用CAD」. The real trip already has
+  meta.cur = CAD (結算貨幣) and lccy = ISK (checked 2026-12-08). Preview rate: ECB 2026-12-08, 1 CAD = 88.56 ISK.
+  Note: new trips still default to HKD (`p_home.js` create form `cur: 'HKD'`, copy-trip fallback too); not changed, ask first.
 
 ### A. 「唔同user可以自己揀icon色」 → page 「每人自選顏色」 (id `mycolor`, the canvas opens here)
 - 我的顏色 screen (phone boards MyColorP1–P3 are interactive: Play to try). Opened from your own avatar (top bar / sidebar)
@@ -313,7 +316,7 @@ Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `rec
 - First ask 「我想用gemini ai api 讀recipt/pdf 填 支出 另外可以upload 收據相」 was previewed as 「收據 AI 入數」 (Gemini reads
   the receipt). The user then said 「唔要收據 AI 入數 人手入item name同金額 同upload 圖就可以」: NO Gemini, NO PDF, NO
   Edge Function. The canvas page was rebuilt (version 1796745766-8d6f) and is pending approval.
-- 新增支出 (RcptP1 empty, RcptP2 with photo): 項目 and 金額 typed by hand (big fields first), 貨幣 + 「≈ HK$…」, then the
+- 新增支出 (RcptP1 empty, RcptP2 with photo): 項目 and 金額 typed by hand (big fields first), 貨幣 + 「≈ CA$…」, then the
   receipt-photo row: empty = dashed button 「加收據相」 (camera or photo library); attached = thumbnail + 「收據相」 with
   「換一張相」 and 「移除收據相」 icon buttons. One photo per expense, optional. Then 日期, 付款人, 類別 grid, 分攤 (unchanged).
 - RcptP3: tapping a thumbnail opens a dark full-screen viewer (name, date, amount; zoom; 下載相片; 移除收據相).
@@ -336,6 +339,19 @@ Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `rec
   - Free tier: 500 MB database ≈ 2,000+ receipts at ~150 KB; a trip normally has dozens.
   - Tests: put/get/del with a throwaway trip (never iceland-2027), view role refused, other trip's token refused,
     size cap, tfr_delete removes the trip's files.
+
+### D. 「行程md以下可以左右scroll 睇上一日/下一日」 → page 「行程左右滑動」 (id `swipe`) — PREVIEW SENT, PENDING APPROVAL
+- SwipeP1 mid-swipe from day 6 to day 7 (both days move with the finger, target chip outlined), SwipeP2 first-visit hint
+  「左右滑動可以切換日子」 + 知道了, SwipeP3 bottom of a day with optional 上一日／下一日 buttons. Sticky n40 lists 8 points
+  the user can accept one by one.
+- Behaviour: phones only (the app's `narrow()` = max-width 860px). Swipe on the day content: left = next day, right =
+  previous; follows the finger; commits past ~25 % of the width or on a quick flick, else springs back. Vertical scroll is
+  untouched (`touch-action: pan-y` on the day area; act only when clearly horizontal). No swipe from the day chips,
+  the map, drag handles (reorder), inputs or other horizontal scrollers (mark them `data-noswipe`). Target chip
+  highlighted while dragging; after the switch the chip strip scrolls the day into view and the page goes to the day's
+  top; use replaceState for the day in the URL so Back is not flooded. Rubber-band at day 1 / last day. Hint once per
+  device (localStorage) until 知道了 or the first swipe. prefers-reduced-motion: switch without the slide.
+- Works with today's itinerary page or the 少字多彩 one, whichever is built first. Desktop unchanged (B's ‹ › buttons).
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
