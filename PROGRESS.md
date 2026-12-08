@@ -219,6 +219,19 @@ Open questions asked: shared = named lists (as drawn) vs "share my list with X";
   Egilsstaðir centre), Akureyri 公寓 (d06 stay; placeholder at Akureyri centre), Unit in Seltjarnarnes (d08 stay; no point),
   Day Trip (d03; no place yet).
 
+## Next request (2026-12-08, with a screenshot of day 6 on desktop) — PREVIEW SENT, PENDING APPROVAL
+User: 「重新design 每個 btn 都唔align 好醜；md以上以下都可以 drag and drop 改 order；加景點變加行程；"搜尋"變搜尋地點；
+加一個純加行程 btn（想加早午晚餐或休息等），個 modal 要問埋 edit 嘅問題（stay 幾耐、使唔使 book 等）」.
+Preview = design canvas 461c4595-38ea-4c5b-8899-c185a71ccdd9, artboards 7–10 (ItinDesk, ItinPhone, AddFree, AddSearch):
+- every row on one grid: drag handle | time (start + end, no duration) | dot | name + meta (停留 X・note) | 已去 + pen;
+  drive legs sit between rows on a dashed rail; day stats = 4 equal boxes (2×2 on phone).
+- drag & drop by the handle on desktop and phone (pointer events, handle has touch-action:none); 上移/下移 go away.
+- 「＋ 加入行程」 (desktop: end of list; phone: extended FAB). Sheet has two tabs 搜尋地點 / 純加行程 and asks
+  類別 (早餐/午餐/晚餐/休息/購物/其他 → default name + duration), 名稱, 停留時間, 是否需要預約 (不用/須預約/已預約/可選行程),
+  放在 (after which item), 備註; 搜尋地點 also shows 導航地址 (editable, 「在 Google 地圖試開」).
+- an item without a place: fork icon instead of a number, no drive time, no 導航.
+Build only after the user approves.
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
