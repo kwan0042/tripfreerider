@@ -312,7 +312,7 @@ PAGES.join = async (page, [id]) => {
 
 /* ---------- #/new ---------- */
 PAGES.create = page => {
-  const st = UI.create = UI.create || { step: 1, name: '', dest: '', start: '', end: '', cur: 'HKD', transport: '自駕', tpl: 'drive', me: LS.get('tfr.name', ''), people: [], pass: '', pin: '', pin2: '', code: '', trip: '' };
+  const st = UI.create = UI.create || { step: 1, name: '', dest: '', country: '', lccy: '', start: '', end: '', cur: 'HKD', transport: '自駕', tpl: 'drive', me: LS.get('tfr.name', ''), people: [], pass: '', pin: '', pin2: '', code: '', trip: '' };
   const err = h('p', { class: 'err small', role: 'alert' });
   const bind = (k, a) => h('input', Object.assign({ class: 'in', value: st[k], oninput: e => { st[k] = e.target.value; } }, a || {}));
   const sel = (k, opts) => h('select', { class: 'in', onchange: e => { st[k] = e.target.value; } }, opts.map(o => Array.isArray(o) ? h('option', { value: o[0], selected: st[k] === o[0] }, o[1]) : o));
@@ -321,10 +321,11 @@ PAGES.create = page => {
     body = h('div', { class: 'col' },
       h('div', { class: 'grid', style: '--min:220px' },
         field('旅程名稱', bind('name', { placeholder: '例如：冰島環島九日', maxlength: 60 })),
-        field('目的地', bind('dest', { placeholder: '例如：冰島', maxlength: 40 })),
+        field('目的地國家', countryBtn(st.country, c => { st.country = c[0]; st.dest = c[1]; st.lccy = c[4]; App.render(); }, 'c-country'),
+          st.country ? '當地貨幣：' + ccyTxt(st.lccy) + '（自動）' : '選擇後會自動設定當地貨幣。'),
         field('出發日期', bind('start', { type: 'date' })),
         field('回程日期', bind('end', { type: 'date' })),
-        field('結算貨幣', sel('cur', ccyOptions(st.cur))),
+        field('結算貨幣', sel('cur', ccyOptions(st.cur)), '分帳及預算以此貨幣計算'),
         field('交通方式', sel('transport', [['自駕', '自駕'], ['公共交通', '公共交通'], ['步行為主', '步行為主'], ['其他', '其他']]))),
       h('h3', { style: 'margin-top:6px' }, '由範本開始'),
       h('div', { class: 'grid', style: '--min:180px' }, [['none', '空白', '不加入任何項目']].concat(Object.keys(TEMPLATES).map(k => [k, TEMPLATES[k].label, TEMPLATES[k].desc])).map(([k, l, d]) =>
@@ -373,7 +374,7 @@ PAGES.create = page => {
     if (st.pin !== st.pin2) return err.textContent = '兩次輸入的 PIN 不相同。';
     btn.disabled = true;
     try {
-      const meta = { name: st.name.trim(), dest: st.dest.trim(), start: st.start, end: st.end, cur: st.cur, transport: st.transport, people: st.people, budget: { total: 0, cats: {} } };
+      const meta = { name: st.name.trim(), dest: st.dest.trim(), country: st.country || '', lccy: st.lccy || st.cur, start: st.start, end: st.end, cur: st.cur, transport: st.transport, people: st.people, budget: { total: 0, cats: {} } };
       const r = await rpc('tfr_create', { p_pass: st.pass, p_name: st.me.trim(), p_pin: st.pin, p_meta: meta });
       LS.set('tfr.name', st.me.trim());
       MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role, owner: r.owner });

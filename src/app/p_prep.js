@@ -432,11 +432,11 @@ function editExp(e) {
   const people = T.people();
   const payer = sel(people.concat(e.payer && !people.includes(e.payer) ? [e.payer] : []).map(p => [p, p]), e.payer || T.me);
   const amt = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: e.amt != null ? e.amt : '', placeholder: '0' });
-  const ccy = h('select', { class: 'in' }, ccyOptions(e.ccy || LS.get('tfr.lccy.' + T.id, cur)));
+  const ccy = h('select', { class: 'in' }, ccyOptions(e.ccy || LS.get('tfr.lccy.' + T.id, tripLccy(m))));
   const split = sel([['all', '全團平分'], ['self', '個人（不分攤）']], e.split === 'self' ? 'self' : 'all');
   const prev = h('p', { class: 'small muted' });
   const manual = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: 'any' });
-  const manualF = field('', manual, '未能取得今日匯率（可能已離線），請手動輸入。');
+  const manualF = field('', manual, '未能取得今日匯率（可能已離線或沒有此貨幣的匯率），請手動輸入。');
   let rate = null;
   const upd = () => {
     const c = ccy.value, a = parseFloat(amt.value) || 0;
@@ -737,13 +737,17 @@ function myPinCard() {
 function tripSummary() {
   const m = T.meta();
   return h('section', { class: 'card col' }, h('h2', null, '旅程設定'),
-    h('dl', { class: 'kv small' }, [['旅程名稱', m.name], ['目的地', m.dest || '—'], ['日期', D.range(m.start, m.end)], ['交通方式', m.transport || '—'], ['結算貨幣', (CCY[m.cur] ? CCY[m.cur][0] + ' ' : '') + (m.cur || 'HKD')]].map(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
+    h('dl', { class: 'kv small' }, [['旅程名稱', m.name], ['目的地', countryTxt(tripCountry(m)) || m.dest || '—'], ['當地貨幣', ccyTxt(tripLccy(m))], ['日期', D.range(m.start, m.end)], ['交通方式', m.transport || '—'], ['結算貨幣', (CCY[m.cur] ? CCY[m.cur][0] + ' ' : '') + (m.cur || 'HKD')]].map(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
 }
 function settingsCard() {
   const m = T.meta();
   const days = Math.max(1, D.valid(m.start) && D.valid(m.end) ? D.diff(m.start, m.end) + 1 : T.days().length || 1);
   const name = h('input', { class: 'in', value: m.name || '', maxlength: 60 });
-  const dest = h('input', { class: 'in', value: m.dest || '', maxlength: 40 });
+  let country = tripCountry(m);
+  const lccy = h('select', { class: 'in', 'aria-label': '當地貨幣' }, ccyOptions(tripLccy(m)));
+  const cwrap = h('div');
+  const drawC = () => { cwrap.textContent = ''; cwrap.append(countryBtn(country, c => { country = c[0]; lccy.value = c[4]; drawC(); }, 's-country')); };
+  drawC();
   const start = h('input', { class: 'in', type: 'date', value: m.start || '' });
   const end = h('input', { class: 'in', value: D.valid(m.start) ? D.ymd(D.add(m.start, days - 1)) : '', readonly: true, tabindex: '-1' });
   start.addEventListener('input', () => { end.value = D.valid(start.value) ? D.ymd(D.add(start.value, days - 1)) : ''; });
@@ -756,7 +760,7 @@ function settingsCard() {
     const nm = name.value.trim();
     if (!nm) { err.textContent = '請輸入旅程名稱。'; return; }
     if (!D.valid(start.value)) { err.textContent = '請選擇出發日期。'; return; }
-    const d = { name: nm, dest: dest.value.trim(), start: start.value, end: D.add(start.value, days - 1), transport: tr.value };
+    const d = { name: nm, dest: COUNTRY[country] ? COUNTRY[country][1] : (m.dest || ''), country, lccy: lccy.value, start: start.value, end: D.add(start.value, days - 1), transport: tr.value };
     const old = m.cur || 'HKD', nc = cur.value;
     if (nc === old) { T.update('meta', 'trip', d); toast('已儲存設定'); return; }
     confirmBox('更改結算貨幣', '所有支出、結算記錄及預算會按今日匯率由 ' + old + ' 重新換算為 ' + nc + '。確定更改？', '更改並重新換算', async () => {
@@ -781,7 +785,7 @@ function settingsCard() {
   };
   return h('form', { class: 'card col', style: 'gap:10px', onsubmit: e => { e.preventDefault(); save(); } }, h('h2', null, '旅程設定'),
     h('div', { class: 'grid', style: '--min:180px;gap:10px' },
-      field('旅程名稱', name), field('目的地', dest), field('出發日期', start), field('回程日期（按行程日數自動計算）', end),
+      field('旅程名稱', name), h('div', { class: 'f' }, h('span', null, '目的地國家'), cwrap), field('當地貨幣', lccy, '選擇國家時自動設定，新增支出時預設用此貨幣。'), field('出發日期', start), field('回程日期（按行程日數自動計算）', end),
       field('交通方式', tr), field('結算貨幣', cur, '分帳以此貨幣計算；更改後所有支出會按今日匯率重新換算。')),
     h('p', { class: 'tiny muted' }, '旅程共 ' + days + ' 天。更改出發日期後，每日行程的日期會一併移動；待辦期限及支出日期維持不變。'),
     err, h('div', { class: 'row end' }, btn));

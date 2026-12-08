@@ -201,3 +201,11 @@ header.top .brand { font-weight: 700; font-size: 15px; color: var(--ink); text-d
   .chip { height: 36px; padding: 0 14px; }
   .page-itinerary > .ph { display: none; }
 }
+/* country picker */
+.cbtn { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; cursor: pointer; font-weight: 400; }
+.clist { max-height: min(52vh, 420px); overflow-y: auto; }
+.clist > li { padding: 0; }
+.crow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font: inherit; color: var(--ink); }
+.crow:hover { background: var(--bg); }
+.crow[aria-selected=true] { background: var(--priL); }
+

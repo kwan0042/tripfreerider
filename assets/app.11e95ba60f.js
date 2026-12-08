@@ -67,9 +67,50 @@ const CCY = {
   HKD: ['港幣', 'HK$'], CAD: ['加幣', 'CA$'], ISK: ['冰島克朗', 'ISK '], EUR: ['歐元', '€'], USD: ['美元', 'US$'],
   JPY: ['日圓', '¥'], GBP: ['英鎊', '£'], TWD: ['新台幣', 'NT$'], CNY: ['人民幣', 'CN¥'], AUD: ['澳元', 'A$'],
   KRW: ['韓圜', '₩'], THB: ['泰銖', '฿'], SGD: ['新加坡元', 'S$'], CHF: ['瑞士法郎', 'CHF '], NOK: ['挪威克朗', 'NOK '],
-  NZD: ['紐西蘭元', 'NZ$'], MYR: ['馬幣', 'RM ']
+  NZD: ['紐西蘭元', 'NZ$'], MYR: ['馬幣', 'RM '], MOP: ['澳門元', 'MOP$'], SEK: ['瑞典克朗', 'SEK '], DKK: ['丹麥克朗', 'DKK '],
+  CZK: ['捷克克朗', 'Kč '], HUF: ['匈牙利福林', 'Ft '], PLN: ['波蘭茲羅提', 'zł '], RON: ['羅馬尼亞列伊', 'lei '], RSD: ['塞爾維亞第納爾', 'RSD '],
+  GEL: ['格魯吉亞拉里', '₾'], TRY: ['土耳其里拉', '₺'], VND: ['越南盾', '₫'], IDR: ['印尼盾', 'Rp '], PHP: ['菲律賓披索', '₱'],
+  KHR: ['柬埔寨瑞爾', 'KHR '], LAK: ['老撾基普', '₭'], MMK: ['緬甸元', 'MMK '], INR: ['印度盧比', '₹'], LKR: ['斯里蘭卡盧比', 'LKR '],
+  NPR: ['尼泊爾盧比', 'NPR '], MVR: ['馬爾代夫拉菲亞', 'MVR '], MNT: ['蒙古圖格里克', '₮'], AED: ['阿聯酋迪拉姆', 'AED '], QAR: ['卡塔爾里亞爾', 'QAR '],
+  JOD: ['約旦第納爾', 'JOD '], ILS: ['以色列新謝克爾', '₪'], EGP: ['埃及鎊', 'E£'], MAD: ['摩洛哥迪拉姆', 'MAD '], ZAR: ['南非蘭特', 'R '],
+  KES: ['肯亞先令', 'KSh '], TZS: ['坦桑尼亞先令', 'TSh '], MXN: ['墨西哥披索', 'MX$'], BRL: ['巴西雷亞爾', 'R$'], ARS: ['阿根廷披索', 'AR$'],
+  CLP: ['智利披索', 'CLP '], PEN: ['秘魯索爾', 'S/ '], COP: ['哥倫比亞披索', 'COL$'], CRC: ['哥斯達黎加科朗', '₡'], FJD: ['斐濟元', 'FJ$']
 };
-const NODEC = new Set(['ISK', 'JPY', 'KRW']);
+const NODEC = new Set(['ISK', 'JPY', 'KRW', 'VND', 'IDR', 'KHR', 'LAK', 'MMK', 'MNT', 'CLP', 'COP', 'TZS', 'HUF', 'CRC']);
+/* destination countries: [ISO code, 中文名, local name, English (search only), local currency] */
+const COUNTRIES = [
+  ['IS', '冰島', 'Ísland', 'Iceland', 'ISK'], ['JP', '日本', '日本', 'Japan', 'JPY'], ['KR', '韓國', '대한민국', 'South Korea', 'KRW'],
+  ['TW', '台灣', '臺灣', 'Taiwan', 'TWD'], ['CN', '中國內地', '中国', 'China', 'CNY'], ['HK', '香港', '香港', 'Hong Kong', 'HKD'],
+  ['MO', '澳門', '澳門', 'Macao', 'MOP'], ['TH', '泰國', 'ประเทศไทย', 'Thailand', 'THB'], ['SG', '新加坡', 'Singapore', 'Singapore', 'SGD'],
+  ['MY', '馬來西亞', 'Malaysia', 'Malaysia', 'MYR'], ['VN', '越南', 'Việt Nam', 'Vietnam', 'VND'], ['ID', '印尼', 'Indonesia', 'Indonesia', 'IDR'],
+  ['PH', '菲律賓', 'Pilipinas', 'Philippines', 'PHP'], ['KH', '柬埔寨', 'កម្ពុជា', 'Cambodia', 'KHR'], ['LA', '老撾', 'ລາວ', 'Laos', 'LAK'],
+  ['MM', '緬甸', 'မြန်မာ', 'Myanmar', 'MMK'], ['IN', '印度', 'भारत', 'India', 'INR'], ['LK', '斯里蘭卡', 'ශ්‍රී ලංකාව', 'Sri Lanka', 'LKR'],
+  ['NP', '尼泊爾', 'नेपाल', 'Nepal', 'NPR'], ['MV', '馬爾代夫', 'ދިވެހިރާއްޖެ', 'Maldives', 'MVR'], ['MN', '蒙古', 'Монгол', 'Mongolia', 'MNT'],
+  ['AE', '阿聯酋', 'الإمارات', 'United Arab Emirates', 'AED'], ['QA', '卡塔爾', 'قطر', 'Qatar', 'QAR'], ['JO', '約旦', 'الأردن', 'Jordan', 'JOD'],
+  ['IL', '以色列', 'ישראל', 'Israel', 'ILS'], ['TR', '土耳其', 'Türkiye', 'Turkey', 'TRY'], ['EG', '埃及', 'مصر', 'Egypt', 'EGP'],
+  ['MA', '摩洛哥', 'المغرب', 'Morocco', 'MAD'], ['ZA', '南非', 'South Africa', 'South Africa', 'ZAR'], ['KE', '肯亞', 'Kenya', 'Kenya', 'KES'],
+  ['TZ', '坦桑尼亞', 'Tanzania', 'Tanzania', 'TZS'], ['GB', '英國', 'United Kingdom', 'United Kingdom UK', 'GBP'], ['IE', '愛爾蘭', 'Éire', 'Ireland', 'EUR'],
+  ['FR', '法國', 'France', 'France', 'EUR'], ['DE', '德國', 'Deutschland', 'Germany', 'EUR'], ['IT', '意大利', 'Italia', 'Italy', 'EUR'],
+  ['ES', '西班牙', 'España', 'Spain', 'EUR'], ['PT', '葡萄牙', 'Portugal', 'Portugal', 'EUR'], ['NL', '荷蘭', 'Nederland', 'Netherlands', 'EUR'],
+  ['BE', '比利時', 'België', 'Belgium', 'EUR'], ['LU', '盧森堡', 'Lëtzebuerg', 'Luxembourg', 'EUR'], ['AT', '奧地利', 'Österreich', 'Austria', 'EUR'],
+  ['CH', '瑞士', 'Schweiz', 'Switzerland', 'CHF'], ['GR', '希臘', 'Ελλάδα', 'Greece', 'EUR'], ['HR', '克羅地亞', 'Hrvatska', 'Croatia', 'EUR'],
+  ['SI', '斯洛文尼亞', 'Slovenija', 'Slovenia', 'EUR'], ['MT', '馬耳他', 'Malta', 'Malta', 'EUR'], ['FI', '芬蘭', 'Suomi', 'Finland', 'EUR'],
+  ['EE', '愛沙尼亞', 'Eesti', 'Estonia', 'EUR'], ['LV', '拉脫維亞', 'Latvija', 'Latvia', 'EUR'], ['LT', '立陶宛', 'Lietuva', 'Lithuania', 'EUR'],
+  ['SK', '斯洛伐克', 'Slovensko', 'Slovakia', 'EUR'], ['BG', '保加利亞', 'България', 'Bulgaria', 'EUR'], ['ME', '黑山', 'Crna Gora', 'Montenegro', 'EUR'],
+  ['NO', '挪威', 'Norge', 'Norway', 'NOK'], ['SE', '瑞典', 'Sverige', 'Sweden', 'SEK'], ['DK', '丹麥', 'Danmark', 'Denmark', 'DKK'],
+  ['CZ', '捷克', 'Česko', 'Czechia', 'CZK'], ['HU', '匈牙利', 'Magyarország', 'Hungary', 'HUF'], ['PL', '波蘭', 'Polska', 'Poland', 'PLN'],
+  ['RO', '羅馬尼亞', 'România', 'Romania', 'RON'], ['RS', '塞爾維亞', 'Србија', 'Serbia', 'RSD'], ['GE', '格魯吉亞', 'საქართველო', 'Georgia', 'GEL'],
+  ['US', '美國', 'United States', 'United States USA', 'USD'], ['CA', '加拿大', 'Canada', 'Canada', 'CAD'], ['MX', '墨西哥', 'México', 'Mexico', 'MXN'],
+  ['BR', '巴西', 'Brasil', 'Brazil', 'BRL'], ['AR', '阿根廷', 'Argentina', 'Argentina', 'ARS'], ['CL', '智利', 'Chile', 'Chile', 'CLP'],
+  ['PE', '秘魯', 'Perú', 'Peru', 'PEN'], ['CO', '哥倫比亞', 'Colombia', 'Colombia', 'COP'], ['CR', '哥斯達黎加', 'Costa Rica', 'Costa Rica', 'CRC'],
+  ['AU', '澳洲', 'Australia', 'Australia', 'AUD'], ['NZ', '紐西蘭', 'Aotearoa New Zealand', 'New Zealand', 'NZD'], ['FJ', '斐濟', 'Fiji', 'Fiji', 'FJD']
+];
+const COUNTRY = Object.fromEntries(COUNTRIES.map(c => [c[0], c]));
+const countryTxt = code => COUNTRY[code] ? COUNTRY[code][1] + (COUNTRY[code][2] !== COUNTRY[code][1] ? '（' + COUNTRY[code][2] + '）' : '') : '';
+const ccyTxt = c => (CCY[c] ? CCY[c][0] + ' ' : '') + c;
+/* older trips only have a typed destination: match it to the list */
+const tripCountry = m => m.country || (COUNTRIES.find(c => c[1] === String(m.dest || '').trim() || c[3] === String(m.dest || '').trim()) || [''])[0];
+const tripLccy = m => m.lccy || (COUNTRY[tripCountry(m)] || [])[4] || m.cur || 'HKD';
 function money(v, ccy, exact) {
   v = Number(v) || 0;
   const dec = NODEC.has(ccy) ? 0 : (exact && Math.abs(v) < 1000 && v % 1 ? 2 : 0);
@@ -488,6 +529,25 @@ function timeSheet(title, val, save) {
     h('div', { class: 'small muted' }, '分鐘'), h('div', { class: 'tgrid m' }, mb)),
   [{ label: '取消' }, { label: '儲存', cls: 'pri', fn: () => save(hm(m)) }]);
 }
+/* searchable country list (sheet); onPick(countryRow) */
+function countrySheet(cur, onPick) {
+  const q = h('input', { class: 'in', type: 'search', placeholder: '搜尋，例如：冰島、Iceland、ISK', 'aria-label': '搜尋國家或地區' });
+  const ul = h('ul', { class: 'list clist', role: 'listbox', 'aria-label': '國家或地區' });
+  let close = () => { };
+  const draw = () => {
+    const v = q.value.trim().toLowerCase();
+    const rows = COUNTRIES.filter(c => !v || [c[0], c[1], c[2], c[3], c[4], (CCY[c[4]] || [''])[0]].join(' ').toLowerCase().includes(v));
+    ul.textContent = '';
+    rows.forEach(c => ul.append(h('li', null, h('button', { type: 'button', class: 'crow', role: 'option', 'aria-selected': c[0] === cur ? 'true' : 'false', onclick: () => { onPick(c); close(); } },
+      h('span', { class: 'grow' }, h('b', null, c[1]), c[2] !== c[1] ? h('span', { class: 'muted small' }, '　' + c[2]) : null), h('span', { class: 'small muted nowrap' }, ccyTxt(c[4]))))));
+    if (!rows.length) ul.append(h('li', { class: 'small muted' }, '找不到。可改用英文或當地名稱搜尋。'));
+  };
+  q.addEventListener('input', draw); draw();
+  close = modal('選擇目的地國家', h('div', { class: 'col' }, q, ul), [{ label: '取消' }]);
+}
+/* field button that opens the country list */
+const countryBtn = (code, onPick, id) => h('button', { type: 'button', class: 'in cbtn', id: id || null, onclick: () => countrySheet(code, onPick) },
+  h('span', { class: 'grow ell' + (code ? '' : ' muted') }, countryTxt(code) || '選擇國家或地區…'), h('span', { class: 'muted', 'aria-hidden': 'true' }, '▾'));
 function readOnlyNote() { return T.canEdit ? null : h('p', { class: 'note' }, '你以「只可檢視」身份登入，不能修改內容。'); }
 
 /* 更多 (phones): the pages that are not bottom tabs + trip switch + log out */
@@ -660,6 +720,14 @@ const FX = {
           const j = await fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); });
           const v = f(j); if (!v.rates) continue;
           v.rates = Object.assign({}, v.rates, { EUR: 1 }); v.day = D.today();
+          /* ECB has no TWD, VND, AED…: fill only the missing ones from ExchangeRate-API (also EUR based) */
+          if (!u.includes('er-api') && Object.keys(CCY).some(k => !v.rates[k])) {
+            try {
+              const e = await fetch(srcs[2][0]).then(r => { if (!r.ok) throw 0; return r.json(); });
+              let n = 0; for (const k in e.rates || {}) if (!v.rates[k]) { v.rates[k] = e.rates[k]; n++; }
+              if (n) v.src += '；其他貨幣：ExchangeRate-API';
+            } catch (x) { }
+          }
           LS.set('tfr.fx', v); return v;
         } catch (e) { }
       }
@@ -990,7 +1058,7 @@ PAGES.join = async (page, [id]) => {
 
 /* ---------- #/new ---------- */
 PAGES.create = page => {
-  const st = UI.create = UI.create || { step: 1, name: '', dest: '', start: '', end: '', cur: 'HKD', transport: '自駕', tpl: 'drive', me: LS.get('tfr.name', ''), people: [], pass: '', pin: '', pin2: '', code: '', trip: '' };
+  const st = UI.create = UI.create || { step: 1, name: '', dest: '', country: '', lccy: '', start: '', end: '', cur: 'HKD', transport: '自駕', tpl: 'drive', me: LS.get('tfr.name', ''), people: [], pass: '', pin: '', pin2: '', code: '', trip: '' };
   const err = h('p', { class: 'err small', role: 'alert' });
   const bind = (k, a) => h('input', Object.assign({ class: 'in', value: st[k], oninput: e => { st[k] = e.target.value; } }, a || {}));
   const sel = (k, opts) => h('select', { class: 'in', onchange: e => { st[k] = e.target.value; } }, opts.map(o => Array.isArray(o) ? h('option', { value: o[0], selected: st[k] === o[0] }, o[1]) : o));
@@ -999,10 +1067,11 @@ PAGES.create = page => {
     body = h('div', { class: 'col' },
       h('div', { class: 'grid', style: '--min:220px' },
         field('旅程名稱', bind('name', { placeholder: '例如：冰島環島九日', maxlength: 60 })),
-        field('目的地', bind('dest', { placeholder: '例如：冰島', maxlength: 40 })),
+        field('目的地國家', countryBtn(st.country, c => { st.country = c[0]; st.dest = c[1]; st.lccy = c[4]; App.render(); }, 'c-country'),
+          st.country ? '當地貨幣：' + ccyTxt(st.lccy) + '（自動）' : '選擇後會自動設定當地貨幣。'),
         field('出發日期', bind('start', { type: 'date' })),
         field('回程日期', bind('end', { type: 'date' })),
-        field('結算貨幣', sel('cur', ccyOptions(st.cur))),
+        field('結算貨幣', sel('cur', ccyOptions(st.cur)), '分帳及預算以此貨幣計算'),
         field('交通方式', sel('transport', [['自駕', '自駕'], ['公共交通', '公共交通'], ['步行為主', '步行為主'], ['其他', '其他']]))),
       h('h3', { style: 'margin-top:6px' }, '由範本開始'),
       h('div', { class: 'grid', style: '--min:180px' }, [['none', '空白', '不加入任何項目']].concat(Object.keys(TEMPLATES).map(k => [k, TEMPLATES[k].label, TEMPLATES[k].desc])).map(([k, l, d]) =>
@@ -1051,7 +1120,7 @@ PAGES.create = page => {
     if (st.pin !== st.pin2) return err.textContent = '兩次輸入的 PIN 不相同。';
     btn.disabled = true;
     try {
-      const meta = { name: st.name.trim(), dest: st.dest.trim(), start: st.start, end: st.end, cur: st.cur, transport: st.transport, people: st.people, budget: { total: 0, cats: {} } };
+      const meta = { name: st.name.trim(), dest: st.dest.trim(), country: st.country || '', lccy: st.lccy || st.cur, start: st.start, end: st.end, cur: st.cur, transport: st.transport, people: st.people, budget: { total: 0, cats: {} } };
       const r = await rpc('tfr_create', { p_pass: st.pass, p_name: st.me.trim(), p_pin: st.pin, p_meta: meta });
       LS.set('tfr.name', st.me.trim());
       MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role, owner: r.owner });
@@ -2295,11 +2364,11 @@ function editExp(e) {
   const people = T.people();
   const payer = sel(people.concat(e.payer && !people.includes(e.payer) ? [e.payer] : []).map(p => [p, p]), e.payer || T.me);
   const amt = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: e.amt != null ? e.amt : '', placeholder: '0' });
-  const ccy = h('select', { class: 'in' }, ccyOptions(e.ccy || LS.get('tfr.lccy.' + T.id, cur)));
+  const ccy = h('select', { class: 'in' }, ccyOptions(e.ccy || LS.get('tfr.lccy.' + T.id, tripLccy(m))));
   const split = sel([['all', '全團平分'], ['self', '個人（不分攤）']], e.split === 'self' ? 'self' : 'all');
   const prev = h('p', { class: 'small muted' });
   const manual = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: 'any' });
-  const manualF = field('', manual, '未能取得今日匯率（可能已離線），請手動輸入。');
+  const manualF = field('', manual, '未能取得今日匯率（可能已離線或沒有此貨幣的匯率），請手動輸入。');
   let rate = null;
   const upd = () => {
     const c = ccy.value, a = parseFloat(amt.value) || 0;
@@ -2600,13 +2669,17 @@ function myPinCard() {
 function tripSummary() {
   const m = T.meta();
   return h('section', { class: 'card col' }, h('h2', null, '旅程設定'),
-    h('dl', { class: 'kv small' }, [['旅程名稱', m.name], ['目的地', m.dest || '—'], ['日期', D.range(m.start, m.end)], ['交通方式', m.transport || '—'], ['結算貨幣', (CCY[m.cur] ? CCY[m.cur][0] + ' ' : '') + (m.cur || 'HKD')]].map(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
+    h('dl', { class: 'kv small' }, [['旅程名稱', m.name], ['目的地', countryTxt(tripCountry(m)) || m.dest || '—'], ['當地貨幣', ccyTxt(tripLccy(m))], ['日期', D.range(m.start, m.end)], ['交通方式', m.transport || '—'], ['結算貨幣', (CCY[m.cur] ? CCY[m.cur][0] + ' ' : '') + (m.cur || 'HKD')]].map(([k, v]) => [h('dt', null, k), h('dd', null, v)])));
 }
 function settingsCard() {
   const m = T.meta();
   const days = Math.max(1, D.valid(m.start) && D.valid(m.end) ? D.diff(m.start, m.end) + 1 : T.days().length || 1);
   const name = h('input', { class: 'in', value: m.name || '', maxlength: 60 });
-  const dest = h('input', { class: 'in', value: m.dest || '', maxlength: 40 });
+  let country = tripCountry(m);
+  const lccy = h('select', { class: 'in', 'aria-label': '當地貨幣' }, ccyOptions(tripLccy(m)));
+  const cwrap = h('div');
+  const drawC = () => { cwrap.textContent = ''; cwrap.append(countryBtn(country, c => { country = c[0]; lccy.value = c[4]; drawC(); }, 's-country')); };
+  drawC();
   const start = h('input', { class: 'in', type: 'date', value: m.start || '' });
   const end = h('input', { class: 'in', value: D.valid(m.start) ? D.ymd(D.add(m.start, days - 1)) : '', readonly: true, tabindex: '-1' });
   start.addEventListener('input', () => { end.value = D.valid(start.value) ? D.ymd(D.add(start.value, days - 1)) : ''; });
@@ -2619,7 +2692,7 @@ function settingsCard() {
     const nm = name.value.trim();
     if (!nm) { err.textContent = '請輸入旅程名稱。'; return; }
     if (!D.valid(start.value)) { err.textContent = '請選擇出發日期。'; return; }
-    const d = { name: nm, dest: dest.value.trim(), start: start.value, end: D.add(start.value, days - 1), transport: tr.value };
+    const d = { name: nm, dest: COUNTRY[country] ? COUNTRY[country][1] : (m.dest || ''), country, lccy: lccy.value, start: start.value, end: D.add(start.value, days - 1), transport: tr.value };
     const old = m.cur || 'HKD', nc = cur.value;
     if (nc === old) { T.update('meta', 'trip', d); toast('已儲存設定'); return; }
     confirmBox('更改結算貨幣', '所有支出、結算記錄及預算會按今日匯率由 ' + old + ' 重新換算為 ' + nc + '。確定更改？', '更改並重新換算', async () => {
@@ -2644,7 +2717,7 @@ function settingsCard() {
   };
   return h('form', { class: 'card col', style: 'gap:10px', onsubmit: e => { e.preventDefault(); save(); } }, h('h2', null, '旅程設定'),
     h('div', { class: 'grid', style: '--min:180px;gap:10px' },
-      field('旅程名稱', name), field('目的地', dest), field('出發日期', start), field('回程日期（按行程日數自動計算）', end),
+      field('旅程名稱', name), h('div', { class: 'f' }, h('span', null, '目的地國家'), cwrap), field('當地貨幣', lccy, '選擇國家時自動設定，新增支出時預設用此貨幣。'), field('出發日期', start), field('回程日期（按行程日數自動計算）', end),
       field('交通方式', tr), field('結算貨幣', cur, '分帳以此貨幣計算；更改後所有支出會按今日匯率重新換算。')),
     h('p', { class: 'tiny muted' }, '旅程共 ' + days + ' 天。更改出發日期後，每日行程的日期會一併移動；待辦期限及支出日期維持不變。'),
     err, h('div', { class: 'row end' }, btn));

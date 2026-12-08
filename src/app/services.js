@@ -137,6 +137,14 @@ const FX = {
           const j = await fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); });
           const v = f(j); if (!v.rates) continue;
           v.rates = Object.assign({}, v.rates, { EUR: 1 }); v.day = D.today();
+          /* ECB has no TWD, VND, AED…: fill only the missing ones from ExchangeRate-API (also EUR based) */
+          if (!u.includes('er-api') && Object.keys(CCY).some(k => !v.rates[k])) {
+            try {
+              const e = await fetch(srcs[2][0]).then(r => { if (!r.ok) throw 0; return r.json(); });
+              let n = 0; for (const k in e.rates || {}) if (!v.rates[k]) { v.rates[k] = e.rates[k]; n++; }
+              if (n) v.src += '；其他貨幣：ExchangeRate-API';
+            } catch (x) { }
+          }
           LS.set('tfr.fx', v); return v;
         } catch (e) { }
       }

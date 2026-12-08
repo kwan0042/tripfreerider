@@ -168,6 +168,12 @@ User decisions (2026-12-07):
   sidebar hidden; 準備 pages get a 待辦/行李/預算 segment; new page `#/t/<id>/more` (日曆, 資訊, 成員與設定, 所有旅程, 登出);
   modals become bottom sheets (phone overrides live at the END of app.css, after the base rules); 16px inputs (no iOS zoom).
   e2e: +3 checks (no 編輯 button, time picker, edit-stop sheet move) -> 70/70 PASS. Not deployed yet (deploy after all steps).
+- 2026-12-08: BUILD step 2 DONE — country list + local currency. core.js `COUNTRIES` ([ISO, 中文, local name, English, currency],
+  ~75 destinations) + 40 more currencies in `CCY`; `countrySheet()` (searchable sheet) / `countryBtn()`; create step 1 and
+  成員與設定 → 旅程設定 use it; meta gets `country` + `lccy` (dest = 中文名 kept for older code). Older trips: `tripCountry(m)`
+  matches meta.dest (e.g. iceland-2027 「冰島」 -> IS/ISK) — no data change. New expenses default to the local currency.
+  FX: after Frankfurter (ECB) loads, currencies ECB lacks (TWD, VND, AED…) are filled once a day from open.er-api.com.
+  e2e: +2 checks -> 72/72 PASS.
 
 ## Next request from the user (2026-12-07, after PIN login) — APPROVED 2026-12-07 (「做哂所有野就去main deploy」), BUILDING
 User asked (show a preview first, then build):

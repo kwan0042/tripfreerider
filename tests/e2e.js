@@ -57,7 +57,8 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     ok(await A.locator('h1').first().innerText() !== '', 'landing renders');
     await A.click('header.top >> text=＋ 建立新旅程');
     await A.fill('input[placeholder^="例如：冰島環島"]', NAME);
-    await A.fill('input[placeholder="例如：冰島"]', '冰島');
+    await A.click('#c-country'); await A.fill('.modal input[type=search]', 'iceland'); await A.click('.modal .crow');
+    ok((await A.locator('#main, #app').first().innerText()).includes('當地貨幣：冰島克朗 ISK'), 'create: picking 冰島 from the country list sets the local currency ISK');
     const dates = A.locator('input[type=date]');
     await dates.nth(0).fill('2027-06-26'); await dates.nth(1).fill('2027-06-28');
     await A.click('text=下一步');
@@ -78,6 +79,8 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     const sA = await sess(A, trip);
     const del = [sA.token, NAME]; made.push(del);
     ok(sA.role === 'edit' && sA.owner === '測試甲', 'creator is the owner with edit role (trip ' + trip + ')');
+    const meta0 = (await rpc('tfr_sync', { p_token: sA.token, p_since: 0 })).docs.find(d => d.c === 'meta').d;
+    ok(meta0.country === 'IS' && meta0.lccy === 'ISK' && meta0.dest === '冰島' && meta0.cur === 'HKD', 'create: meta stores country IS, local currency ISK, settle currency HKD');
     const days0 = (await rpc('tfr_sync', { p_token: sA.token, p_since: 0 })).docs.filter(d => d.c === 'day').length;
     ok(days0 === 3, 'create: the 3 day documents were uploaded before the recovery step');
 
