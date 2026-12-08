@@ -159,6 +159,15 @@ User decisions (2026-12-07):
   APPROVAL to build the whole mobile redesign + pen icons + country/currency + shared packing lists, then deploy.
   Open questions not answered -> defaults chosen: named shared lists (as drawn), one country per trip, tabs 準備 = 待辦/行李/預算,
   更多 = 日曆/資訊/成員與設定.
+- 2026-12-08: BUILD step 1 DONE — no page-wide 編輯 anywhere; pen button (`penBtn`, core.js) right of every editable value.
+  Itinerary: title / 出發 time / note / 出發地點 / each stop / 住宿 each have a pen; 「＋ 加入景點」 (desktop) and a FAB (phones)
+  open `placeSheet(i, mode)` (search sheet, replaces the inline searchBox); `editStop(i, stopId)` sheet = name, stay stepper ±15 +
+  quick chips, tag chips, note, 日子 + 次序 selects (move to another day), 刪除; `timeSheet()` = big HH:MM, ±15, 24 hour cells,
+  minute cells every 5; `editText()` for single values. Checklist/packing/budget/info edit buttons are pens too.
+  Phones (<=860px): top bar (‹ 所有旅程, trip name, my avatar) + bottom tabs 總覽/行程/地圖/準備/更多 (`#tabs`, badge on 準備);
+  sidebar hidden; 準備 pages get a 待辦/行李/預算 segment; new page `#/t/<id>/more` (日曆, 資訊, 成員與設定, 所有旅程, 登出);
+  modals become bottom sheets (phone overrides live at the END of app.css, after the base rules); 16px inputs (no iOS zoom).
+  e2e: +3 checks (no 編輯 button, time picker, edit-stop sheet move) -> 70/70 PASS. Not deployed yet (deploy after all steps).
 
 ## Next request from the user (2026-12-07, after PIN login) — APPROVED 2026-12-07 (「做哂所有野就去main deploy」), BUILDING
 User asked (show a preview first, then build):

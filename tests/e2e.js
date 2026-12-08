@@ -108,9 +108,10 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await A.route(/api\.mapbox\.com\/directions/, r => r.fulfill({ json: { code: 'NoRoute', routes: [] } }));
     await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
     await A.evaluate(() => { TFR.MB.search = async () => [{ name: 'Bónus', addr: '800 Selfoss, Iceland', lon: -20.97381, lat: 63.93807, kind: 'poi', nav: 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland' }]; });
-    await A.click('.ph button:has-text("編輯")');
-    await A.fill('.addbox input[type=search]', 'Bónus Selfoss'); await A.click('.addbox button[type=submit]');
-    await A.click('.addbox .results button:has-text("加入")'); await settle(A);
+    ok(await A.locator('.ph button:has-text("編輯")').count() === 0 && await A.locator('.daycard .pen').count() >= 4, 'itinerary: no page-wide 編輯 button; every field has its own pen button');
+    await A.click('.addstop');
+    await A.fill('.modal .addbox input[type=search]', 'Bónus Selfoss'); await A.click('.modal .addbox button[type=submit]');
+    await A.click('.modal .addbox .results button:has-text("加入")'); await settle(A);
     const bon = await A.evaluate(() => TFR.T.days()[0].stops.find(s => s.name === 'Bónus'));
     ok(bon && bon.nav === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland', 'a place added from search keeps its name + address for navigation');
     const navs = await A.evaluate(st => [TFR.MB.navUrl(st), TFR.MB.navUrl({ lat: 64.1, lon: -21.9 })], bon);
@@ -129,6 +130,13 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
     await A.locator('.card.warn label', { hasText: 'Bónus' }).locator('input').click(); await settle(A);   // the stop then leaves the card
     ok(await bonTag() === 'bk', 'ticking the itinerary 須預約 card marks the stop 已預約');
+    await A.click('.pen[aria-label="修改出發時間"]'); await A.click('.modal .tgrid.h .tcell:has-text("07")'); await A.click('.modal .tgrid.m .tcell:has-text(":45")');
+    await A.click('.modal button:has-text("儲存")'); await settle(A);
+    ok(await A.evaluate(() => TFR.T.days()[0].start) === '07:45', 'time picker sheet sets the day start (07:45)');
+    await A.click('.pen[aria-label="修改「Bónus」"]'); await A.click('.modal .stepper button[aria-label^="增加"]');
+    await A.click('.modal .chip:has-text("可選")'); await A.selectOption('.modal select >> nth=0', '1'); await A.click('.modal button:has-text("儲存")'); await settle(A);
+    const moved = await A.evaluate(() => { const ds = TFR.T.days(); return { gone: !ds[0].stops.some(s => s.name === 'Bónus'), s: ds[1].stops.find(s => s.name === 'Bónus') }; });
+    ok(moved.gone && moved.s && moved.s.dur === 75 && moved.s.tag === 'opt', 'edit-stop sheet: +15 min, tag 可選 and move to day 2 in one save');
     await A.unroute(/api\.mapbox\.com\/directions/);
 
     /* 3. 乙 enters with code + trip password, then 「你是誰？」 -> 我是新成員 */

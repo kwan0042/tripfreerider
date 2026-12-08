@@ -11,7 +11,7 @@ const sel = (opts, cur, a) => h('select', Object.assign({ class: 'in' }, a || {}
 const scopePill = s => h('span', { class: 'pill ' + (s === 'p' ? 'p' : 'g') }, s === 'p' ? '個人' : '全團');
 const whoPill = n => h('span', { class: 'who', style: 'background:' + colorOf(n), title: n }, n);
 const claimBtn = fn => h('button', { type: 'button', class: 'claim', onclick: fn }, '由我負責');
-const moreBtn = (label, fn) => h('button', { type: 'button', class: 'btn ghost icon more', 'aria-label': label, title: label, onclick: fn }, '⋯');
+const moreBtn = (label, fn) => penBtn(label, fn);   // edit = pen icon on the right of the item
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function resync() { for (let i = 0; i < 30 && T.busy; i++) await sleep(150); await T.sync(); }
 /* progress of other members' personal items (hidden on the server): [[owner, done, total]] */
@@ -341,9 +341,9 @@ PAGES.budget = page => {
   const spent = shared.reduce((a, e) => a + baseOf(e), 0), pers = personal.reduce((a, e) => a + baseOf(e), 0);
   const left = total - spent;
   const stat = (k, v, s, cls, act) => h('div', { class: 'card stat' }, h('div', { class: 'row between' }, h('span', { class: 'k' }, k), act || null), h('span', { class: 'v' + (cls ? ' ' + cls : '') }, v), s ? h('span', { class: 's' }, s) : null);
-  const editB = T.canEdit ? h('button', { type: 'button', class: 'btn link sm', onclick: editBudget }, '編輯') : null;
+  const editB = T.canEdit ? penBtn('修改總預算', editBudget) : null;
   const stats = h('div', { class: 'grid stats', style: '--min:160px' },
-    stat('總預算', total ? f(total) : '未設定', total ? '以' + CCY[cur][0] + '計算' : (T.canEdit ? '按「編輯」設定總預算' : ''), '', editB),
+    stat('總預算', total ? f(total) : '未設定', total ? '以' + CCY[cur][0] + '計算' : (T.canEdit ? '按 ✎ 設定總預算' : ''), '', editB),
     stat('已支出', f(spent), (total ? '佔預算 ' + pct(spent, total) + '%' : '全團支出') + (pers ? '・另有個人支出 ' + f(pers) : '')),
     stat('剩餘', total ? f(left) : '—', total && left < 0 ? '已超出預算' : '', total ? (left < 0 ? 'neg' : 'pos') : ''),
     stat('每人平均', f(spent / n), n + ' 人平分全團支出'));
@@ -526,11 +526,10 @@ PAGES.info = page => {
     const url = safeUrl(x.url);
     const menu = can ? h('details', { class: 'menu' }, h('summary', { 'aria-label': '更多操作', title: '更多操作' }, '⋯'),
       h('div', { class: 'menu-pop' },
-        h('button', { type: 'button', onclick: () => editInfo(x) }, '編輯'),
         h('button', { type: 'button', onclick: () => T.update('info', x.id, { pin: !x.pin }) }, x.pin ? '取消置頂' : '置頂'),
         h('button', { type: 'button', class: 'err', onclick: () => confirmBox('刪除資訊', '刪除「' + x.title + '」？', '刪除', () => { T.del('info', x.id); toast('已刪除'); }, true) }, '刪除'))) : null;
     return h('article', { class: 'card icard' + (x.pin ? ' pinned' : '') },
-      h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'pill' + (x.cat === '緊急聯絡' ? ' p' : '') }, x.cat || '其他'), x.pin ? h('span', { class: 'tiny b', style: 'color:var(--pri2)' }, '已置頂') : null, h('span', { class: 'grow' }), menu),
+      h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'pill' + (x.cat === '緊急聯絡' ? ' p' : '') }, x.cat || '其他'), x.pin ? h('span', { class: 'tiny b', style: 'color:var(--pri2)' }, '已置頂') : null, h('span', { class: 'grow' }), can ? penBtn('修改「' + x.title + '」', () => editInfo(x)) : null, menu),
       h('h2', null, x.title),
       x.body ? h('p', { class: 'ibody small' }, x.body) : null,
       url ? h('a', { class: 'ilink small', href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1', 14), h('span', { class: 'ell' }, hostOf(url))) : null,
