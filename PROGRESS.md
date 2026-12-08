@@ -333,6 +333,17 @@ Build order + status (update as each step lands):
        已去 are 42 px icon buttons (aria-labels keep the place name); map card has an expand button; 當日待辦 with tile + scope
        icon / avatar; 須預約 card with ticket tile, day badge and 「已預約」 button (`.needrow .okbtn`, e2e updated); ⓘ holds
        the old notes.
+     - 5d. [x] 日曆: 月曆 / 時間軸 are icon tabs (aria-labels), 匯出 is a download icon; the 3 checkboxes + legend are now
+       3 toggle chips in their colours (行程 teal, 全團 blue, 個人 orange; `.chip.tog[aria-pressed]`); timeline: date 6/26 +
+       週X, day groups with a rail and day badge in the day colour, flag / pin / house icons, 須預約 tag, ✓ 已預約 and ? 可選
+       icons; deadlines with an hourglass and scope-coloured pills. 月曆 chips: day colour + number; todos tinted by scope.
+       The month view now opens on the trip's month (until the member pages to another month). Calendar chips are
+       `.cchip` (the old `.ci` clashed with the colour helper class).
+     - 5e. [x] 地圖: 景點 / 住宿 are round icon toggles; day picker = 全部 + coloured day badges 1–9 (selected ringed);
+       routes and plain stops drawn in their day colour (須預約 red, 可選 gray, 住宿 orange, 出發 black); side panel: search
+       first (icon in the field), then 全程 stats (km / drive hours / days) + day rows (badge, date, pin count, chevron) or the
+       chosen day (badge, title, open-itinerary icon, date / km / drive, rows with time + icon + 導航 icon button);
+       legend uses icons.
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done

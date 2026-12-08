@@ -2199,61 +2199,80 @@ function calData(f) {
 PAGES.calendar = page => {
   const m = T.meta(), id = T.id;
   const st = UI.calendar = UI.calendar || { view: 'line', ym: (D.valid(m.start) ? m.start : D.today()).slice(0, 7), f: { t: true, g: true, p: true } };
+  if (!st.moved && D.valid(m.start)) st.ym = m.start.slice(0, 7);   // open on the trip's month until the member pages away
   const { days, byDate } = calData(st.f);
   const today = D.today();
-  const chk = (k, label) => h('label', { class: 'calf' }, h('input', { type: 'checkbox', checked: !!st.f[k], onchange: e => { st.f[k] = e.target.checked; App.render(); } }), label);
+  /* filter chips double as the legend: tinted in their colour when on, plain when off */
+  const tog = (k, name, sec, txt, label) => h('button', { type: 'button', class: 'chip tog c-' + sec, 'aria-pressed': st.f[k] ? 'true' : 'false', 'aria-label': label, title: label,
+    onclick: () => { st.f[k] = !st.f[k]; App.render(); } }, ic(name, 16), txt);
+  const vbtn = (v, name, label) => h('button', { type: 'button', role: 'tab', 'aria-selected': st.view === v ? 'true' : 'false', 'aria-label': label, title: label,
+    onclick: () => { st.view = v; App.render(); } }, ic(name, 19));
   add(page, [
-    pageHead('日曆', '每日行程與待辦期限集中顯示，可切換為時間軸。',
-      seg([['month', '月曆'], ['line', '時間軸']], st.view, v => { st.view = v; App.render(); }, '檢視方式'),
-      h('button', { type: 'button', class: 'btn', onclick: () => exportIcs(st.f) }, '匯出日曆 (.ics)')),
-    h('div', { class: 'row wrap calbar small' }, h('span', { class: 'muted' }, '顯示：'), chk('t', '行程'), chk('g', '全團待辦'), chk('p', '我的個人待辦'),
-      h('span', { class: 'grow' }),
-      h('span', { class: 'lg' }, h('i', { class: 'ci t' }), '行程'), h('span', { class: 'lg' }, h('i', { class: 'ci g' }), '全團待辦'), h('span', { class: 'lg' }, h('i', { class: 'ci p' }), '個人待辦'))
+    pageHead('日曆', '每日行程與待辦期限集中顯示，可切換為月曆或時間軸，亦可匯出到手機日曆。',
+      h('div', { class: 'seg iseg', role: 'tablist', 'aria-label': '檢視方式' }, vbtn('month', 'monthgrid', '月曆'), vbtn('line', 'timeline', '時間軸')),
+      h('button', { type: 'button', class: 'btn icon big noprint', 'aria-label': '匯出日曆（.ics）', title: '匯出日曆（.ics）', onclick: () => exportIcs(st.f) }, ic('download', 20))),
+    h('div', { class: 'row wrap calbar' }, tog('t', 'list', 'itinerary', '行程', '顯示行程'), tog('g', 'users', 'overview', '全團', '顯示全團待辦'), tog('p', 'user', 'checklist', '個人', '顯示我的個人待辦'))
   ]);
-  const todoChip = t => h('a', { class: 'ci ' + (t.scope === 'p' ? 'p' : 'g') + (t.done ? ' isdone' : ''), href: '#/t/' + id + '/checklist', title: (t.scope === 'p' ? '個人・' : '全團・') + t.text }, t.text);
+  const scopeOf = t => t.scope === 'p' ? ['p', 'user', 'checklist', '個人待辦'] : ['g', 'users', 'overview', '全團待辦'];
   if (st.view === 'month') {
     const [y, mo] = st.ym.split('-').map(Number);
     const first = st.ym + '-01', startW = (D.p(first).getUTCDay() + 6) % 7;
     const dim = D.diff(first, D.add(D.s(new Date(Date.UTC(y, mo, 1))), 0));
     const weeks = Math.ceil((startW + dim) / 7);
-    const shift = n => { const x = new Date(Date.UTC(y, mo - 1 + n, 1)); st.ym = D.s(x).slice(0, 7); App.render(); };
+    const shift = n => { const x = new Date(Date.UTC(y, mo - 1 + n, 1)); st.ym = D.s(x).slice(0, 7); st.moved = true; App.render(); };
     const grid = h('div', { class: 'calgrid' }, WK.map(w => h('div', { class: 'wk' }, w)));
     for (let c = 0; c < weeks * 7; c++) {
       const k = D.add(first, c - startW), inM = k.slice(0, 7) === st.ym, x = byDate[k];
       const cell = h('div', { class: 'cell' + (inM ? '' : ' out') + (k === today ? ' today' : '') + (x && x.day >= 0 ? ' trip' : '') },
         h('div', { class: 'num' }, +k.slice(8)));
       if (x) {
-        if (x.day >= 0) cell.append(h('a', { class: 'ci t', href: '#/t/' + id + '/itinerary/' + (x.day + 1), title: days[x.day].title || '' }, '第' + (x.day + 1) + '天 ' + (days[x.day].title || '')));
-        x.todos.forEach(t => cell.append(todoChip(t)));
+        if (x.day >= 0) cell.append(h('a', { class: 'cchip t', style: '--dc:' + dayC(x.day), href: '#/t/' + id + '/itinerary/' + (x.day + 1), title: '第 ' + (x.day + 1) + ' 天・' + (days[x.day].title || '') },
+          h('b', null, x.day + 1), h('span', null, days[x.day].title || '')));
+        x.todos.forEach(t => { const s = scopeOf(t);
+          cell.append(h('a', { class: 'cchip c-' + s[2] + (t.done ? ' isdone' : ''), href: '#/t/' + id + '/checklist', title: s[3] + '・' + t.text + (t.done ? '（已完成）' : '') },
+            ic(t.done ? 'check' : s[1], 12), h('span', null, t.text))); });
       }
       grid.append(cell);
     }
-    const jump = D.valid(m.start) && st.ym !== m.start.slice(0, 7) ? h('button', { type: 'button', class: 'btn sm', onclick: () => { st.ym = m.start.slice(0, 7); App.render(); } }, '回到出發月份') : null;
+    const jump = D.valid(m.start) && st.ym !== m.start.slice(0, 7) ? h('button', { type: 'button', class: 'btn sm', onclick: () => { st.ym = m.start.slice(0, 7); st.moved = false; App.render(); } }, ic('plane', 15), '出發月份') : null;
     page.append(h('section', { class: 'card pad0 calm' },
       h('div', { class: 'row between calhead' },
-        h('button', { type: 'button', class: 'btn icon', 'aria-label': '上一個月', onclick: () => shift(-1) }, '‹'),
+        h('button', { type: 'button', class: 'btn icon', 'aria-label': '上一個月', title: '上一個月', onclick: () => shift(-1) }, ic('chevl', 20)),
         h('div', { class: 'row' }, h('h2', null, y + '年' + mo + '月'), jump),
-        h('button', { type: 'button', class: 'btn icon', 'aria-label': '下一個月', onclick: () => shift(1) }, '›')),
+        h('button', { type: 'button', class: 'btn icon', 'aria-label': '下一個月', title: '下一個月', onclick: () => shift(1) }, ic('chevr', 20))),
       h('div', { class: 'calscroll' }, grid)));
   } else {
     const keys = Object.keys(byDate).sort();
     const sec = h('section', { class: 'card calline' });
     if (!keys.length) sec.append(h('p', { class: 'empty' }, '沒有可顯示的項目。'));
+    const mark = (name, cls, label) => h('span', { class: 'mk ' + cls, role: 'img', 'aria-label': label, title: label }, ic(name, 16));
     for (const k of keys) {
-      const x = byDate[k], items = [];
+      const x = byDate[k], kids = [];
+      let dc = null;
       if (x.day >= 0) {
         const d = days[x.day], pl = dayPlan(days, x.day);
-        items.push(h('div', { class: 'it' }, h('span', { class: 'tm' }, ''), h('a', { class: 'b', href: '#/t/' + id + '/itinerary/' + (x.day + 1) }, d.title || '第 ' + (x.day + 1) + ' 天')));
+        dc = dayC(x.day);
+        kids.push(h('a', { class: 'dhead', href: '#/t/' + id + '/itinerary/' + (x.day + 1) }, dayBadge(x.day, 24), h('b', null, d.title || '第 ' + (x.day + 1) + ' 天'),
+          h('span', { class: 'sr' }, '（第 ' + (x.day + 1) + ' 天）')));
         for (const s of pl.seq) {
-          if (s.type === 'start') { if (s.p.name) items.push(h('div', { class: 'it' }, h('span', { class: 'tm' }, hm(s.arr)), h('span', { class: 'muted' }, '由 ' + s.p.name + ' 出發'))); continue; }
-          items.push(h('div', { class: 'it' }, h('span', { class: 'tm' }, hm(s.arr)), h('span', null, s.type === 'stay' ? '入住 ' + s.p.name : s.p.name, s.type === 'stop' ? tagEl(s.p.tag) : null)));
+          if (s.type === 'start' && !s.p.name) continue;
+          const kind = s.type === 'start' ? ['flag', 'from', '出發'] : s.type === 'stay' ? ['house', 'stay', '住宿'] : ['pin', 'stop', '景點'];
+          kids.push(h('div', { class: 'it ' + kind[1] }, h('span', { class: 'tm' }, hm(s.arr)),
+            h('span', { class: 'ki', role: 'img', 'aria-label': kind[2], title: kind[2] }, ic(kind[0], 16)),
+            h('span', { class: 'nm' }, s.p.name),
+            s.type === 'stop' && s.p.tag === 'need' ? tagEl('need')
+              : s.type === 'stop' && s.p.tag === 'bk' ? mark('checkc', 'bk', '已預約')
+              : s.type === 'stop' && s.p.tag === 'opt' ? mark('q', 'opt', '可選') : null));
         }
       }
-      x.todos.forEach(t => items.push(h('div', { class: 'it' }, h('span', { class: 'tm' }, '期限'),
-        h('a', { class: 'tpill ' + (t.scope === 'p' ? 'p' : 'g') + (t.done ? ' isdone' : ''), href: '#/t/' + id + '/checklist' }, (t.scope === 'p' ? '個人・' : '全團・') + t.text))));
-      const sub = x.day >= 0 ? '第 ' + (x.day + 1) + ' 天・週' + WD[D.p(k).getUTCDay()]
-        : (D.valid(m.start) && k < m.start ? '出發前' : '旅程後') + '・週' + WD[D.p(k).getUTCDay()];
-      sec.append(h('div', { class: 'grp' + (k < today ? ' past' : '') }, h('div', { class: 'gd' }, h('b', null, D.md(k)), h('div', { class: 'tiny muted' }, sub)), h('div', { class: 'gi' }, items)));
+      if (x.todos.length) kids.push(h('div', { class: 'it dl' }, h('span', { class: 'ki', role: 'img', 'aria-label': '期限', title: '期限' }, ic('hourglass', 16)),
+        x.todos.map(t => { const s = scopeOf(t);
+          return h('a', { class: 'tpill c-' + s[2] + (t.done ? ' isdone' : ''), href: '#/t/' + id + '/checklist', title: s[3] + (t.done ? '・已完成' : '') },
+            h('span', { class: 'sr' }, s[3] + '：'), ic(t.done ? 'check' : s[1], 14), t.text, t.done ? h('span', { class: 'sr' }, '（已完成）') : null); })));
+      const sub = '週' + WD[D.p(k).getUTCDay()];
+      sec.append(h('div', { class: 'grp' + (k < today ? ' past' : '') + (dc ? ' trip' : '') },
+        h('div', { class: 'gd' }, h('b', null, D.short(k)), h('div', { class: 'tiny muted' }, sub)),
+        h('div', { class: 'gi', style: dc ? '--dc:' + dc : null }, kids)));
     }
     page.append(sec);
   }
@@ -2309,17 +2328,17 @@ function exportIcs(f) {
 }
 
 /* ---------- map (Mapbox GL JS: ONE map instance per page load, kept in UI.map and re-attached) ---------- */
-const MCOL = { stop: '#1D6FB0', need: '#B42318', opt: '#6E7A83', stay: '#B4530A', from: '#1A1F23', srch: '#6B4FA0' };
+const MCOL = { need: '#B42318', opt: '#6E7A83', stay: '#B4530A', from: '#1A1F23', srch: '#6B4FA0' };
 function mapFeatures(S) {
   const days = T.days(), lines = [], pts = [];
   const on = i => S.day < 0 || S.day === i ? 1 : 0;
   days.forEach((d, i) => {
     const poly = d.route && d.route.poly;
-    if (poly) lines.push({ type: 'Feature', properties: { d: i, sel: on(i) }, geometry: { type: 'LineString', coordinates: MB.decode(poly) } });
+    if (poly) lines.push({ type: 'Feature', properties: { d: i, sel: on(i), col: dayC(i) }, geometry: { type: 'LineString', coordinates: MB.decode(poly) } });
     if (d.from && hasXY(d.from)) pts.push({ type: 'Feature', properties: { d: i, sel: on(i), kind: 'from', lab: '起', name: d.from.name || '出發地點', nav: d.from.nav || '', col: MCOL.from }, geometry: { type: 'Point', coordinates: [+d.from.lon, +d.from.lat] } });
     const nums = stopNums(d.stops);
     (d.stops || []).forEach((s, k) => {
-      if (hasXY(s)) pts.push({ type: 'Feature', properties: { d: i, k, n: nums[s.id], sel: on(i), kind: 'stop', lab: String(nums[s.id]), name: s.name, nav: s.nav || '', tag: s.tag || '', col: MCOL[s.tag] || MCOL.stop }, geometry: { type: 'Point', coordinates: [+s.lon, +s.lat] } });
+      if (hasXY(s)) pts.push({ type: 'Feature', properties: { d: i, k, n: nums[s.id], sel: on(i), kind: 'stop', lab: String(nums[s.id]), name: s.name, nav: s.nav || '', tag: s.tag || '', col: MCOL[s.tag] || dayC(i) }, geometry: { type: 'Point', coordinates: [+s.lon, +s.lat] } });
     });
     if (d.stay && hasXY(d.stay)) pts.push({ type: 'Feature', properties: { d: i, sel: on(i), kind: 'stay', lab: '宿', name: d.stay.name || '住宿', nav: d.stay.nav || '', col: MCOL.stay }, geometry: { type: 'Point', coordinates: [+d.stay.lon, +d.stay.lat] } });
   });
@@ -2381,8 +2400,8 @@ async function mapInit() {
       map.addSource('tfr-lines', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addSource('tfr-pts', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addSource('tfr-srch', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({ id: 'tfr-line-dim', type: 'line', source: 'tfr-lines', filter: ['==', ['get', 'sel'], 0], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1D6FB0', 'line-width': 2.5, 'line-opacity': .3 } });
-      map.addLayer({ id: 'tfr-line', type: 'line', source: 'tfr-lines', filter: ['==', ['get', 'sel'], 1], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1D6FB0', 'line-width': 4.5, 'line-opacity': .9 } });
+      map.addLayer({ id: 'tfr-line-dim', type: 'line', source: 'tfr-lines', filter: ['==', ['get', 'sel'], 0], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'col'], 'line-width': 2.5, 'line-opacity': .3 } });
+      map.addLayer({ id: 'tfr-line', type: 'line', source: 'tfr-lines', filter: ['==', ['get', 'sel'], 1], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'col'], 'line-width': 4.5, 'line-opacity': .9 } });
       map.addLayer({ id: 'tfr-pt', type: 'circle', source: 'tfr-pts', layout: { 'circle-sort-key': ['get', 'sel'] }, paint: { 'circle-radius': ['case', ['==', ['get', 'kind'], 'stay'], 10, 9], 'circle-color': ['get', 'col'], 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.5, 'circle-opacity': ['case', ['==', ['get', 'sel'], 1], 1, .3], 'circle-stroke-opacity': ['case', ['==', ['get', 'sel'], 1], 1, .3] } });
       map.addLayer({ id: 'tfr-lab', type: 'symbol', source: 'tfr-pts', layout: { 'text-field': ['get', 'lab'], 'text-size': 11, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'], 'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-sort-key': ['get', 'sel'] }, paint: { 'text-color': '#FFFFFF', 'text-opacity': ['case', ['==', ['get', 'sel'], 1], 1, .45] } });
       map.addLayer({ id: 'tfr-srch', type: 'circle', source: 'tfr-srch', paint: { 'circle-radius': 7, 'circle-color': MCOL.srch, 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2 } });
@@ -2406,44 +2425,59 @@ PAGES.map = page => {
   const days = T.days(), id = T.id, ed = T.canEdit;
   if (S.day >= days.length) S.day = -1;
   if (!S.el) S.el = h('div', { class: 'glmap', role: 'region', 'aria-label': '互動地圖' });
-  const tog = (k, l) => h('label', { class: 'calf' }, h('input', { type: 'checkbox', checked: !!S.show[k], onchange: e => { S.show[k] = e.target.checked; mapUpdate(); } }), l);
+  /* icon toggles: tinted when shown; flipped in place so the map is not rebuilt */
+  const tog = (k, name, sec, label) => h('button', { type: 'button', class: 'chip tog ico c-' + sec, 'aria-pressed': S.show[k] ? 'true' : 'false', 'aria-label': label, title: label,
+    onclick: e => { S.show[k] = !S.show[k]; e.currentTarget.setAttribute('aria-pressed', S.show[k] ? 'true' : 'false'); mapUpdate(); } }, ic(name, 19));
   const pick = i => { S.day = i; App.render(); };
   add(page, [
-    pageHead('地圖', '選擇日子以突出當日路線；路線及車程由 Mapbox 按實際道路計算。', h('div', { class: 'row small', style: 'gap:12px' }, tog('stop', '景點'), tog('stay', '住宿'))),
-    hscroll(h('div', { class: 'daytabs chips', role: 'tablist', 'aria-label': '選擇日子' },
+    pageHead('地圖', '選擇日子以突出當日路線；每一天用自己的顏色。路線及車程由 Mapbox 按實際道路計算。', tog('stop', 'pin', 'overview', '顯示景點'), tog('stay', 'house', 'orange', '顯示住宿')),
+    hscroll(h('div', { class: 'daytabs mapdays', role: 'tablist', 'aria-label': '選擇日子' },
       h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': S.day < 0 ? 'true' : 'false', onclick: () => pick(-1) }, '全部'),
-      days.map((d, i) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': S.day === i ? 'true' : 'false', title: d.title || '', onclick: () => pick(i) }, '第 ' + (i + 1) + ' 天'))), '日子')
+      days.map((d, i) => { const l = '第 ' + (i + 1) + ' 天' + (d.title ? '・' + d.title : '');
+        return h('button', { type: 'button', class: 'mday', role: 'tab', 'aria-selected': S.day === i ? 'true' : 'false', 'aria-label': l, title: l, onclick: () => pick(i) }, dayBadge(i, 38)); })), '日子')
   ]);
   const box = h('section', { class: 'card pad0 mapsec' }, S.el);
   if (S.err) box.append(h('div', { class: 'maperr' }, h('b', null, '未能載入互動地圖'),
     h('p', { class: 'small' }, '可能處於離線狀態或網絡受限制（' + S.err + '）。行程頁的每日路線圖仍可使用。'),
-    h('button', { type: 'button', class: 'btn sm', onclick: () => { S.err = ''; App.render(); } }, '重試')));
+    h('button', { type: 'button', class: 'btn sm', onclick: () => { S.err = ''; App.render(); } }, ic('refresh', 15), '重試')));
   /* side panel */
-  const panel = h('div', { class: 'card' });
+  const panel = h('div', { class: 'card mpanel' });
   if (S.day < 0) {
-    add(panel, [h('h2', null, '全程'), h('p', { class: 'small muted' }, days.length + ' 天・約 ' + kmTxt(tripKm(days))),
-      h('ol', { class: 'list mlist' }, days.map((d, i) => h('li', null, h('span', { class: 'dot' }, i + 1),
-        h('button', { type: 'button', class: 'plainbtn grow', onclick: () => pick(i) }, h('span', { class: 'ell', style: 'display:block' }, d.title || '未命名'),
-          h('span', { class: 'tiny muted' }, D.md(T.dayDate(i)) + ((d.route && d.route.km) ? '・' + kmTxt(d.route.km) : '') + '・' + (d.stops || []).length + ' 個景點')))))]);
+    const min = days.reduce((a, d) => a + ((d.route && +d.route.min) || 0), 0);
+    add(panel, [h('h2', { class: 'sr' }, '全程'),
+      h('div', { class: 'mstats' },
+        h('span', null, ic('route', 16), kmTxt(tripKm(days))),
+        min ? h('span', null, ic('car', 16), h('span', { class: 'sr' }, '駕駛約'), min >= 90 ? Math.round(min / 60) + ' 小時' : dur(min)) : null,
+        h('span', null, ic('cal', 16), days.length + ' 天')),
+      h('ol', { class: 'list mdays' }, days.map((d, i) => { const n = (d.stops || []).length;
+        return h('li', null, h('button', { type: 'button', class: 'plainbtn mrow', onclick: () => pick(i) }, dayBadge(i, 28),
+          h('span', { class: 'grow', style: 'min-width:0' }, h('b', { class: 'ell', style: 'display:block' }, d.title || '未命名'),
+            h('span', { class: 'msub' }, h('span', null, D.short(T.dayDate(i))), h('span', { class: 'mcnt', style: '--dc:' + dayC(i) }, ic('pin', 13), n, h('span', { class: 'sr' }, ' 個景點')))),
+          ic('chevr', 18))); }))]);
   } else {
     const d = days[S.day], pl = dayPlan(days, S.day);
     const nums = stopNums(d.stops);
-    const row = (p, dot, kind, props) => h('li', null, dot,
-      h('button', { type: 'button', class: 'plainbtn grow', disabled: !hasXY(p), onclick: () => mapFly(p, props) }, h('span', { class: 'ell', style: 'display:block' }, p.name), h('span', { class: 'tiny muted' }, kind)),
-      canNav(p) ? h('a', { class: 'small', href: MB.navUrl(p), target: '_blank', rel: 'noopener' }, '導航') : h('span', { class: 'tiny muted' }, '未定位'));
-    const dt = (cls, t) => h('span', { class: 'dot ' + cls, 'aria-hidden': 'true' }, t);
+    const row = (p, tm, kind, extra, props) => h('li', { class: 'it ' + kind[1] }, h('span', { class: 'tm' }, tm),
+      h('span', { class: 'ki', role: 'img', 'aria-label': kind[2], title: kind[2] }, kind[0]),
+      h('button', { type: 'button', class: 'plainbtn grow nm', disabled: !hasXY(p), title: hasXY(p) ? '在地圖上顯示' : '未定位', onclick: () => mapFly(p, props) }, h('span', { class: 'ell', style: 'display:block' }, p.name)),
+      extra,
+      canNav(p) ? h('a', { class: 'btn icon navbtn', href: MB.navUrl(p), target: '_blank', rel: 'noopener', 'aria-label': '導航到「' + p.name + '」', title: '導航' }, ic('nav', 17))
+        : h('span', { class: 'tagic c-gray', role: 'img', 'aria-label': '未定位', title: '未定位' }, ic('alert', 16)));
     const items = [];
     for (const x of pl.seq) {
-      if (x.type === 'start') items.push(row(x.p, dt('from', '起'), (d.from ? '出發地點' : '前一晚住宿') + '・' + hm(x.arr), { d: S.day, kind: 'from', name: x.p.name, nav: x.p.nav }));
-      else if (x.type === 'stay') items.push(row(x.p, dt('stay', '宿'), '住宿・約 ' + hm(x.arr) + ' 抵達', { d: S.day, kind: 'stay', name: x.p.name, nav: x.p.nav }));
-      else items.push(row(x.p, stopDot(x.p, nums[x.p.id]), hm(x.arr) + (x.p.dur ? '・停留 ' + dur(x.p.dur) : '') + (TAGS[x.p.tag] ? '・' + TAGS[x.p.tag][0] : ''), { d: S.day, k: x.k, n: nums[x.p.id], kind: 'stop', tag: x.p.tag || '', name: x.p.name, nav: x.p.nav }));
+      if (x.type === 'start') items.push(row(x.p, hm(x.arr), [ic('flag', 16), 'from', d.from ? '出發地點' : '前一晚住宿'], null, { d: S.day, kind: 'from', name: x.p.name, nav: x.p.nav }));
+      else if (x.type === 'stay') items.push(row(x.p, hm(x.arr), [ic('house', 16), 'stay', '住宿'], null, { d: S.day, kind: 'stay', name: x.p.name, nav: x.p.nav }));
+      else items.push(row(x.p, hm(x.arr), [stopDot(x.p, nums[x.p.id]), 'stop', '第 ' + nums[x.p.id] + ' 站'], x.p.tag === 'need' ? tagEl('need') : null,
+        { d: S.day, k: x.k, n: nums[x.p.id], kind: 'stop', tag: x.p.tag || '', name: x.p.name, nav: x.p.nav }));
     }
-    add(panel, [h('div', { class: 'row between' }, h('h2', null, '第 ' + (S.day + 1) + ' 天・' + (d.title || '未命名')), h('a', { class: 'small', href: '#/t/' + id + '/itinerary/' + (S.day + 1) }, '行程')),
-      h('p', { class: 'small muted' }, D.md(T.dayDate(S.day)) + D.wd(T.dayDate(S.day)) + (pl.fresh ? '・' + kmTxt(pl.km) + '・' + dur(pl.min) : '')),
-      items.length ? h('ol', { class: 'list mlist' }, items) : h('p', { class: 'empty' }, '這一天未有地點。')]);
+    add(panel, [h('div', { class: 'row mhead' }, dayBadge(S.day, 28), h('h2', { class: 'grow ell' }, h('span', { class: 'sr' }, '第 ' + (S.day + 1) + ' 天・'), d.title || '未命名'),
+        h('a', { class: 'btn ghost icon', href: '#/t/' + id + '/itinerary/' + (S.day + 1), 'aria-label': '開啟第 ' + (S.day + 1) + ' 天行程', title: '開啟行程' }, ic('list', 19))),
+      h('div', { class: 'mstats' }, h('span', null, ic('cal', 16), D.short(T.dayDate(S.day)) + D.wd(T.dayDate(S.day))),
+        pl.fresh ? h('span', null, ic('route', 16), kmTxt(pl.km)) : null, pl.fresh ? h('span', null, ic('car', 16), dur(pl.min).replace('分鐘', '分')) : null),
+      items.length ? h('ol', { class: 'list mlist2 d' + ((S.day % 9) + 1) }, items) : h('p', { class: 'empty' }, '這一天未有地點。')]);
   }
   /* search & add */
-  const q = h('input', { class: 'in grow', type: 'search', value: S.q, placeholder: '例如 Hvítserkur、油站、超市', 'aria-label': '搜尋地點', oninput: e => { S.q = e.target.value; } });
+  const q = h('input', { class: 'in grow', type: 'search', value: S.q, placeholder: '例如 Hvítserkur、油站', 'aria-label': '搜尋地點', oninput: e => { S.q = e.target.value; } });
   const go = async e => {
     e.preventDefault();
     if (!S.q.trim() || S.busy) return;
@@ -2460,19 +2494,19 @@ PAGES.map = page => {
     T.update('day', d.id, { stops: (d.stops || []).concat([Object.assign({ id: uid(), name: r.name, lon: r.lon, lat: r.lat, dur: 60, tag: '', note: '', done: false }, r.nav ? { nav: r.nav } : {})]) });
     toast('已把「' + r.name + '」加入第 ' + (di + 1) + ' 天');
   };
-  const sbox = h('div', { class: 'card col', style: 'gap:6px' }, h('h2', null, '搜尋並加入地點'),
-    h('form', { class: 'row', onsubmit: go }, q, h('button', { type: 'submit', class: 'btn', disabled: S.busy }, S.busy ? '搜尋中…' : '搜尋地點')),
+  const sbox = h('div', { class: 'card col msearch' }, h('h2', { class: 'sr' }, '搜尋並加入地點'),
+    h('form', { class: 'row', onsubmit: go }, h('label', { class: 'sinp grow' }, ic('search', 18), q), h('button', { type: 'submit', class: 'btn', disabled: S.busy }, S.busy ? '搜尋中…' : '搜尋地點')),
     S.serr ? h('p', { class: 'err small' }, S.serr) : null,
     S.res ? (S.res.length ? [
       ed && days.length ? h('label', { class: 'row small' }, '加入到', h('select', { class: 'in sm', onchange: e => { S.addDay = +e.target.value; } }, days.map((d, i) => h('option', { value: i, selected: i === +S.addDay }, '第 ' + (i + 1) + ' 天' + (d.title ? '・' + d.title : ''))))) : null,
       h('ul', { class: 'list results' }, S.res.map(r => h('li', null,
         h('button', { type: 'button', class: 'plainbtn grow', onclick: () => mapFly(r, { kind: 'srch', name: r.name, nav: r.nav }) }, h('b', { class: 'ell', style: 'display:block' }, r.name), h('span', { class: 'tiny muted ell', style: 'display:block' }, r.addr || r.kind || '')),
-        ed && days.length ? h('button', { type: 'button', class: 'btn sm pri', onclick: () => addTo(r) }, '加入') : null))),
-      h('button', { type: 'button', class: 'btn link sm', style: 'align-self:flex-start', onclick: () => { S.res = null; App.render(); } }, '清除結果')
-    ] : h('p', { class: 'small muted' }, '找不到地點，可改用其他關鍵字。')) : h('p', { class: 'small muted' }, ed ? '搜尋結果可直接加入任何一天的行程。' : '搜尋結果會在地圖上以紫色顯示。'));
+        ed && days.length ? h('button', { type: 'button', class: 'btn sm pri', onclick: () => addTo(r) }, ic('plus', 15), '加入') : null))),
+      h('button', { type: 'button', class: 'btn link sm', style: 'align-self:flex-start', onclick: () => { S.res = null; App.render(); } }, ic('x', 15), '清除結果')
+    ] : h('p', { class: 'small muted' }, '找不到地點，可改用其他關鍵字。')) : null);
   const legend = h('div', { class: 'row wrap small legend' },
-    [['stop', '景點'], ['need', '須預約'], ['opt', '可選'], ['stay', '住宿'], ['from', '出發地點']].map(([k, l]) => h('span', { class: 'row', style: 'gap:5px' }, h('i', { class: 'lgdot', style: 'background:' + MCOL[k] }), l)));
-  page.append(h('div', { class: 'split mapsplit' }, h('div', { class: 'main' }, box), h('aside', { class: 'aside' }, panel, sbox, legend)));
+    [['pin', 'stop', '景點'], ['ticket', 'need', '須預約'], ['q', 'opt', '可選'], ['house', 'stay', '住宿'], ['flag', 'from', '出發']].map(([n, k, l]) => h('span', { class: 'row lg ' + k }, ic(n, 15), l)));
+  page.append(h('div', { class: 'split mapsplit' }, h('div', { class: 'main' }, box), h('aside', { class: 'aside' }, sbox, panel, legend)));
   if (S.map) { requestAnimationFrame(() => { S.map.resize(); mapUpdate(); }); }
   else if (!S.err) mapInit();
 };
