@@ -248,6 +248,19 @@ Built (src/app/p_plan.js, plan.css, app.css):
   touch (CDP) reorder, column alignment desktop + phone, edit sheet nav + move day). ALL PASSED 2026-12-08.
 - Deployed: main = 18012b6; https://tripfreerider.vercel.app serves app.4685c72929.js / app.12ec25fa5a.css (checked 2026-12-08).
 
+## Next request (2026-12-08, after the redesign went live) — PREVIEW SENT, PENDING APPROVAL
+User: 「太多文字 睇下有冇地方可以用icon代替 比preview我」.
+Preview = same design canvas (461c4595-38ea-4c5b-8899-c185a71ccdd9), row 「行程頁・少字版」: artboards 11 ItinPhoneLite
+(phone, whole page), 12 AddLite (加入行程 sheet, interactive), 13 ItinDeskLite (desktop), plus a sticky listing the changes:
+1 導航 / 已去 → icon-only buttons (title + aria-label); 2 pen moves next to the name, tapping the name opens 修改;
+3 「停留 X」→ stopwatch icon + X, legs drop 「駕駛」; 4 drop 出發地點/住宿/出發/抵達 labels (flag / house dots);
+5 drop 「未設地點，不計車程」 and the 用餐 tag; 6 four stat boxes → one strip (clock 08:00–20:27 ✎ | car | route km);
+7 drop the page subtitle, 日曆檢視 / 列印 → icons; 8 drop the totals line, 整天操作 → 「⋯」 next to the title;
+9 map card caption → corner expand icon, hide 當日待辦 when empty, drop the 須預約 card hint;
+10 phone FAB → round 「＋」; 11 sheet field labels → leading icons, category chips get icons, hints dropped,
+「在 Google 地圖試開」→ icon inside the 導航地址 box. Kept as text: 須預約, desktop 加入行程, 搜尋地點, dates, times, names.
+Build only after the user approves (they may pick items).
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
