@@ -64,6 +64,7 @@ const IC = {
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
   expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+  shrink: 'M4 14h6v6M3 21l7-7M20 10h-6V4M21 3l-7 7',
   ext: 'M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5',
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z',
   flag: 'M5 21V4M5 4h12l-2.5 4L17 12H5',
@@ -334,7 +335,7 @@ const narrow = () => window.matchMedia('(max-width: 860px)').matches;
 function modal(title, body, actions, focusFirst) {
   const prev = document.activeElement;
   const close = () => { bg.remove(); document.removeEventListener('keydown', esc); if (prev && prev.focus) prev.focus(); };
-  const esc = e => { if (e.key === 'Escape') close(); };
+  const esc = e => { if (e.key === 'Escape' && bg === [...document.querySelectorAll('.modal-bg')].pop()) close(); };
   const tt = Array.isArray(title) ? title : null, text = tt ? tt[2] : title;     // title: text, or [icon, colour, text]
   const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': text, tabindex: '-1' },
     h('h2', { class: tt ? 'mh' : null }, tt ? [tile(tt[0], tt[1], 34), h('span', null, text)] : text), body,

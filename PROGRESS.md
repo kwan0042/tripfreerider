@@ -514,6 +514,16 @@ Canvas page `cards` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVU
   Done = green check dot + struck name. Drives = thin line between cards. 「全部展開／全部收合」 (optional).
 - Desktop uses the same cards; expanded details in two columns.
 - If 自己定時間 A is also chosen, 自由時間 becomes a same-height green dashed card.
+- BUILT on claude/v2-planner (2026-12-08), not deployed yet (e2e next):
+  - `dayPlan`: stop `at: 'HH:MM'` (固定時間) -> `x.fixed`, `x.gap` + `x.gapFrom` (空白時間), `x.late`, `x.eta`, `x.legFrom`;
+    `pl.gap` = total. Times more than 12 h before the arrival are read as after midnight (`fixedMin`).
+  - Itinerary page: day card (head, dpill, `dayBar` 全日時間表, red `.latenote`, note), `.itbar` (N 個項目 + 全部展開／收合),
+    `ol.tl2 > li.it-item[data-sid]` with `.it-leg`, optional `.it-gap` (空白時間 + ＋ = `addSheet(i, {after, from, to})`), `.it-card`
+    (`.ich`: grip | `.tm` (em wide) | dot | `button.ibt[aria-expanded]` (name + `.kl` key line) | small `a.navbtn` | chevron;
+    `.ibd` details: `.drow`s + `.iacts` 導航 `a.navfull` / 已去 `.donebtn` / 修改 `.editb`). Open state in `UI.itOpen` by stop id.
+  - 修改行程: `.atrow` 到達時間 (seg2 自動／固定, −15 / `.timeb` (timeSheet) / +15, `.athint` 空白時間 or 遲). Save sets/deletes `at`.
+  - Calendar 時間軸: pinned mark on fixed times (red when late). Print shows the details, hides chevrons/handles.
+  - core: `shrink` icon; Esc closes only the top sheet (time sheet over 修改行程).
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
