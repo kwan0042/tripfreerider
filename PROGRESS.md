@@ -395,6 +395,9 @@ Build order + status (update as each step lands):
      - 5l. [x] 你是誰 / PIN: trip label, 2-column grid of big avatar cards (crown 擁有人 / green key / sparkle = 首次登入),
        dashed 「我是新成員」 card (`.whonew`), footer 擁有人忘記 PIN？ + 使用其他旅程. PIN = 4 boxes over the real input
        (`#w-pin` etc. still fillable) + number pad; on touch screens the input uses inputmode=none so only the pad shows.
+     - 5m. [x] 建立旅程: ‹ 我的旅程, 4-step icon stepper (基本 / 成員 / 密碼 / 復原碼; done = ✓), icon fields (name, country with
+       the ISK tag + sr text 「當地貨幣：…」, ✈ start / 🏠 end dates, wallet currency, car transport), 範本 = 4 icon cards
+       (role=radio; descriptions in ⓘ and tooltips), 成員 step = list + add row, 密碼 step = icon field + PIN boxes.
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done

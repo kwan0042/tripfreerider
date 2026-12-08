@@ -41,6 +41,7 @@ const IC = {
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
   bowl: 'M3 12h18a9 9 0 0 1-18 0zM9 8c0-2 1-3 2-4M13 8c0-2 1-3 2-4',
   box: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8',
+  building: 'M4 21V5l8-3v19M12 21V9l8 3v9M2 21h20M7 8h2M7 12h2M7 16h2M15 14h2M15 17h2',
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
   buoy: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0zM5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6',
   cal: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3v4M16 3v4',
@@ -1330,44 +1331,40 @@ PAGES.create = page => {
   const st = UI.create = UI.create || { step: 1, name: '', dest: '', country: '', lccy: '', start: '', end: '', cur: 'CAD', transport: '自駕', tpl: 'drive', me: LS.get('tfr.name', ''), people: [], pass: '', pin: '', pin2: '', code: '', trip: '' };
   const err = h('p', { class: 'err small', role: 'alert' });
   const bind = (k, a) => h('input', Object.assign({ class: 'in', value: st[k], oninput: e => { st[k] = e.target.value; } }, a || {}));
-  const sel = (k, opts) => h('select', { class: 'in', onchange: e => { st[k] = e.target.value; } }, opts.map(o => Array.isArray(o) ? h('option', { value: o[0], selected: st[k] === o[0] }, o[1]) : o));
+  const sel = (k, opts, label) => h('select', { class: 'in', 'aria-label': label || null, onchange: e => { st[k] = e.target.value; } }, opts.map(o => Array.isArray(o) ? h('option', { value: o[0], selected: st[k] === o[0] }, o[1]) : o));
+  const TPL_IC = { none: ['box', 'gray'], basic: ['idcard', 'violet'], drive: ['car', 'teal'], city: ['building', 'indigo'] };
   let body;
   if (st.step === 1) {
-    body = h('div', { class: 'col' },
-      h('div', { class: 'grid', style: '--min:220px' },
-        field('旅程名稱', bind('name', { placeholder: '例如：冰島環島九日', maxlength: 60 })),
-        field('目的地國家', countryBtn(st.country, c => { st.country = c[0]; st.dest = c[1]; st.lccy = c[4]; App.render(); }, 'c-country'),
-          st.country ? '當地貨幣：' + ccyTxt(st.lccy) + '（自動）' : '選擇後會自動設定當地貨幣。'),
-        field('出發日期', bind('start', { type: 'date' })),
-        field('回程日期', bind('end', { type: 'date' })),
-        field('結算貨幣', sel('cur', ccyOptions(st.cur)), '分帳及預算以此貨幣計算'),
-        field('交通方式', sel('transport', [['自駕', '自駕'], ['公共交通', '公共交通'], ['步行為主', '步行為主'], ['其他', '其他']]))),
-      h('h3', { style: 'margin-top:6px' }, '由範本開始'),
-      h('div', { class: 'grid', style: '--min:180px' }, [['none', '空白', '不加入任何項目']].concat(Object.keys(TEMPLATES).map(k => [k, TEMPLATES[k].label, TEMPLATES[k].desc])).map(([k, l, d]) =>
-        h('label', { class: 'card row top', style: 'cursor:pointer' + (st.tpl === k ? ';border-color:var(--pri);background:var(--priL)' : '') },
-          h('input', { type: 'radio', name: 'tpl', checked: st.tpl === k, onchange: () => { st.tpl = k; App.render(); } }),
-          h('span', null, h('b', null, l), h('span', { class: 'small muted', style: 'display:block' }, d))))),
-      h('p', { class: 'small muted' }, '想參考別人的行程？可到首頁「探索公開行程」直接複製。'));
+    const tipT = [['none', '空白', '不加入任何項目']].concat(Object.keys(TEMPLATES).map(k => [k, TEMPLATES[k].label, TEMPLATES[k].desc]));
+    const tib = infoBtn('範本會預先加入常用的待辦及行李項目：' + tipT.map(t => t[1] + '（' + t[2] + '）').join('；') + '。想參考別人的行程？可到首頁「探索公開行程」直接複製。', '關於範本');
+    body = [h('div', { class: 'card cform' },
+        icoIn('tag', bind('name', { placeholder: '例如：冰島環島九日', maxlength: 60, 'aria-label': '旅程名稱' })),
+        h('div', { class: 'icoin cfield c-teal' }, ic('globe', 18), countryBtn(st.country, c => { st.country = c[0]; st.dest = c[1]; st.lccy = c[4]; App.render(); }, 'c-country'),
+          st.country ? h('span', { class: 'lpick', title: '當地貨幣（自動）' }, h('span', { class: 'tag c-cyan lface' }, st.lccy), h('span', { class: 'sr' }, '當地貨幣：' + ccyTxt(st.lccy) + '（自動）')) : null),
+        h('div', { class: 'cf2' }, icoF('plane', 'blue', bind('start', { type: 'date', 'aria-label': '出發日期' })), icoF('house', 'orange', bind('end', { type: 'date', 'aria-label': '回程日期' }))),
+        h('div', { class: 'cf2' }, icoF('wallet', 'amber', h('select', { class: 'in', 'aria-label': '結算貨幣（分帳及預算）', onchange: e => { st.cur = e.target.value; } }, ccyOptions(st.cur)), true),
+          icoF('car', 'teal', sel('transport', [['自駕', '自駕'], ['公共交通', '公共交通'], ['步行為主', '步行為主'], ['其他', '其他']], '交通方式'), true))),
+      h('div', { class: 'row sechead' }, tile('sparkle', 'orange', 32), h('h2', null, '範本'), tib), tib._tip,
+      h('div', { class: 'tplgrid', role: 'radiogroup', 'aria-label': '範本' }, tipT.map(([k, l, d]) =>
+        h('button', { type: 'button', class: 'card tplc', role: 'radio', 'aria-checked': st.tpl === k ? 'true' : 'false', title: d, onclick: () => { st.tpl = k; App.render(); } },
+          tile(TPL_IC[k] ? TPL_IC[k][0] : 'doc', TPL_IC[k] ? TPL_IC[k][1] : 'gray', 40), h('b', null, l))))];
   } else if (st.step === 2) {
-    const nn = h('input', { class: 'in grow', placeholder: '新增成員名稱', maxlength: 30 });
+    const nn = h('input', { class: 'in', id: 'np', placeholder: '新增同行者名稱', maxlength: 30, 'aria-label': '新增同行者名稱' });
     const addP = () => { const v = nn.value.trim(); if (v && !st.people.includes(v) && v !== st.me) st.people.push(v); App.render(); setTimeout(() => $('#np') && $('#np').focus(), 0); };
-    nn.id = 'np';
     nn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addP(); } });
-    body = h('div', { class: 'col' },
-      field('你的名稱', bind('me', { maxlength: 30, placeholder: '同行者會看到這個名稱' })),
-      h('h3', { style: 'margin-top:6px' }, '同行成員'),
-      h('p', { class: 'small muted' }, '先輸入名稱，方便分配待辦、行李及分帳。建立後可在「成員與設定」為他們開戶，或讓他們以旅程連結及密碼自行加入。'),
-      h('ul', { class: 'list' }, st.people.map(n => h('li', null, avatar(n), h('span', { class: 'grow' }, n),
-        h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { st.people = st.people.filter(x => x !== n); App.render(); } }, '移除')))),
-      h('div', { class: 'row' }, nn, h('button', { type: 'button', class: 'btn', onclick: addP }, '新增')));
+    const pib = infoBtn('先輸入名稱，方便分配待辦、行李及分帳。建立後可在「成員與設定」為他們開戶，或讓他們以旅程連結及密碼自行加入。', '關於同行成員');
+    body = [h('div', { class: 'card cform' }, icoIn('user', bind('me', { maxlength: 30, placeholder: '同行者會看到這個名稱', 'aria-label': '你的名稱' }))),
+      h('div', { class: 'card cform' }, h('div', { class: 'row cardhead' }, tile('users', 'members', 30), h('h2', null, '同行成員'), h('span', { class: 'grow' }), pib), pib._tip,
+        st.people.length ? h('ul', { class: 'list' }, st.people.map(n => h('li', null, avatar(n, 32), h('b', { class: 'grow' }, n),
+          h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '移除 ' + n, title: '移除', onclick: () => { st.people = st.people.filter(x => x !== n); App.render(); } }, ic('x', 17))))) : null,
+        h('div', { class: 'memadd' }, nn, h('button', { type: 'button', class: 'btn icon big', 'aria-label': '新增同行者', title: '新增同行者', onclick: addP }, ic('plus', 20))))];
   } else if (st.step === 3) {
-    const pin = k => bind(k, { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off', class: 'in pin' });
-    body = h('div', { class: 'col' },
-      h('p', { class: 'small muted' }, '旅程密碼用來進入旅程，請連同旅程連結分享給同行者。每位成員另有自己的 4 位數字 PIN，用來確認身份。旅程頁面不會被搜尋器收錄。'),
-      field('旅程密碼（最少 4 個字元）', bind('pass', { type: 'password', autocomplete: 'new-password' })),
-      h('div', { class: 'grid', style: '--min:160px' },
-        field('你的 PIN（4 位數字）', pin('pin'), '只有你知道，登入時使用。'), field('再次輸入 PIN', pin('pin2'))),
-      h('p', { class: 'small muted' }, '你會成為此旅程的擁有人，可以為成員開戶、重設 PIN 及設定權限。'));
+    const pin = (k, label) => { const i = h('input', { class: 'in pin', type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off', value: st[k], 'aria-label': label });
+      const b = pinBoxes(i, label); i.addEventListener('input', () => { st[k] = i.value; }); return b; };
+    const kib = infoBtn('旅程密碼用來進入旅程，請連同旅程連結分享給同行者。每位成員另有自己的 4 位數字 PIN，用來確認身份。你會成為此旅程的擁有人，可以為成員開戶、重設 PIN 及設定權限。旅程頁面不會被搜尋器收錄。', '關於密碼及 PIN');
+    body = [h('div', { class: 'card cform' }, h('div', { class: 'row cardhead' }, tile('lock', 'indigo', 30), h('h2', null, '旅程密碼'), h('span', { class: 'grow' }), kib), kib._tip,
+        icoIn('lock', bind('pass', { type: 'password', autocomplete: 'new-password', placeholder: '最少 4 個字元', 'aria-label': '旅程密碼（最少 4 個字元）' }))),
+      h('div', { class: 'card cform cpins' }, pin('pin', '你的 PIN'), pin('pin2', '再次輸入 PIN'))];
   } else {
     body = recoveryBox(st.code, () => { const id = st.trip; UI.create = null; App.go('#/t/' + id + '/overview'); shareModal(id, true); }, '我已抄低，進入旅程');
   }
@@ -1404,16 +1401,19 @@ PAGES.create = page => {
       App.render();
     } catch (x) { err.textContent = errText(x); btn.disabled = false; }
   };
+  const STEPS = [['tag', '基本'], ['users', '成員'], ['lock', '密碼'], ['buoy', '復原碼']];
   add(page, [
-    topBar(),
-    h('div', { class: 'card col', style: 'max-width:760px;width:100%;margin:8px auto;gap:14px;padding:18px 20px' },
-      h('div', { class: 'row between wrap' }, st.step === 4 ? h('span', { class: 'pill g' }, '旅程已建立') : h('a', { href: '#/' }, '‹ 返回我的旅程'), h('span', { class: 'muted small' }, '步驟 ' + st.step + ' / 4')),
-      h('div', null, h('h1', null, '建立新旅程'), h('p', { class: 'muted' }, '只需填寫基本資料，其餘可於建立後隨時修改。')),
-      h('div', { class: 'steps' }, ['基本資料', '同行成員', '密碼與 PIN', '復原碼'].map((l, i) => h('span', { 'aria-current': st.step === i + 1 ? 'step' : null }, '第 ' + (i + 1) + ' 步 ' + l))),
+    topBar('#/'),
+    h('div', { class: 'col cwrap' },
+      st.step === 4 ? h('span', { class: 'tag c-green', style: 'align-self:flex-start' }, ic('checkc', 13), '旅程已建立') : h('a', { class: 'clink', href: '#/' }, ic('chevl', 15), '我的旅程'),
+      h('h1', null, '建立新旅程'),
+      h('ol', { class: 'stepper' }, STEPS.map(([i, l], k) => h('li', { class: k + 1 < st.step ? 'done' : k + 1 === st.step ? 'cur' : null, 'aria-current': k + 1 === st.step ? 'step' : null },
+        h('span', { class: 'sc', 'aria-hidden': 'true' }, ic(k + 1 < st.step ? 'check' : i, 18)), h('span', { class: 'stl' }, h('span', { class: 'sr' }, '第 ' + (k + 1) + ' 步：'), l, k + 1 < st.step ? h('span', { class: 'sr' }, '（已完成）') : null)))),
       body, err,
-      h('div', { class: 'row between' },
-        st.step > 1 && st.step < 4 ? h('button', { type: 'button', class: 'btn', onclick: () => { st.step--; App.render(); } }, '上一步') : h('span'),
-        st.step === 4 ? h('span') : st.step < 3 ? h('button', { type: 'button', class: 'btn pri', onclick: next }, '下一步') : h('button', { type: 'button', class: 'btn pri', onclick: e => create(e.currentTarget) }, '建立旅程')))
+      st.step === 4 ? null : h('div', { class: 'row cnav' },
+        st.step > 1 ? h('button', { type: 'button', class: 'btn big', onclick: () => { st.step--; App.render(); } }, ic('chevl', 18), '上一步') : null,
+        st.step < 3 ? h('button', { type: 'button', class: 'btn pri big grow', onclick: next }, '下一步', ic('chevr', 18))
+          : h('button', { type: 'button', class: 'btn pri big grow', onclick: e => create(e.currentTarget) }, ic('check', 18), '建立旅程')))
   ]);
 };
 
