@@ -80,15 +80,15 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     const del = [sA.token, NAME]; made.push(del);
     ok(sA.role === 'edit' && sA.owner === '測試甲', 'creator is the owner with edit role (trip ' + trip + ')');
     const meta0 = (await rpc('tfr_sync', { p_token: sA.token, p_since: 0 })).docs.find(d => d.c === 'meta').d;
-    ok(meta0.country === 'IS' && meta0.lccy === 'ISK' && meta0.dest === '冰島' && meta0.cur === 'HKD', 'create: meta stores country IS, local currency ISK, settle currency HKD');
+    ok(meta0.country === 'IS' && meta0.lccy === 'ISK' && meta0.dest === '冰島' && meta0.cur === 'CAD', 'create: meta stores country IS, local currency ISK, settle currency CAD (default)');
     const days0 = (await rpc('tfr_sync', { p_token: sA.token, p_since: 0 })).docs.filter(d => d.c === 'day').length;
     ok(days0 === 3, 'create: the 3 day documents were uploaded before the recovery step');
 
-    /* seed real days + a personal todo + a CAD expense through the API as 甲 */
+    /* seed real days + a personal todo + an HKD expense (trip settles in CAD) through the API as 甲 */
     const days = seedDays();
     for (const id of Object.keys(days)) await rpc('tfr_write', { p_token: sA.token, p_coll: 'day', p_id: id, p_data: days[id], p_mode: 'set' });
     await rpc('tfr_write', { p_token: sA.token, p_coll: 'todo', p_id: 'secret1', p_data: { text: '甲的私人待辦XYZ', scope: 'p', due: '', done: false }, p_mode: 'set' });
-    await rpc('tfr_write', { p_token: sA.token, p_coll: 'exp', p_id: 'e1', p_data: { date: '2027-06-26', item: '租車', cat: '交通', payer: '測試甲', amt: 1000, ccy: 'CAD', rate: 5.6, base: 5600, split: 'all' }, p_mode: 'set' });
+    await rpc('tfr_write', { p_token: sA.token, p_coll: 'exp', p_id: 'e1', p_data: { date: '2027-06-26', item: '租車', cat: '交通', payer: '測試甲', amt: 5600, ccy: 'HKD', rate: 0.17857143, base: 1000, split: 'all' }, p_mode: 'set' });
     await A.evaluate(() => TFR.T.sync()); await settle(A);
 
     /* 2. every trip page renders under the production CSP */
@@ -105,7 +105,7 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     const img = await A.locator('#main img[src*="api.mapbox.com/styles"]').first().getAttribute('src').catch(() => null);
     ok(!!img && img.includes('path-'), 'itinerary uses one Mapbox static image with the route');
     await A.goto(BASE + '#/t/' + trip + '/budget'); await settle(A);
-    ok((await A.locator('#main').innerText()).includes('5,600'), 'CAD expense shown in HKD (HK$5,600)');
+    { const bt = await A.locator('#main').innerText(); ok(bt.includes('CA$1,000') && bt.includes('HK$5,600'), 'HKD expense shown in CAD (CA$1,000, original HK$5,600)'); }
 
     /* navigation link: a searched place keeps name + address so Google opens the same place (search + directions mocked: no Mapbox cost) */
     await A.route(/api\.mapbox\.com\/directions/, r => r.fulfill({ json: { code: 'NoRoute', routes: [] } }));

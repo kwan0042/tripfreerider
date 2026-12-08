@@ -89,7 +89,7 @@ DAYS = [
 def q(s): return "'" + s.replace("'", "''") + "'"
 
 rows = []
-meta = {'name': '冰島環島九日行程', 'dest': '冰島', 'start': '2027-06-26', 'end': '2027-07-04', 'cur': 'HKD',
+meta = {'name': '冰島環島九日行程', 'dest': '冰島', 'start': '2027-06-26', 'end': '2027-07-04', 'cur': 'CAD',
         'transport': '自駕', 'budget': {'total': 0, 'cats': {}}}
 rows.append(('meta', 'trip', meta))
 prev = None

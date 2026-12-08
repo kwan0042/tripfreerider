@@ -289,7 +289,7 @@ User (2026-12-08): 「改做加幣」 (new trips default to CAD) + 「其他全�
 approved with every listed item (incl. the optional 上一日／下一日 buttons). Build all, run the full e2e, deploy to main only
 if everything passes.
 Build order + status (update as each step lands):
-  1. [ ] new trips default to CAD (create form + copy-trip fallback)
+  1. [x] new trips default to CAD (create form + copy-trip fallback; seed + e2e now CAD, e2e expense is HKD→CAD)
   2. [ ] B desktop ‹ › buttons on horizontal strips
   3. [ ] D phone itinerary swipe + 上一日／下一日
   4. [ ] C receipt photos (tfr.files + RPCs + UI)

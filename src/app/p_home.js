@@ -312,7 +312,7 @@ PAGES.join = async (page, [id]) => {
 
 /* ---------- #/new ---------- */
 PAGES.create = page => {
-  const st = UI.create = UI.create || { step: 1, name: '', dest: '', country: '', lccy: '', start: '', end: '', cur: 'HKD', transport: '自駕', tpl: 'drive', me: LS.get('tfr.name', ''), people: [], pass: '', pin: '', pin2: '', code: '', trip: '' };
+  const st = UI.create = UI.create || { step: 1, name: '', dest: '', country: '', lccy: '', start: '', end: '', cur: 'CAD', transport: '自駕', tpl: 'drive', me: LS.get('tfr.name', ''), people: [], pass: '', pin: '', pin2: '', code: '', trip: '' };
   const err = h('p', { class: 'err small', role: 'alert' });
   const bind = (k, a) => h('input', Object.assign({ class: 'in', value: st[k], oninput: e => { st[k] = e.target.value; } }, a || {}));
   const sel = (k, opts) => h('select', { class: 'in', onchange: e => { st[k] = e.target.value; } }, opts.map(o => Array.isArray(o) ? h('option', { value: o[0], selected: st[k] === o[0] }, o[1]) : o));
@@ -476,7 +476,7 @@ function copyPublic(t) {
     const bad = pinCheck(p1, p2); if (bad) { err.textContent = bad; return false; }
     try {
       const end = D.add(sd.value, Math.max(t.days.length, 1) - 1);
-      const meta = { name: nm.value.trim() || t.name || '旅程', dest: t.dest || '', start: sd.value, end, cur: (t.budget && t.budget.cur) || 'HKD', transport: t.transport || '', people: [], budget: { total: 0, cats: {} }, copiedFrom: t.id };
+      const meta = { name: nm.value.trim() || t.name || '旅程', dest: t.dest || '', start: sd.value, end, cur: (t.budget && t.budget.cur) || 'CAD', transport: t.transport || '', people: [], budget: { total: 0, cats: {} }, copiedFrom: t.id };
       const r = await rpc('tfr_create', { p_pass: pw.value, p_name: me.value.trim(), p_pin: p1.value, p_meta: meta });
       LS.set('tfr.name', me.value.trim());
       MY.setSession(r.trip, { token: r.token, name: r.name, role: r.role, owner: r.owner });
