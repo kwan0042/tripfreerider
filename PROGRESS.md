@@ -498,6 +498,20 @@ Generator: session scratchpad `fun/pages_g.py` (not committed).
 - B: 純加行程 gets a 自由時間 category (sun icon, green) — a block with a length; it pushes later stops (Mývatn 18:09).
 - Both can be done together. Build nothing until the user picks.
 
+## Next request (2026-12-08, with a phone screenshot of day 1) — 行程收合卡片 — PREVIEW, PENDING APPROVAL
+User: 「行程頁太多每個地點detail 將佢變成收合card 按一下展開睇多D detail, 圖中字又比野cover左 將每一格變成card
+但未展開要統一h 同只show 重點資訊 btn 細小小 比左preview我睇先」
+Canvas page `cards` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma — CardP1 (all collapsed), CardP2
+(Blue Lagoon open), CardP3 (360 wide, system text 130%), CardD1 (desktop). Generator: scratchpad `fun/pages_h.py`.
+- Bug seen in the screenshot: the phone time column is a fixed 44px (`.tl2 --cols`), so with a larger system text size
+  (or a wider font) 「10:00」 runs under the dot. The card design sizes the time column in em (min-width ~3.2em).
+- Collapsed card, same height for all (~64px): grip · start/end time · dot · name (1 line) + key line (須預約／已預約 tag,
+  停留時間; items that do not fit drop out whole) · small 導航 icon (34px) · chevron. Tap anywhere to expand.
+- Expanded: time range + length, 須預約 + 已預約 button, 備註, 地址 (未設地點 for meals); buttons 導航 / 已去 / 修改.
+  Done = green check dot + struck name. Drives = thin line between cards. 「全部展開／全部收合」 (optional).
+- Desktop uses the same cards; expanded details in two columns.
+- If 自己定時間 A is also chosen, 自由時間 becomes a same-height green dashed card.
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
