@@ -299,11 +299,12 @@ Build order + status (update as each step lands):
      (「左右滑動可以切換日子」, 知道了) until LS `tfr.swipeHint` is set (set by 知道了, the first swipe or a 上一日／下一日 tap).
      Phone only (≤860px); reduced motion skips the slide.
   4. [ ] C receipt photos (tfr.files + RPCs + UI)
-     - 4a. migration written: `supabase/migrations/20261211000000_tfr_files.sql` (tfr.files, tfr_file_put/get/del; edit role
-       for put/del; 600 KB per photo, 150 MB / 1000 files per trip; magic-byte check; put also drops this trip's
-       unreferenced photos older than a day). NOT YET CONFIRMED APPLIED: the Supabase MCP apply_migration asked the user a
-       question that timed out (2026-12-08). Next: check `select to_regclass('tfr.files')`, apply if missing (user must
-       approve the prompt), run get_advisors(security), then build the UI.
+     - 4a. [x] migration `supabase/migrations/20261211000000_tfr_files.sql` APPLIED 2026-12-08 (tfr.files, tfr_file_put/get/del;
+       edit role for put/del, any member can get; 600 KB per photo, 150 MB / 1000 files per trip; magic-byte check;
+       put also drops this trip's unreferenced photos older than a day). RPC tests on two throwaway trips: 15/15 pass
+       (other trip refused, view role read-only, bad token, bad bytes/mime/base64, size cap), tfr_delete removes the
+       trip's files. Security advisors: only the usual token-gated SECURITY DEFINER / RLS-no-policy notices.
+     - 4b. [ ] UI: services API, editExp photo row, list thumbnails, viewer, desktop drop zone, e2e
   5. [ ] 全站・少字多彩 (section colours as CSS variables first, then page by page)
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
