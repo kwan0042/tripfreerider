@@ -284,6 +284,46 @@ Icons: 24-viewBox stroke icons (stroke 2, round caps); the paths are inline in t
 artifact's read_file). The Python generator that wrote the artboards lived in the session scratchpad and is NOT committed.
 Build only after the user approves; then run the full e2e (throwaway trips, tfr_delete) and deploy to main only if all pass.
 
+## Next requests (2026-12-08, while reviewing 全站・少字多彩) — PREVIEWS SENT, PENDING APPROVAL
+Same design canvas, two new pages plus one change on page 「全站・少字多彩」. Generator: session scratchpad (not committed);
+the artboards are in the artifact (`project/MyColor*.dc.html`, `project/Rcpt*.dc.html`, `project/FunItinD.dc.html`).
+
+### A. 「唔同user可以自己揀icon色」 → page 「每人自選顏色」 (id `mycolor`, the canvas opens here)
+- 我的顏色 screen (phone boards MyColorP1–P3 are interactive: Play to try). Opened from your own avatar (top bar / sidebar)
+  or 更多 → 成員與設定 → 我的顏色. Desktop: a 我的顏色 card on 成員與設定 (MyColorMembersD).
+- 頭像 colour: each member picks it; everyone sees it (members list, feed, payer). 12 swatches:
+  藍 #1D6FB0, 湖藍 #0E6F8E, 青綠 #0F7C78, 綠 #2F7D4F, 橄欖綠 #5E6E14 (tint #EDF2D9, text #4A5710), 金黃 #9A6A00, 橙 #B4530A,
+  啡 #8A5A2B (tint #F5EADF, text #6E4720), 玫紅 #B3306B, 紫 #6B4FA0, 靛藍 #4250A8, 灰 #59646D. Red is left out (= 須預約 / warnings).
+  White initials ≥4.7:1 on all of them.
+- 圖示 colours: only change your own screen. 繽紛 (default, section colours above) / 單色 (every section and category icon
+  in one colour, defaults to your avatar colour) / 自訂 (a colour per section, 9 sections). 還原預設 resets.
+  Never themed: day colours, red 須預約, the synced green, blue primary buttons.
+- Row 2 shows one overview as 陳大文 (繽紛), 陳太 (單色・青綠) and 何美玲 (自訂) see it, plus 陳太's desktop.
+- Data (when built): avatar colour must be visible to all → store on the member (e.g. `members.color`, set by the member
+  through an RPC); icon theme `{mode, mono, custom}` saved with the member too so it follows them to other devices.
+  App: section colours become CSS variables per section, set from the theme at startup.
+
+### B. 「md以上加加左右btn 因為冇人會用電腦y-scroll」 (screenshot: 行程・桌面 day chips cut off)
+- Desktop (≥ md): every horizontally scrolling row gets ‹ › buttons (44 px) at its ends; a button is disabled at its end
+  and both are hidden when everything fits; they scroll by ~80 % of the visible width. Phones keep swiping.
+  Shown on FunItinD (day chips). In the app: one generic helper for all horizontal strips; scroll the selected chip into view.
+
+### C. 「我想用gemini ai api 讀recipt/pdf 填 支出 另外可以upload 收據相」 → page 「收據 AI 入數」 (id `receipt`)
+- 新增支出: 影收據 (camera) / 上載 (photo or PDF) at the top; manual entry unchanged. Gemini reads 日期, 項目, 金額, 貨幣,
+  類別 and fills them; AI-filled fields carry a violet sparkle (「AI 讀取，請核對」); 付款人 = me, 分攤 = 全團 by default.
+  States: empty (RcptP1), reading with skeleton fields (RcptP2), filled to check (RcptP3); if reading fails keep the
+  receipt attached and fill by hand. Expense rows show a mini receipt / PDF thumbnail that opens it (RcptP4).
+  Desktop: two-column dialog, drop zone 「拖放收據到這裡」 (RcptD1) and receipt + filled form (RcptD2).
+  Receipts never appear in the public view.
+- Plan (needs the user's OK): Supabase Edge Function (NOT a Vercel function; free tier) holds the Gemini key, checks the
+  member's session token like the RPCs, stores the file in a private Supabase Storage bucket and calls Gemini with a JSON
+  schema (date, merchant, total, currency, category); signed URLs to view receipts. Photos are resized in the browser
+  (~1600 px JPEG, ~300 KB) before upload. Expense doc gets `rcpt: {path, type: 'img'|'pdf'}`.
+  The user creates the key in Google AI Studio and adds it themselves as Supabase Edge Function secret `GEMINI_API_KEY`
+  (never in the repo or the chat). Model: a current Gemini Flash (docs list gemini-3.8-flash as of 2026-12; check at build).
+  Privacy: on the free tier Google may use uploaded content to improve its products; not with billing enabled
+  (ai.google.dev/gemini-api/terms). CSP must allow the Supabase storage URLs for images.
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
