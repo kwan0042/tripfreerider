@@ -340,3 +340,28 @@ body.dragging-now, body.dragging-now * { user-select: none; -webkit-user-select:
 .daytab .dbadge { display: inline-flex; font-size: 12px; }
 @media (max-width: 860px) { .dpill { gap: 7px; padding: 4px 6px 4px 10px; } .dpill .pen { margin-left: -6px; } }
 @media (max-width: 860px) { .dpill { gap: 8px; } .dpill .psep { display: none; } .dpill .pen { width: 28px; height: 28px; min-width: 28px; } }
+
+/* ---------- 加入行程 / 修改行程 sheets (colour redesign) ---------- */
+.modal { position: relative; }
+.modal > h2.mh { display: flex; align-items: center; gap: 10px; padding-right: 44px; font-size: 18px; }
+.modal > .mclose { position: absolute; right: 12px; top: 14px; width: 40px; height: 40px; }
+.irow { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; }
+.irow > .iic { display: inline-flex; justify-content: center; padding-top: 11px; color: var(--mut); }
+.irow > .ibody { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.irow > .ibody > small { font-size: 12px; }
+.itemsheet .qgrid.cat { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.itemsheet .qgrid .chip.catc { display: inline-flex; align-items: center; height: 50px; justify-content: flex-start; gap: 8px; padding: 0 8px; border-radius: 14px; font-size: 14px; font-weight: 700; color: var(--ink); }
+.itemsheet .qgrid .chip.catc.on, .itemsheet .qgrid .chip.catc[aria-pressed=true] { border: 2px solid var(--c); background: var(--t); color: var(--x); }
+.itemsheet .qgrid .chip.catc.on .tile { background: var(--c); color: #fff; }
+.itemsheet .qgrid.book { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.itemsheet .qgrid.book .chip { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.itemsheet .qgrid.book .chip[class*=" c-"] > svg { color: var(--c); }
+.itemsheet .qgrid .chip.on:not(.catc), .itemsheet .qgrid .chip[aria-pressed=true]:not(.catc) { border-color: var(--ink); background: var(--ink); color: #fff; }
+.itemsheet .qgrid.book .chip.on > svg { color: #fff; }
+.itemsheet .stepper .btn.icon { width: 44px; height: 44px; }
+.itemsheet .stepv { display: flex; align-items: center; height: 44px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 10px; font-size: 16px; text-align: left; }
+.modal:has(.itemsheet) > .row.end .btn { height: 48px; min-width: 110px; justify-content: center; gap: 6px; }
+@media (max-width: 860px) {
+  .modal:has(.itemsheet) > .row.end > .btn:not(.danger) { flex: 1 1 0; }
+  .modal:has(.itemsheet) > .row.end > .btn.pri { flex: 2 1 0; }
+}

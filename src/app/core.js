@@ -314,11 +314,13 @@ function modal(title, body, actions, focusFirst) {
   const prev = document.activeElement;
   const close = () => { bg.remove(); document.removeEventListener('keydown', esc); if (prev && prev.focus) prev.focus(); };
   const esc = e => { if (e.key === 'Escape') close(); };
-  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' },
-    h('h2', null, title), body,
+  const tt = Array.isArray(title) ? title : null, text = tt ? tt[2] : title;     // title: text, or [icon, colour, text]
+  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': text, tabindex: '-1' },
+    h('h2', { class: tt ? 'mh' : null }, tt ? [tile(tt[0], tt[1], 34), h('span', null, text)] : text), body,
     h('div', { class: 'row end', style: 'margin-top:14px' }, (actions || []).map(a => h('button', {
       type: 'button', class: 'btn ' + (a.cls || ''), onclick: async () => { if (a.fn && (await a.fn()) === false) return; close(); }
-    }, a.label))));
+    }, a.label))),
+    tt ? h('button', { type: 'button', class: 'btn ghost icon mclose', 'aria-label': '關閉', title: '關閉', onclick: () => close() }, ic('x', 20)) : null);
   const bg = h('div', { class: 'modal-bg', onclick: e => { if (e.target === bg) close(); } }, box);
   document.body.append(bg);
   document.addEventListener('keydown', esc);

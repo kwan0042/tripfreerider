@@ -435,7 +435,7 @@ PAGES.create = page => {
     h('div', { class: 'col cwrap' },
       st.step === 4 ? h('span', { class: 'tag c-green', style: 'align-self:flex-start' }, ic('checkc', 13), '旅程已建立') : h('a', { class: 'clink', href: '#/' }, ic('chevl', 15), '我的旅程'),
       h('h1', null, '建立新旅程'),
-      h('ol', { class: 'stepper' }, STEPS.map(([i, l], k) => h('li', { class: k + 1 < st.step ? 'done' : k + 1 === st.step ? 'cur' : null, 'aria-current': k + 1 === st.step ? 'step' : null },
+      h('ol', { class: 'cstep' }, STEPS.map(([i, l], k) => h('li', { class: k + 1 < st.step ? 'done' : k + 1 === st.step ? 'cur' : null, 'aria-current': k + 1 === st.step ? 'step' : null },
         h('span', { class: 'sc', 'aria-hidden': 'true' }, ic(k + 1 < st.step ? 'check' : i, 18)), h('span', { class: 'stl' }, h('span', { class: 'sr' }, '第 ' + (k + 1) + ' 步：'), l, k + 1 < st.step ? h('span', { class: 'sr' }, '（已完成）') : null)))),
       body, err,
       st.step === 4 ? null : h('div', { class: 'row cnav' },

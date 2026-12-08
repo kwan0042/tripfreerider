@@ -355,14 +355,14 @@ header.top .tback { margin-left: -8px; }
 .cwrap > h1 { font-size: 26px; }
 .cwrap > .err:empty { display: none; }
 .clink { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font-size: 13px; font-weight: 600; text-decoration: none; }
-.stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
-.stepper li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--mut); }
-.stepper li + li::before { content: ''; position: absolute; top: 21px; right: calc(50% + 24px); left: calc(-50% + 24px); height: 2px; background: var(--line2); }
-.stepper li.done + li::before, .stepper li.done::before { background: var(--pri); }
-.stepper .sc { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line2); background: var(--card); color: var(--ink2); }
-.stepper li.cur .sc { border-color: var(--pri); background: var(--pri); color: #fff; }
-.stepper li.done .sc { border-color: var(--pri); color: var(--pri); }
-.stepper li.cur, .stepper li.done { color: var(--pri2); }
+.cstep { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
+.cstep li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--mut); }
+.cstep li + li::before { content: ''; position: absolute; top: 21px; right: calc(50% + 24px); left: calc(-50% + 24px); height: 2px; background: var(--line2); }
+.cstep li.done + li::before, .cstep li.done::before { background: var(--pri); }
+.cstep .sc { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line2); background: var(--card); color: var(--ink2); }
+.cstep li.cur .sc { border-color: var(--pri); background: var(--pri); color: #fff; }
+.cstep li.done .sc { border-color: var(--pri); color: var(--pri); }
+.cstep li.cur, .cstep li.done { color: var(--pri2); }
 .cform { display: flex; flex-direction: column; gap: 10px; }
 .cform > .cardhead { margin-bottom: 0; }
 .cf2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
@@ -381,8 +381,8 @@ header.top .tback { margin-left: -8px; }
   .tplgrid { gap: 8px; }
   .tplc { min-height: 84px; padding: 10px 4px; }
   .tplc b { font-size: 13px; }
-  .stepper .sc { width: 40px; height: 40px; }
-  .stepper li + li::before { top: 19px; right: calc(50% + 22px); left: calc(-50% + 22px); }
+  .cstep .sc { width: 40px; height: 40px; }
+  .cstep li + li::before { top: 19px; right: calc(50% + 22px); left: calc(-50% + 22px); }
 }
 
 /* tripfreerider v2 — planning pages: overview, itinerary, calendar, map (same tokens as app.css) */
@@ -727,6 +727,31 @@ body.dragging-now, body.dragging-now * { user-select: none; -webkit-user-select:
 .daytab .dbadge { display: inline-flex; font-size: 12px; }
 @media (max-width: 860px) { .dpill { gap: 7px; padding: 4px 6px 4px 10px; } .dpill .pen { margin-left: -6px; } }
 @media (max-width: 860px) { .dpill { gap: 8px; } .dpill .psep { display: none; } .dpill .pen { width: 28px; height: 28px; min-width: 28px; } }
+
+/* ---------- 加入行程 / 修改行程 sheets (colour redesign) ---------- */
+.modal { position: relative; }
+.modal > h2.mh { display: flex; align-items: center; gap: 10px; padding-right: 44px; font-size: 18px; }
+.modal > .mclose { position: absolute; right: 12px; top: 14px; width: 40px; height: 40px; }
+.irow { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; }
+.irow > .iic { display: inline-flex; justify-content: center; padding-top: 11px; color: var(--mut); }
+.irow > .ibody { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.irow > .ibody > small { font-size: 12px; }
+.itemsheet .qgrid.cat { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.itemsheet .qgrid .chip.catc { display: inline-flex; align-items: center; height: 50px; justify-content: flex-start; gap: 8px; padding: 0 8px; border-radius: 14px; font-size: 14px; font-weight: 700; color: var(--ink); }
+.itemsheet .qgrid .chip.catc.on, .itemsheet .qgrid .chip.catc[aria-pressed=true] { border: 2px solid var(--c); background: var(--t); color: var(--x); }
+.itemsheet .qgrid .chip.catc.on .tile { background: var(--c); color: #fff; }
+.itemsheet .qgrid.book { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.itemsheet .qgrid.book .chip { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.itemsheet .qgrid.book .chip[class*=" c-"] > svg { color: var(--c); }
+.itemsheet .qgrid .chip.on:not(.catc), .itemsheet .qgrid .chip[aria-pressed=true]:not(.catc) { border-color: var(--ink); background: var(--ink); color: #fff; }
+.itemsheet .qgrid.book .chip.on > svg { color: #fff; }
+.itemsheet .stepper .btn.icon { width: 44px; height: 44px; }
+.itemsheet .stepv { display: flex; align-items: center; height: 44px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 10px; font-size: 16px; text-align: left; }
+.modal:has(.itemsheet) > .row.end .btn { height: 48px; min-width: 110px; justify-content: center; gap: 6px; }
+@media (max-width: 860px) {
+  .modal:has(.itemsheet) > .row.end > .btn:not(.danger) { flex: 1 1 0; }
+  .modal:has(.itemsheet) > .row.end > .btn.pri { flex: 2 1 0; }
+}
 
 /* tripfreerider v2 — preparation & sharing pages (checklist, packing, budget, info, members). Uses the tokens from app.css. */
 

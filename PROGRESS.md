@@ -398,6 +398,12 @@ Build order + status (update as each step lands):
      - 5m. [x] 建立旅程: ‹ 我的旅程, 4-step icon stepper (基本 / 成員 / 密碼 / 復原碼; done = ✓), icon fields (name, country with
        the ISK tag + sr text 「當地貨幣：…」, ✈ start / 🏠 end dates, wallet currency, car transport), 範本 = 4 icon cards
        (role=radio; descriptions in ⓘ and tooltips), 成員 step = list + add row, 密碼 step = icon field + PIN boxes.
+     - 5n. [x] 加入行程 / 修改行程 sheets: `modal()` takes `[icon, colour, title]` for a tile title + × close (only those
+       sheets get the ×). Rows have an icon instead of a label (`irow`: role=group + aria-label = the old label):
+       tag 名稱, pin 地點, watch 停留時間 (− value + and the quick chips), ticket 預約 (chips with icons; 「可選」), list 放在,
+       doc 備註, cal 日子. 純加行程 categories = 3×2 tiles (早餐 coffee, 午餐 fork, 晚餐 bowl, 休息 sofa, 購物 bag, 其他 box).
+       Phone footer: 取消 ⅓ + 「＋ 加入行程」 ⅔. The create page's stepper class is `.cstep` (`.stepper` = the duration row).
+  - Step 5 done: every page has the colour redesign.
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done
