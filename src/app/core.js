@@ -141,6 +141,8 @@ const secOf = k => SECC[k] || k;
 /* one colour per day (day chips, calendar, map routes); no red / orange: those mean 須預約 / 住宿 */
 const DAYC = ['#1D6FB0', '#0F7C78', '#6B4FA0', '#B3306B', '#2F7D4F', '#4250A8', '#8A6200', '#0E6F8E', '#8A5A2B'];
 const dayC = i => DAYC[((i % 9) + 9) % 9];
+/* round day number in the day colour (decoration: give the surrounding control its own name) */
+const dayBadge = (j, size) => h('span', { class: 'dbadge d' + ((j % 9) + 1), style: size ? 'width:' + size + 'px;height:' + size + 'px' : null, 'aria-hidden': 'true' }, j + 1);
 /* coloured icon tile; label makes it an image with a name, otherwise it is decoration */
 function tile(name, sec, size = 36, label, solid) {
   const t = h('span', { class: 'tile c-' + secOf(sec) + (solid ? ' solid' : ''), style: 'width:' + size + 'px;height:' + size + 'px;border-radius:' + Math.round(size * 0.32) + 'px' }, ic(name, Math.round(size * 0.55)));
@@ -554,7 +556,7 @@ const App = {
       const page = h('div', { class: 'page page-' + r.name });
       main.append(page);
       /* phones: 準備 pages share one segment; 更多 pages get a way back */
-      if (['checklist', 'packing', 'budget'].includes(r.name)) page.append(h('nav', { class: 'seg mobonly prepseg', 'aria-label': '準備' },
+      if (['checklist', 'packing', 'budget'].includes(r.name)) page.append(h('nav', { class: 'seg prepseg', 'aria-label': '準備' },
         [['checklist', '待辦'], ['packing', '行李'], ['budget', '預算']].map(([k, l]) => h('a', { href: '#/t/' + T.id + '/' + k, class: 'c-' + k, role: 'tab', 'aria-selected': k === r.name ? 'true' : 'false' }, ic(SECI[k], 18), l))));
       if (['calendar', 'info', 'members'].includes(r.name)) page.append(h('a', { class: 'mobonly backlnk', href: '#/t/' + T.id + '/more' }, ic('chevl', 18), '更多'));
       try { PAGES[r.name](page, r.args); } catch (e) { console.error(e); page.append(h('p', { class: 'err' }, '此頁未能顯示：' + e.message)); }

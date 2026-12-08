@@ -13,7 +13,8 @@
 span.txt { cursor: default; }
 .btn.more { width: 28px; height: 28px; color: var(--mut); font-size: 16px; line-height: 1; flex: none; }
 .morepad { width: 28px; flex: none; }
-.claim { height: 26px; padding: 0 10px; border: 1px dashed var(--org); border-radius: 999px; background: var(--card); color: var(--orgD); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.claim { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1.5px dashed var(--org); border-radius: 10px; background: var(--card); color: var(--orgD); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.claim svg { color: var(--org); }
 .claim:hover { background: var(--orgL); }
 .prog.org > i { background: var(--org); }
 .prog.ok > i { background: var(--grn); }
@@ -182,3 +183,56 @@ input[type=checkbox].org { accent-color: var(--org); width: 16px; height: 16px; 
 }
 @media print { .rview, .rcmini { display: none !important; } }
 .rcrow .btn.icon, .rcside .btn.icon { width: 40px; height: 40px; }
+
+/* ---------- 待辦 (colour redesign) ---------- */
+.ftabs { gap: 6px; }
+.chip.ftab { height: 38px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.chip.ftab b { font-weight: 800; }
+.chip.ftab[aria-selected=true] .tagic { color: #fff; }
+.todoadd { flex-wrap: nowrap; }
+.todoadd .in { height: 42px; min-width: 0; }
+.btn.big { height: 42px; } .btn.icon.big { width: 42px; flex: none; }
+.scopebtn { background: var(--t); border-color: var(--t); color: var(--c); }
+.scopebtn:hover { background: var(--t); color: var(--x); filter: brightness(.97); }
+.duewrap { position: relative; display: inline-flex; flex: none; }
+.dueb { gap: 4px; padding: 0 10px; font-weight: 700; }
+.dueb.icon { padding: 0; width: 42px; }
+.duein { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.duein.show { position: static; width: auto; height: 42px; opacity: 1; pointer-events: auto; }
+.tgroup { padding: 4px 16px; }
+.tgroup .list > li:first-child { border-top: 0; }
+.trow { min-height: 52px; gap: 12px; }
+.trow .cb { width: 22px; height: 22px; flex: none; accent-color: #B4530A; cursor: pointer; }
+.trow .txt { font-size: 15px; }
+.trow .txt .dbadge { vertical-align: 1px; }
+.scope { display: inline-flex; flex: none; }
+.whocol { width: 76px; }
+.whoav { display: inline-flex; }
+.lockic { display: inline-flex; color: #8C968F; }
+.duecol { width: 56px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.duecol svg { color: #8C968F; flex: none; }
+.duecol.over { color: var(--red); } .duecol.over svg { color: var(--red); }
+.duecol.ok svg { color: #2F7D4F; }
+.rings { display: flex; gap: 16px; justify-content: space-around; padding: 12px 14px; }
+.rings.mobonly { margin-bottom: 0; }
+.rg { display: flex; align-items: center; gap: 10px; }
+.rg > b { display: inline-flex; align-items: center; gap: 4px; color: var(--x); font-size: 15px; }
+.rg > b svg { color: var(--c); }
+.rg .ring b { font-size: 13px; }
+.list.others > li { padding: 6px 0; gap: 10px; border: 0; }
+.tplsel select { width: 100%; }
+.tplbtn { width: 100%; height: 48px; justify-content: center; gap: 8px; border: 1.5px dashed var(--org); background: transparent; color: var(--orgD); font-weight: 700; }
+.tplbtn svg { color: var(--org); }
+@media (max-width: 860px) {
+  .page-checklist .ph > .row.wrap { width: auto; }
+  .page-checklist .ph { flex-wrap: wrap; }
+  .tgroup { padding: 2px 12px; }
+  .list > li.trow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 28px; grid-template-areas: "cb txt who pen" "cb meta meta pen"; column-gap: 12px; row-gap: 4px; align-items: center; padding: 10px 0; }
+  .trow .cb { grid-area: cb; align-self: start; margin-top: 2px; }
+  .trow .txt { grid-area: txt; flex: none; }
+  .trow .scope { grid-area: meta; }
+  .trow .whocol { grid-area: who; width: auto; margin: 0; }
+  .trow .duecol { grid-area: meta; justify-self: start; margin-left: 36px; width: auto; }
+  .trow .pen, .trow .morepad { grid-area: pen; }
+  .trow .pill { margin: 0; }
+}

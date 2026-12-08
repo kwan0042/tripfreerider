@@ -142,6 +142,8 @@ const secOf = k => SECC[k] || k;
 /* one colour per day (day chips, calendar, map routes); no red / orange: those mean 須預約 / 住宿 */
 const DAYC = ['#1D6FB0', '#0F7C78', '#6B4FA0', '#B3306B', '#2F7D4F', '#4250A8', '#8A6200', '#0E6F8E', '#8A5A2B'];
 const dayC = i => DAYC[((i % 9) + 9) % 9];
+/* round day number in the day colour (decoration: give the surrounding control its own name) */
+const dayBadge = (j, size) => h('span', { class: 'dbadge d' + ((j % 9) + 1), style: size ? 'width:' + size + 'px;height:' + size + 'px' : null, 'aria-hidden': 'true' }, j + 1);
 /* coloured icon tile; label makes it an image with a name, otherwise it is decoration */
 function tile(name, sec, size = 36, label, solid) {
   const t = h('span', { class: 'tile c-' + secOf(sec) + (solid ? ' solid' : ''), style: 'width:' + size + 'px;height:' + size + 'px;border-radius:' + Math.round(size * 0.32) + 'px' }, ic(name, Math.round(size * 0.55)));
@@ -555,7 +557,7 @@ const App = {
       const page = h('div', { class: 'page page-' + r.name });
       main.append(page);
       /* phones: 準備 pages share one segment; 更多 pages get a way back */
-      if (['checklist', 'packing', 'budget'].includes(r.name)) page.append(h('nav', { class: 'seg mobonly prepseg', 'aria-label': '準備' },
+      if (['checklist', 'packing', 'budget'].includes(r.name)) page.append(h('nav', { class: 'seg prepseg', 'aria-label': '準備' },
         [['checklist', '待辦'], ['packing', '行李'], ['budget', '預算']].map(([k, l]) => h('a', { href: '#/t/' + T.id + '/' + k, class: 'c-' + k, role: 'tab', 'aria-selected': k === r.name ? 'true' : 'false' }, ic(SECI[k], 18), l))));
       if (['calendar', 'info', 'members'].includes(r.name)) page.append(h('a', { class: 'mobonly backlnk', href: '#/t/' + T.id + '/more' }, ic('chevl', 18), '更多'));
       try { PAGES[r.name](page, r.args); } catch (e) { console.error(e); page.append(h('p', { class: 'err' }, '此頁未能顯示：' + e.message)); }
@@ -1820,7 +1822,6 @@ PAGES.itinerary = (page, args) => {
 };
 
 const HAND = 'M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7 6 6 0 0 1-5.4-3.4L3 14a1.5 1.5 0 0 1 2.6-1.5L8 15';
-const dayBadge = (j, size) => h('span', { class: 'dbadge d' + ((j % 9) + 1), style: size ? 'width:' + size + 'px;height:' + size + 'px' : null, 'aria-hidden': 'true' }, j + 1);
 
 /* phones: the day follows the finger sideways; past a quarter of the width (or a quick flick) it moves to the next /
    previous day, otherwise it springs back. Vertical scrolling stays with the browser (touch-action: pan-y), and a swipe
@@ -2561,87 +2562,122 @@ function tplCard(what, intro) {
 function emptyBox(text) { return h('div', { class: 'card empty' }, text); }
 
 /* ======================= 待辦清單 ======================= */
+const SCOPE_IC = { g: ['users', 'overview', '全團'], p: ['user', 'checklist', '個人（只有你看到內容）'], b: ['ticket', 'red', '須預約景點'] };
+const scopeTile = k => { const s = SCOPE_IC[k]; return h('span', { class: 'scope' }, tile(s[0], s[1], 28, s[2])); };
+const lockIc = (label, size) => h('span', { class: 'lockic', role: 'img', 'aria-label': label, title: label }, ic('lock', size || 15));
+/* progress rings for 全團 and 我的 (also used on phones above the list) */
+function todoRings(G, P, cls) {
+  const gd = G.filter(x => x.done).length, pd = P.filter(x => x.done).length;
+  const one = (d, t, col, name, sec, label) => h('div', { class: 'rg c-' + sec, role: 'img', 'aria-label': label + '：完成 ' + d + ' / ' + t },
+    ring(t ? d / t : 0, col, 54, d + '/' + t, 6), h('b', null, ic(name, 16), label));
+  return h('div', { class: 'card rings ' + (cls || '') }, one(gd, G.length, '#1D6FB0', 'users', 'overview', '全團'), one(pd, P.length, '#B4530A', 'user', 'checklist', '我的'));
+}
+function othersRings(coll, title) {
+  const rows = othersProgress(coll);
+  if (!rows.length) return null;
+  return h('div', { class: 'card col', style: 'gap:6px' }, h('div', { class: 'row', style: 'gap:10px' }, tile('users', 'members', 32), h('h2', null, title)),
+    h('ul', { class: 'list others' }, rows.map(([n, d, t, av]) => h('li', null, avatar(av || n, 28), h('span', { class: 'grow ell' }, n), lockIc('內容只有本人看到'),
+      h('span', { role: 'img', 'aria-label': '完成 ' + d + ' / ' + t, title: '完成 ' + d + ' / ' + t }, ring(t ? d / t : 0, d === t && t ? '#2F7D4F' : '#B4530A', 36, d + '/' + t, 4))))));
+}
+/* templates: a card on desktop, one dashed button (opening a sheet) on phones */
+function tplBlock(what, intro) {
+  const keys = Object.keys(TEMPLATES);
+  const pickEl = () => sel(keys.map(k => [k, TEMPLATES[k].label + '：' + TEMPLATES[k].desc]), UI.tpl || keys[0], { 'aria-label': '範本', onchange: e => { UI.tpl = e.target.value; } });
+  const run = v => { const n = applyTemplate(v, what); toast(n ? '已加入 ' + n + ' 個項目' : '範本中的項目已全部存在，沒有新增項目'); };
+  const s = pickEl();
+  const card = h('div', { class: 'card col deskonly', style: 'gap:10px' }, h('div', { class: 'row', style: 'gap:10px' }, tile('sparkle', 'checklist', 32), h('h2', { class: 'grow' }, '範本'), infoBtn(intro, '關於範本')),
+    h('div', { class: 'row' }, h('div', { class: 'grow tplsel', style: 'min-width:0' }, s), h('button', { type: 'button', class: 'btn', onclick: () => run(s.value) }, ic('plus', 17), '加入')));
+  const tip = card.querySelector('.infob'); if (tip) card.append(tip._tip);
+  const btn = h('button', { type: 'button', class: 'btn tplbtn mobonly', onclick: () => {
+    const s2 = pickEl();
+    modal('從範本加入', h('div', { class: 'col' }, h('p', { class: 'small muted' }, intro), s2), [{ label: '取消' }, { label: '加入', cls: 'pri', fn: () => run(s2.value) }]);
+  } }, ic('sparkle', 18), '從範本加入');
+  return [card, btn];
+}
+
 PAGES.checklist = page => {
   const st = UI.checklist = UI.checklist || { tab: 'all' };
-  const today = D.today(), soon = D.add(today, 7);
+  const today = D.today();
   const all = T.all('todo');
   const G = all.filter(x => x.scope !== 'p' && x.scope !== 's').concat(T.bookings()), P = all.filter(isMine);   // 須預約 stops join the group list
   const vis = st.tab === 'g' ? G : st.tab === 'p' ? P : G.concat(P);
 
-  /* add form */
+  /* add bar: text + scope toggle + date + add */
   let addForm = null;
   if (T.canEdit) {
-    const t = h('input', { class: 'in', id: 'td-text', placeholder: '新增待辦，例如「預約餐廳」', maxlength: 200, style: 'flex:1 1 220px' });
-    const sc = sel([['g', '全團'], ['p', '個人']], st.tab === 'p' ? 'p' : 'g', { 'aria-label': '類別', onchange: e => { st.newScope = e.target.value; } });
-    if (st.newScope) sc.value = st.newScope;
-    const du = h('input', { class: 'in', type: 'date', 'aria-label': '期限' });
-    addForm = h('form', { class: 'card addbar', onsubmit: e => {
+    if (!st.newScope) st.newScope = st.tab === 'p' ? 'p' : 'g';
+    const t = h('input', { class: 'in grow', id: 'td-text', placeholder: '新增待辦', maxlength: 200, enterkeyhint: 'done' });
+    const scBtn = h('button', { type: 'button', class: 'btn icon big scopebtn' });
+    const drawSc = () => { const p = st.newScope === 'p'; scBtn.className = 'btn icon big scopebtn c-' + (p ? 'checklist' : 'overview');
+      scBtn.replaceChildren(ic(p ? 'user' : 'users', 20)); const l = '類別：' + (p ? '個人' : '全團') + '（按一下改為' + (p ? '全團' : '個人') + '）'; scBtn.setAttribute('aria-label', l); scBtn.title = l; };
+    scBtn.onclick = () => { st.newScope = st.newScope === 'p' ? 'g' : 'p'; drawSc(); };
+    drawSc();
+    const du = h('input', { class: 'duein', type: 'date', tabindex: -1, 'aria-hidden': 'true' });
+    const duBtn = h('button', { type: 'button', class: 'btn big dueb' });
+    const drawDu = () => { duBtn.replaceChildren(...[ic('cal', 19), du.value ? h('span', null, D.short(du.value)) : null].filter(Boolean));
+      const l = du.value ? '期限：' + D.md(du.value) + '（按一下更改）' : '加期限'; duBtn.setAttribute('aria-label', l); duBtn.title = l; duBtn.classList.toggle('icon', !du.value); };
+    du.onchange = drawDu; drawDu();
+    duBtn.onclick = () => { try { du.showPicker(); } catch (e) { du.removeAttribute('aria-hidden'); du.tabIndex = 0; du.classList.add('show'); du.focus(); } };
+    addForm = h('form', { class: 'card addbar todoadd', onsubmit: e => {
       e.preventDefault();
       const text = t.value.trim(); if (!text) { t.focus(); return; }
-      const scope = sc.value;
+      const scope = st.newScope;
       T.set('todo', uid(), scope === 'p' ? { text, scope, owner: T.me, who: '', due: du.value || '', done: false } : { text, scope, who: '', due: du.value || '', done: false });
       setTimeout(() => { const n = $('#td-text'); if (n) n.focus(); }, 0);
-    } }, h('label', { class: 'sr', for: 'td-text' }, '新增待辦'), t, sc, du, h('button', { type: 'submit', class: 'btn pri' }, '新增'));
+    } }, h('label', { class: 'sr', for: 'td-text' }, '新增待辦'), t, scBtn, h('span', { class: 'duewrap' }, duBtn, du),
+      h('button', { type: 'submit', class: 'btn pri icon big', 'aria-label': '新增', title: '新增' }, ic('plus', 22)));
   }
 
-  /* groups by due date */
-  const groups = [['over', '已過期'], ['soon', '未來七日內'], ['later', '稍後'], ['none', '未定期限'], ['past', '已完成（期限已過）']];
-  const key = x => !D.valid(x.due) ? 'none' : x.due < today ? (x.done ? 'past' : 'over') : x.due <= soon ? 'soon' : 'later';
   const sorted = vis.slice().sort((a, b) => (a.done - b.done) || String(a.due || '9').localeCompare(String(b.due || '9')) || String(a.text).localeCompare(String(b.text)));
+  const whoEl = (x, claim) => x.who ? h('span', { class: 'whoav' }, avatar(x.who, 28), h('span', { class: 'sr' }, '負責：' + x.who))
+    : claim ? h('button', { type: 'button', class: 'claim', 'aria-label': '由我負責「' + (x.name || x.text) + '」', title: '由我負責', onclick: claim }, ic('hand', 15), '認領')
+    : h('span', { class: 'muted small' }, x.done ? '' : '未分配');
+  const dueEl = x => {
+    if (x.done) return h('span', { class: 'duecol ok', role: 'img', 'aria-label': x.book ? '已預約' : '完成', title: x.book ? '已預約' : '完成' }, ic('checkc', 18));
+    if (!D.valid(x.due)) return h('span', { class: 'duecol' });
+    const over = x.due < today;
+    return h('span', { class: 'duecol' + (over ? ' over' : '') }, ic(over ? 'alert' : 'cal', 14), h('span', { class: 'sr' }, over ? '已過期：' : '期限：'), D.short(x.due));
+  };
   /* a stop to book: tick = 已預約 (untick = 須預約 again); the text opens that day of the itinerary */
   const bookRow = x => {
     const can = T.canEdit;
-    let who;
-    if (x.who) who = h('span', { class: 'row', style: 'gap:5px' }, avatar(x.who, 20), h('span', { class: 'small ell' }, x.who));
-    else who = can && !x.done ? claimBtn(() => T.setStop(x.dayId, x.stop, { bkwho: T.me })) : h('span', { class: 'muted small' }, x.done ? '' : '未分配');
-    const overdue = !x.done && D.valid(x.due) && x.due < today;
     return h('li', { class: 'trow bkrow' },
-      h('input', { type: 'checkbox', checked: !!x.done, disabled: !can, 'aria-label': x.text, onchange: () => T.setStop(x.dayId, x.stop, { tag: x.done ? 'need' : 'bk' }) }),
-      h('a', { class: 'txt grow plain' + (x.done ? ' done-text' : ''), href: '#/t/' + T.id + '/itinerary/' + (x.day + 1) }, x.text),
-      h('span', { class: 'pill b' }, '預約'),
-      h('span', { class: 'whocol' }, who),
-      h('span', { class: 'duecol small' + (overdue ? ' err' : ' muted') }, x.done ? '已預約' : D.short(x.due)),
+      h('input', { type: 'checkbox', class: 'cb', checked: !!x.done, disabled: !can, 'aria-label': x.text, onchange: () => T.setStop(x.dayId, x.stop, { tag: x.done ? 'need' : 'bk' }) }),
+      h('a', { class: 'txt grow plain' + (x.done ? ' done-text' : ''), href: '#/t/' + T.id + '/itinerary/' + (x.day + 1) }, '預約 ' + x.name, ' ', dayBadge(x.day, 20), h('span', { class: 'sr' }, '（第 ' + (x.day + 1) + ' 天）')),
+      scopeTile('b'),
+      h('span', { class: 'whocol' }, whoEl(x, can && !x.done ? () => T.setStop(x.dayId, x.stop, { bkwho: T.me }) : null)),
+      dueEl(x),
       h('span', { class: 'morepad' }));
   };
   const row = x => {
     if (x.book) return bookRow(x);
     const can = canTouch(x);
     const edit = () => editTodo(x);
-    let who;
-    if (x.scope === 'p') who = h('span', { class: 'muted small' }, '只有你');
-    else if (x.who) who = h('span', { class: 'row', style: 'gap:5px' }, avatar(x.who, 20), h('span', { class: 'small ell' }, x.who));
-    else who = can ? claimBtn(() => T.update('todo', x.id, { who: T.me })) : h('span', { class: 'muted small' }, '未分配');
-    const overdue = !x.done && D.valid(x.due) && x.due < today;
     return h('li', { class: 'trow' },
-      h('input', { type: 'checkbox', checked: !!x.done, disabled: !can, 'aria-label': x.text, onchange: () => T.update('todo', x.id, { done: !x.done }) }),
+      h('input', { type: 'checkbox', class: 'cb', checked: !!x.done, disabled: !can, 'aria-label': x.text, onchange: () => T.update('todo', x.id, { done: !x.done }) }),
       can ? h('button', { type: 'button', class: 'txt grow' + (x.done ? ' done-text' : ''), onclick: edit }, x.text)
         : h('span', { class: 'txt grow' + (x.done ? ' done-text' : '') }, x.text),
-      scopePill(x.scope),
-      h('span', { class: 'whocol' }, who),
-      h('span', { class: 'duecol small' + (overdue ? ' err' : ' muted') }, x.done ? '完成' : D.valid(x.due) ? D.short(x.due) : '—'),
+      scopeTile(x.scope === 'p' ? 'p' : 'g'),
+      h('span', { class: 'whocol' }, x.scope === 'p' ? lockIc('只有你看到') : whoEl(x, can && !x.done ? () => T.update('todo', x.id, { who: T.me }) : null)),
+      dueEl(x),
       can ? moreBtn('編輯「' + x.text + '」', edit) : h('span', { class: 'morepad' }));
   };
-  const lists = groups.map(([k, label]) => {
-    const items = sorted.filter(x => key(x) === k);
-    if (!items.length) return null;
-    return h('section', { class: 'card tgroup' }, h('h2', { class: 'gh' }, label, h('span', { class: 'muted' }, ' ' + items.length)), h('ul', { class: 'list' }, items.map(row)));
-  }).filter(Boolean);
-
-  const gd = G.filter(x => x.done).length, pd = P.filter(x => x.done).length;
+  const list = sorted.length ? h('section', { class: 'card tgroup' }, h('h2', { class: 'sr' }, '待辦'), h('ul', { class: 'list' }, sorted.map(row))) : null;
+  const ftab = (v, label, content) => h('button', { type: 'button', class: 'chip ftab', role: 'tab', 'aria-selected': st.tab === v ? 'true' : 'false', 'aria-label': label, title: label,
+    onclick: () => { st.tab = v; if (v !== 'all') st.newScope = v; App.render(); } }, content);
+  const tabs = h('div', { class: 'row ftabs', role: 'tablist', 'aria-label': '篩選' },
+    ftab('all', '全部 ' + (G.length + P.length) + ' 項', ['全部', h('b', null, G.length + P.length)]),
+    ftab('g', '全團 ' + G.length + ' 項', [h('span', { class: 'c-overview tagic' }, ic('users', 16)), h('b', null, G.length)]),
+    ftab('p', '我的個人 ' + P.length + ' 項', [h('span', { class: 'c-checklist tagic' }, ic('user', 16)), h('b', null, P.length)]));
+  const tpl = T.canEdit ? tplBlock('todo', '加入範本中的常用待辦，已有的項目會自動略過。') : [];
   add(page, [
-    pageHead('待辦清單', '「全團」由大家分工完成；「個人」只屬於你，其他成員只會看到完成進度。行程中標記為「須預約」的景點會自動列入，剔選即改為「已預約」。',
-      seg([['all', h('span', null, '全部 ', h('span', { class: 'cnt' }, G.length + P.length))], ['g', h('span', null, '全團 ', h('span', { class: 'cnt' }, G.length))], ['p', h('span', null, '我的個人 ', h('span', { class: 'cnt' }, P.length))]],
-        st.tab, v => { st.tab = v; App.render(); }, '篩選')),
+    pageHead('待辦', '「全團」由大家分工完成；「個人」只屬於你，其他成員只會看到完成進度。行程中標記為「須預約」的景點會自動列入，剔選即改為「已預約」。', tabs),
     readOnlyNote(),
+    todoRings(G, P, 'mobonly'),
     h('div', { class: 'split' },
       h('div', { class: 'main' }, addForm,
-        lists.length ? lists : emptyBox(st.tab === 'p' ? '你未有個人待辦。個人待辦只有你看到內容。' : '未有待辦事項。' + (T.canEdit ? '可在上方新增，或從右方範本加入常用項目。' : ''))),
-      h('aside', { class: 'aside' },
-        h('div', { class: 'card col', style: 'gap:10px' }, h('h2', null, '進度'),
-          h('div', null, h('div', { class: 'row between small' }, h('span', null, '全團'), h('span', null, gd + ' / ' + G.length)), bar(gd, G.length)),
-          h('div', null, h('div', { class: 'row between small' }, h('span', null, '我的個人待辦'), h('span', null, pd + ' / ' + P.length)), bar(pd, P.length, 'org'))),
-        othersCard('todo', '其他成員的個人待辦', '其他成員暫時未有個人待辦。'),
-        T.canEdit ? tplCard('todo', '加入範本中的常用待辦，已有的項目會自動略過。') : null))
+        list || emptyBox(st.tab === 'p' ? '你未有個人待辦。個人待辦只有你看到內容。' : '未有待辦事項。' + (T.canEdit ? '可在上方新增，或從範本加入常用項目。' : ''))),
+      h('aside', { class: 'aside' }, todoRings(G, P, 'deskonly'), othersRings('todo', '其他成員'), tpl[0], tpl[1]))
   ]);
 };
 

@@ -363,7 +363,6 @@ PAGES.itinerary = (page, args) => {
 };
 
 const HAND = 'M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7 6 6 0 0 1-5.4-3.4L3 14a1.5 1.5 0 0 1 2.6-1.5L8 15';
-const dayBadge = (j, size) => h('span', { class: 'dbadge d' + ((j % 9) + 1), style: size ? 'width:' + size + 'px;height:' + size + 'px' : null, 'aria-hidden': 'true' }, j + 1);
 
 /* phones: the day follows the finger sideways; past a quarter of the width (or a quick flick) it moves to the next /
    previous day, otherwise it springs back. Vertical scrolling stays with the browser (touch-action: pan-y), and a swipe

@@ -344,6 +344,16 @@ Build order + status (update as each step lands):
        first (icon in the field), then 全程 stats (km / drive hours / days) + day rows (badge, date, pin count, chevron) or the
        chosen day (badge, title, open-itinerary icon, date / km / drive, rows with time + icon + 導航 icon button);
        legend uses icons.
+     - 5f. [x] 待辦 (title now 待辦): filter = chips 全部 n / users n / user n (top right); progress = two rings 全團 / 我的
+       (aside on desktop, above the list on phones); add bar = text + scope toggle button (users ↔ user, tinted) + date
+       button (opens the native date picker; shows 6/20 once chosen) + round + (aria-label 新增); one list (no date group
+       headers) sorted by done / due: checkbox, text, scope tile (users blue / user orange / ticket red for 須預約 stops,
+       with the day badge after the name), avatar or dashed 認領 (hand icon) or a lock for personal, due with calendar icon
+       (red alert icon when overdue) or a green ✓ when done, pen. 其他成員 card = avatar + lock + small ring. 範本 = card on
+       desktop, dashed 「從範本加入」 button opening a sheet on phones. Phone rows: 2 lines (text + who / scope + due).
+       `dayBadge` moved to core.js. `.mobonly` is now hidden with !important on desktop (it used to leak through when an
+       element set its own display); the 待辦/行李/預算 switcher is no longer mobonly (design shows it on desktop too) and
+       the 「‹ 更多」 link is phone only. e2e: 須預約 row checks the scope icon's aria-label; 新增 is `button[aria-label=新增]`.
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done

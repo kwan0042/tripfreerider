@@ -47,7 +47,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #main { min-width: 0; outline: none; }
 .page { padding: 20px 28px 48px; display: flex; flex-direction: column; gap: 14px; max-width: 1280px; }
 .page.solo { margin: 0 auto; padding-top: 0; }
-#tabs, .fab, .mobonly { display: none; }
+#tabs, .fab { display: none; }
+@media (min-width: 861px) { .mobonly { display: none !important; } }
 @media (max-width: 860px) {
   /* phones/tablets: app layout = top bar + content + bottom tabs (the sidebar is replaced by the tabs and the 更多 page) */
   #app[data-shell]:not([data-shell=""]) { display: block; }
