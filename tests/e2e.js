@@ -291,7 +291,8 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
 
     /* 8. owner opens an account (no PIN) in the UI; the member sets the PIN at first login */
     await A.goto(BASE + '#/t/' + trip + '/members'); await settle(A);
-    await A.click('text=＋ 為成員開戶');
+    await A.fill('#mem-add', '測試丁'); await A.press('#mem-add', 'Enter'); await settle(A);
+    await A.locator('.mlist li', { hasText: '測試丁' }).locator('button:has-text("開戶")').click();
     await A.locator('.modal input').first().fill('測試丁');
     await A.click('.modal >> button:has-text("開戶")'); await settle(A);
     ok((await A.locator('#main .mlist').innerText()).includes('測試丁'), 'owner opened an account for 丁');
@@ -310,7 +311,7 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     ok(last.ok === false && last.err === 'member_locked', 'locked member cannot log in even with the right PIN');
     await A.evaluate(() => TFR.T.sync()); await A.goto(BASE + '#/t/' + trip + '/members'); await settle(A);
     ok((await A.locator('#main .mlist').innerText()).includes('暫時鎖定'), 'owner sees the lock');
-    await A.locator('.mlist li', { hasText: '測試丁' }).locator('text=重設 PIN').click();
+    await A.locator('.mlist li', { hasText: '測試丁' }).locator('button[aria-label^="重設"]').click();
     await A.locator('.modal input').first().fill('1357');
     await A.click('.modal >> button:has-text("重設 PIN")'); await settle(A);
     dead = await rpcErr('tfr_sync', { p_token: d1.token, p_since: 0 });

@@ -379,6 +379,14 @@ Build order + status (update as each step lands):
        avatar · time, pen + ⋯ (置頂 / 刪除 with icons). Add form fields have leading icons (category icon follows the
        select), red lock line 「勿存密碼或證件號碼」; desktop keeps the form in the aside, phones get a round ＋ (sheet).
        Phone search = icon button that opens the field. Fixed: the chip strip must scroll (it widened the phone page).
+     - 5j. [x] 成員與設定: every card has a tile title (`cardHead`, now in core.js) and hints moved into ⓘ. 成員 rows =
+       avatar + name + icons (crown 擁有人, device 此裝置, green key 已設定 PIN, red 暫時鎖定 tag); owner gets a role picker
+       (pen 可編輯 / eye 只可檢視, native select underneath), key 重設 PIN and × per member. Planned names have a dashed
+       avatar + 未開戶 + 「開戶」 (the old 「＋ 為成員開戶」 header button is gone: add the name, then 開戶). Owner /
+       public settings use switches (`swIn` = a real checkbox, role=switch, drawn by CSS). 旅程設定 = icon fields (local
+       currency tag sits inside the country field; dates = one button showing the range + 天數, opens the date picker).
+       Phone order: 成員, 邀請, 我的帳戶, 擁有人設定, 旅程設定, 公開分享, 危險區域 (CSS order + display:contents).
+       e2e: member flow now uses `#mem-add` + the row's 開戶, and 重設 PIN = `button[aria-label^="重設"]`.
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done

@@ -149,6 +149,8 @@ function tile(name, sec, size = 36, label, solid) {
   if (label) { t.setAttribute('role', 'img'); t.setAttribute('aria-label', label); t.title = label; }
   return t;
 }
+/* card title row: tile + h2 + anything at the right */
+const cardHead = (name, sec, title, ...right) => h('div', { class: 'row cardhead' }, tile(name, sec, 30), h('h2', null, title), h('span', { class: 'grow' }), right);
 /* an icon in its section colour, with a name for screen readers and a tooltip */
 function tagIc(name, sec, label, size = 16) {
   const s = h('span', { class: 'tagic c-' + secOf(sec), role: 'img', 'aria-label': label, title: label }, ic(name, size));
