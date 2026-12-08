@@ -325,6 +325,14 @@ Build order + status (update as each step lands):
        (km / todo ring / spent, each a link), 要處理 with scope tiles (個人 / 全團 / 預約 + day badge + 須預約), map card with
        expand button + km / hours / places, 成員進度 bars, 天氣 with ⓘ, feed with section tiles, 每日 cards with day badges.
        Helpers in p_plan.js: `cardHead(icon, sec, title, ...right)`, `avStack(names, size)`; `.dbadge.d1–d9` use day colours.
+     - 5c. [x] 行程: title icons (日曆檢視 / 列印) + desktop 加入行程; day tabs = coloured day badge + title + date (selected
+       tab filled with the day colour; phone 54×60 badge + date); day line in the day colour; one tint pill `.dpill` (clock
+       start–end + pen, car drive, route km) replaces the 4 boxes and the totals line; stop numbers / leg rail in the day colour
+       (`.tl2.d<n>`); start = flag tile, stay = house tile on a warm row, 純加行程 kinds = coloured tiles (meal fork rasp,
+       rest coffee amber, shop bag indigo, other clock gray); meta with watch / alert / doc icons; tags with icons; 導航 and
+       已去 are 42 px icon buttons (aria-labels keep the place name); map card has an expand button; 當日待辦 with tile + scope
+       icon / avatar; 須預約 card with ticket tile, day badge and 「已預約」 button (`.needrow .okbtn`, e2e updated); ⓘ holds
+       the old notes.
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done

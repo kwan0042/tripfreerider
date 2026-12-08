@@ -184,7 +184,7 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await bkRow().locator('input[type=checkbox]').uncheck(); await settle(A);
     ok(await bonTag() === 'need', 'unticking turns it back to 須預約');
     await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
-    await A.locator('.card.warn label', { hasText: 'Bónus' }).locator('input').click(); await settle(A);   // the stop then leaves the card
+    await A.locator('.card.warn .needrow', { hasText: 'Bónus' }).locator('button.okbtn').click(); await settle(A);   // the stop then leaves the card
     ok(await bonTag() === 'bk', 'ticking the itinerary 須預約 card marks the stop 已預約');
     await A.click('.pen[aria-label="修改出發時間"]'); await A.click('.modal .tgrid.h .tcell:has-text("07")'); await A.click('.modal .tgrid.m .tcell:has-text(":45")');
     await A.click('.modal button:has-text("儲存")'); await settle(A);

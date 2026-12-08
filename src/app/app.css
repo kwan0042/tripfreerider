@@ -59,7 +59,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   #tabs a[aria-current=page] { color: var(--pri); }
   #tabs .tb { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--red); color: #fff; font-size: 10px; font-style: normal; line-height: 16px; text-align: center; }
   .page { padding: 14px 14px calc(92px + env(safe-area-inset-bottom)); }
-  .mobonly { display: flex; }
+  .mobonly { display: flex; } .deskonly { display: none !important; }
   .fab { display: flex; position: fixed; right: 16px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 34; min-width: 56px; height: 52px; padding: 0 20px 0 16px; gap: 6px; border-radius: 26px; border: 0; background: var(--pri); color: #fff; font: inherit; font-size: 16px; font-weight: 700; line-height: 1; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(20,80,127,.3); cursor: pointer; }
   #toasts { bottom: calc(80px + env(safe-area-inset-bottom)); }
   /* app-like: no visible scrollbars on phones/tablets (content still scrolls) */

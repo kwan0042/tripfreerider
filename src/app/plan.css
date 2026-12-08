@@ -243,3 +243,52 @@ body.dragging-now, body.dragging-now * { user-select: none; -webkit-user-select:
 @keyframes dayin-r { from { transform: translateX(30%); opacity: .3; } to { transform: none; opacity: 1; } }
 @keyframes dayin-l { from { transform: translateX(-30%); opacity: .3; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .split.swipe.enter-r, .split.swipe.enter-l { animation: none; } }
+
+/* ---------- 全站・少字多彩: itinerary ---------- */
+.daytabs { gap: 8px; }
+.daytab { display: inline-flex; align-items: center; gap: 8px; min-width: 0; height: 48px; padding: 0 12px 0 8px; border-radius: 14px; text-align: left; line-height: 1.15; }
+.daytab .dtx b { display: block; font-size: 13px; font-weight: 700; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daytab .dtx span { display: block; font-size: 11px; opacity: .9; }
+.daytab[aria-selected=true][class*=" d"] { background: var(--dc); border-color: var(--dc); color: #fff; }
+.daytab[aria-selected=true] .dbadge { background: #fff; color: var(--dc); }
+.daytab.target { box-shadow: inset 0 0 0 2px var(--dc, var(--pri)); }
+.daytab.add { justify-content: center; width: 48px; padding: 0; }
+.dpill { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; align-self: flex-start; max-width: 100%; min-height: 40px; padding: 4px 8px 4px 12px; border-radius: 12px; background: var(--t); color: var(--x); font-size: 12px; font-weight: 700; }
+.dpill .row { gap: 4px; white-space: nowrap; } .dpill svg { color: var(--c); }
+.dpill .pen { margin-left: -8px; color: var(--c); }
+.psep { width: 1px; height: 18px; background: #B5DDD8; flex: none; }
+.tl2[class*=" d"] .dot:not(.need):not(.opt):not(.s):not(.stay):not(.free) { background: var(--dc); }
+.dot { width: 28px; height: 28px; font-size: 13px; font-weight: 800; }
+.dot.s { width: 28px; height: 28px; border-radius: 9px; background: var(--ink); }
+.dot.stay { border-radius: 9px; }
+.dot.free { border: 0; border-radius: 9px; background: var(--t); color: var(--c); }
+.it-leg .rail { border-left: 3px dotted var(--dc, var(--line2)); }
+.it-leg .legt svg { color: #0F7C78; flex: none; }
+.it-row .meta { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; }
+.it-row .meta .mi { gap: 3px; min-width: 0; } .it-row .meta .mi svg { flex: none; color: #8C968F; }
+.it-row .meta .mi:first-child svg { color: #0F7C78; }
+.tag.need, .tag.bk, .tag.opt { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.it-row .acts .btn, .act-ph { width: 42px; height: 42px; padding: 0; border-radius: 12px; }
+.navbtn { justify-content: center; }
+.donebtn { justify-content: center; color: #8C968F; }
+.donebtn.on { background: #2F7D4F; border-color: #2F7D4F; color: #fff; }
+.it-stay .it-row, .it-row.stayrow { background: #FDF3EA; border-color: #FDF3EA; }
+.it-row.stayrow .tiny { color: #8A4B08; }
+.addstop { border: 1.5px dashed #9AA59E; border-radius: 14px; height: 44px; font-weight: 700; color: var(--ink2); background: transparent; }
+.addnote svg { flex: none; }
+.daymap { position: relative; }
+.daytodo .cbx, .cbx { width: 22px; height: 22px; margin: 0 1px; flex: none; accent-color: #B4530A; }
+.needrow { gap: 10px; padding: 4px 0; }
+.okbtn { color: #24613D; border-color: #2F7D4F; } .okbtn svg { color: #2F7D4F; }
+.card.warn { border-color: var(--line); background: var(--card); }
+@media (max-width: 860px) {
+  .daytab { flex-direction: column; justify-content: center; gap: 3px; width: 54px; height: 60px; padding: 0; text-align: center; }
+  .daytab .dtx b { display: none; }
+  .daytab .dtx span { font-weight: 700; }
+  .daytab.add { width: 54px; }
+  .tl2 { --cols: 20px 44px 28px minmax(0, 1fr) 38px; }
+  .it-row .acts .btn { width: 42px; }
+}
+.daytab .dbadge { display: inline-flex; font-size: 12px; }
+@media (max-width: 860px) { .dpill { gap: 7px; padding: 4px 6px 4px 10px; } .dpill .pen { margin-left: -6px; } }
+@media (max-width: 860px) { .dpill { gap: 8px; } .dpill .psep { display: none; } .dpill .pen { width: 28px; height: 28px; min-width: 28px; } }
