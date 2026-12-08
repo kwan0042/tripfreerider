@@ -113,10 +113,63 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await A.evaluate(() => { TFR.MB.search = async () => [{ name: 'Bónus', addr: '800 Selfoss, Iceland', lon: -20.97381, lat: 63.93807, kind: 'poi', nav: 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland' }]; });
     ok(await A.locator('.ph button:has-text("編輯")').count() === 0 && await A.locator('.daycard .pen').count() >= 4, 'itinerary: no page-wide 編輯 button; every field has its own pen button');
     await A.click('.addstop');
+    ok(await A.locator('.modal .segbtn[aria-pressed=true]').innerText() === '搜尋地點' && await A.locator('.modal .addbox button[type=submit]').innerText() === '搜尋地點',
+      '加入行程 sheet opens on 搜尋地點 (button reads 搜尋地點)');
+    await A.click('.modal > .row.end button:has-text("加入行程")');
+    ok(await A.locator('.modal').count() === 1, '加入行程 without a picked place keeps the sheet open');
     await A.fill('.modal .addbox input[type=search]', 'Bónus Selfoss'); await A.click('.modal .addbox button[type=submit]');
-    await A.click('.modal .addbox .results button:has-text("加入")'); await settle(A);
+    await A.click('.modal .results .resbtn >> nth=0');
+    ok(await A.locator('.modal .resbtn[aria-checked=true]').count() === 1 && await A.locator('.modal .navf input').inputValue() === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland',
+      'picking a result shows its 導航地址 (editable)');
+    await A.click('.modal .chip:has-text("45分")'); await A.click('.modal .chip:has-text("已預約")');
+    await A.click('.modal > .row.end button:has-text("加入行程")'); await settle(A);
     const bon = await A.evaluate(() => TFR.T.days()[0].stops.find(s => s.name === 'Bónus'));
-    ok(bon && bon.nav === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland', 'a place added from search keeps its name + address for navigation');
+    ok(bon && bon.nav === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland' && bon.dur === 45 && bon.tag === 'bk', 'a place added from search keeps its name + address for navigation, stay 45 min, 已預約');
+    const bonNav = await A.locator('li.it-item[data-sid="' + bon.id + '"] a.navbtn').getAttribute('href').catch(() => '');
+    ok(new URL(bonNav || 'http://x').searchParams.get('destination') === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland', 'its row has a direct 導航 button to Google Maps');
+    const navRows = await A.evaluate(() => [...document.querySelectorAll('.tl2 .it-row')].map(r => ({ nav: !!r.querySelector('a.navbtn[href^="https://www.google.com/maps/dir/"]'), stay: r.classList.contains('stayrow') })));
+    ok(navRows.length >= 4 && navRows.every(r => r.nav), 'every row with a place (start, stops, stay) has a 導航 button');
+    /* 純加行程: meals / rest without a place */
+    await A.click('.addstop'); await A.click('.modal .segbtn:has-text("純加行程")');
+    await A.click('.modal .qgrid.cat .chip:has-text("午餐")');
+    ok(await A.locator('.modal input[aria-label="名稱"]').inputValue() === '午餐' && await A.locator('.modal .stepv').innerText() === '1 小時', '純加行程: 午餐 fills the name and 1 hour');
+    await A.selectOption('.modal select[aria-label="放在"]', '');
+    await A.click('.modal > .row.end button:has-text("加入行程")'); await settle(A);
+    const lunch = await A.evaluate(() => TFR.T.days()[0].stops[0]);
+    ok(lunch && lunch.name === '午餐' && lunch.kind === 'meal' && lunch.dur === 60 && lunch.lon == null, '純加行程 adds 午餐 first, kind meal, no place');
+    const lunchRow = A.locator('li.it-item[data-sid="' + lunch.id + '"]');
+    ok(await lunchRow.locator('.dot.free').count() === 1 && await lunchRow.locator('a.navbtn').count() === 0 && (await lunchRow.innerText()).includes('未設地點，不計車程'),
+      'the meal row shows an icon instead of a number, no 導航, 「未設地點，不計車程」');
+    ok((await A.evaluate(() => TFR.T.days()[0].stops.filter(s => s.lon != null).length)) === await A.locator('.tl2 .dot:not(.free):not(.s):not(.stay)').count(), 'only places are numbered');
+    /* 已去 */
+    await lunchRow.locator('.donebtn').click(); await settle(A);
+    ok(await A.evaluate(id => TFR.T.days()[0].stops.find(s => s.id === id).done, lunch.id) === true && await A.locator('li.it-item[data-sid="' + lunch.id + '"] .donebtn[aria-pressed=true]').count() === 1, '已去 button marks the item done');
+    /* reorder: keyboard on the handle */
+    const order = () => A.evaluate(() => TFR.T.days()[0].stops.map(s => s.id));
+    await A.focus('.grip[data-sid="' + lunch.id + '"]'); await A.keyboard.press('ArrowDown'); await settle(A);
+    let ids = await order();
+    ok(ids[1] === lunch.id && await A.evaluate(() => document.activeElement && document.activeElement.dataset.sid) === lunch.id, 'handle + ArrowDown moves the item one place (focus stays on it)');
+    /* reorder: drag with the mouse to the end */
+    const drag = async (page, sid, toY, touch) => {
+      const g = await page.locator('.grip[data-sid="' + sid + '"]').boundingBox();
+      const x = g.x + g.width / 2, y = g.y + g.height / 2;
+      if (!touch) { await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k <= 12; k++) await page.mouse.move(x, y + (toY - y) * k / 12); await page.mouse.up(); return; }
+      const c = await page.context().newCDPSession(page);
+      await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let k = 1; k <= 12; k++) await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (toY - y) * k / 12 }] });
+      await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await c.detach();
+    };
+    await A.setViewportSize({ width: 1280, height: 1500 });           // whole day on screen (no edge auto-scroll during this drag)
+    let lb = await A.locator('.tl2 li.it-item[data-sid]').last().boundingBox();
+    await drag(A, lunch.id, lb.y + lb.height - 4); await settle(A);
+    await A.setViewportSize({ width: 1280, height: 900 });
+    ids = await order();
+    ok(ids[ids.length - 1] === lunch.id, 'dragging the handle with the mouse moves the item to the end');
+    /* rows line up: same x for handle, time, dot and name in every row */
+    const cols = page => page.evaluate(() => [...document.querySelectorAll('.tl2 .it-row')].map(r => ['.tm', '.dot', '.body'].map(q => { const b = r.querySelector(q).getBoundingClientRect(); return Math.round(q === '.tm' ? b.right : q === '.dot' ? b.left + b.width / 2 : b.left); })));
+    const aligned = c => c.length > 2 && c.every(r => r.every((v, k) => Math.abs(v - c[0][k]) <= 1));
+    ok(aligned(await cols(A)), 'desktop: time, dot and name columns line up on every row');
     const navs = await A.evaluate(st => [TFR.MB.navUrl(st), TFR.MB.navUrl({ lat: 64.1, lon: -21.9 })], bon);
     ok(new URL(navs[0]).searchParams.get('destination') === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland' && new URL(navs[1]).searchParams.get('destination') === '64.10000,-21.90000',
       '導航 sends Google the name + address (coordinates only when there is no address)');
@@ -137,9 +190,26 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await A.click('.modal button:has-text("儲存")'); await settle(A);
     ok(await A.evaluate(() => TFR.T.days()[0].start) === '07:45', 'time picker sheet sets the day start (07:45)');
     await A.click('.pen[aria-label="修改「Bónus」"]'); await A.click('.modal .stepper button[aria-label^="增加"]');
-    await A.click('.modal .chip:has-text("可選")'); await A.selectOption('.modal select >> nth=0', '1'); await A.click('.modal button:has-text("儲存")'); await settle(A);
+    await A.click('.modal .chip:has-text("可選")'); await A.fill('.modal .navf input', 'Bónus Selfoss, Iceland');
+    ok(new URL(await A.locator('.modal .navf a').getAttribute('href')).searchParams.get('destination') === 'Bónus Selfoss, Iceland', '「在 Google 地圖試開」 follows the typed 導航地址');
+    await A.selectOption('.modal select[aria-label="日子"]', '1'); await A.click('.modal button:has-text("儲存")'); await settle(A);
     const moved = await A.evaluate(() => { const ds = TFR.T.days(); return { gone: !ds[0].stops.some(s => s.name === 'Bónus'), s: ds[1].stops.find(s => s.name === 'Bónus') }; });
-    ok(moved.gone && moved.s && moved.s.dur === 75 && moved.s.tag === 'opt', 'edit-stop sheet: +15 min, tag 可選 and move to day 2 in one save');
+    ok(moved.gone && moved.s && moved.s.dur === 60 && moved.s.tag === 'opt' && moved.s.nav === 'Bónus Selfoss, Iceland' && moved.s.lon != null,
+      'edit sheet: +15 min, tag 可選, new 導航地址 and move to day 2 in one save (place kept)');
+    /* phones: same rows, 導航 / 已去 under the name, touch drag on the handle, floating 加入行程 */
+    await A.setViewportSize({ width: 390, height: 844 }); await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
+    ok(aligned(await cols(A)), 'phone: time, dot and name columns line up on every row');
+    const fab = A.locator('.fab');
+    ok(await fab.isVisible() && (await fab.innerText()).includes('加入行程') && !(await A.locator('.addstop').isVisible()), 'phone: floating 「＋ 加入行程」 button');
+    const under = await A.evaluate(id => { const r = document.querySelector('li.it-item[data-sid="' + id + '"] .it-row'); const b = r.querySelector('.body').getBoundingClientRect(), a = r.querySelector('.acts').getBoundingClientRect(); return a.top >= b.bottom - 1 && Math.abs(a.left - b.left) <= 1; }, lunch.id);
+    ok(under, 'phone: 已去 / 導航 sit under the name');
+    let before = await order();                                         // 午餐 is last: drag it up one place
+    await A.evaluate(id => document.querySelector('.grip[data-sid="' + id + '"]').scrollIntoView({ block: 'center' }), lunch.id);
+    lb = await A.locator('li.it-item[data-sid="' + before[before.length - 2] + '"]').boundingBox();
+    await drag(A, lunch.id, lb.y + 6, true); await settle(A);
+    ids = await order();
+    ok(ids.length === before.length && ids[ids.length - 2] === lunch.id && ids[ids.length - 1] === before[before.length - 2], 'phone: touch drag on the handle moves the item up one place');
+    await A.setViewportSize({ width: 1280, height: 900 });
     await A.unroute(/api\.mapbox\.com\/directions/);
 
     /* 3. 乙 enters with code + trip password, then 「你是誰？」 -> 我是新成員 */

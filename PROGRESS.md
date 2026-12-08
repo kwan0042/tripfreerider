@@ -219,7 +219,7 @@ Open questions asked: shared = named lists (as drawn) vs "share my list with X";
   Egilsstaðir centre), Akureyri 公寓 (d06 stay; placeholder at Akureyri centre), Unit in Seltjarnarnes (d08 stay; no point),
   Day Trip (d03; no place yet).
 
-## Next request (2026-12-08, with a screenshot of day 6 on desktop) — PREVIEW SENT, PENDING APPROVAL
+## Itinerary redesign (2026-12-08, with a screenshot of day 6 on desktop) — APPROVED (「可以 幫我改晒佢 應該行程加多一個直接按鈕去Google」), BUILT
 User: 「重新design 每個 btn 都唔align 好醜；md以上以下都可以 drag and drop 改 order；加景點變加行程；"搜尋"變搜尋地點；
 加一個純加行程 btn（想加早午晚餐或休息等），個 modal 要問埋 edit 嘅問題（stay 幾耐、使唔使 book 等）」.
 Preview = design canvas 461c4595-38ea-4c5b-8899-c185a71ccdd9, artboards 7–10 (ItinDesk, ItinPhone, AddFree, AddSearch):
@@ -230,7 +230,22 @@ Preview = design canvas 461c4595-38ea-4c5b-8899-c185a71ccdd9, artboards 7–10 (
   類別 (早餐/午餐/晚餐/休息/購物/其他 → default name + duration), 名稱, 停留時間, 是否需要預約 (不用/須預約/已預約/可選行程),
   放在 (after which item), 備註; 搜尋地點 also shows 導航地址 (editable, 「在 Google 地圖試開」).
 - an item without a place: fork icon instead of a number, no drive time, no 導航.
-Build only after the user approves.
+Approved, plus: a direct Google 導航 button on every row that has a place (出發地點, stops, 住宿/終點).
+Built (src/app/p_plan.js, plan.css, app.css):
+- `PAGES.itinerary`: `ol.tl2` of `li.it-item` (data-sid for stops), each = optional `.it-leg` + `.it-row`; CSS grid with
+  `--cols` (desktop `28px 60px 28px 1fr auto 32px`; phone `20px 44px 24px 1fr 38px`, 導航/已去 drop under the name).
+  `.acts` always has 2 fixed 84px slots (`.act-ph` placeholders) so 導航 and 已去 line up across rows.
+- numbering: only stops with coords get 1, 2, 3… (`stopNums`, also on the map + map list); others get a kind icon (`stopDot`).
+- stop field `kind`: 'meal'|'rest'|'shop'|'other' for items added with 純加行程 (no lon/lat; never routed).
+- `dragSort(ol, dayId)`: pointer events on `.grip` (mouse, touch, pen), drop line, edge auto-scroll, Esc cancels,
+  ↑/↓ on a focused handle moves one place; writes `stops` once on drop.
+- `addSheet(i)` (加入行程): seg 搜尋地點 / 純加行程 (remembered in UI.itin.addMode), `itemFields` (停留時間 stepper +
+  chips, 是否需要預約), 放在 (after which item), 備註; search results are radio buttons, then 導航地址 (`navField`).
+- `editStop(i,sid)` (修改行程): 名稱, 地點 (更改地點 / 搜尋地點 inline picker / 移除地點), 導航地址, same fields, 日子.
+- `placeSheet(i,'stay'|'from')`: search to replace, or keep the place and edit its 導航地址 (儲存導航地址).
+- phone FAB is an extended pill 「＋ 加入行程」; static map image falls back to a note if it fails to load.
+- tests/e2e.js: 95 checks (search add + 導航地址, 純加行程 午餐, 導航 hrefs on every place row, 已去, keyboard / mouse /
+  touch (CDP) reorder, column alignment desktop + phone, edit sheet nav + move day). ALL PASSED 2026-12-08.
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
@@ -246,7 +261,7 @@ Build only after the user approves.
 
 ## Data model (docs in tfr.docs, per trip)
 - `meta/trip`: {name, dest (中文名), country (ISO, e.g. 'IS'), lccy (local currency), start:'YYYY-MM-DD', end, cur (settle currency), transport, budget:{total, cats:{name:amount}}}
-- `day/dNN` (d01, d02, ...): {title, start:'08:00', note, from?:{name,lon,lat,nav?}, stay:{name,lon,lat,nav?}, stops:[{id,name,lon,lat,nav?,dur,tag:''|'bk'|'need'|'opt',bkwho?,note,done}], route:{sig,km,min,legs:[[km,min]],poly}}
+- `day/dNN` (d01, d02, ...): {title, start:'08:00', note, from?:{name,lon,lat,nav?}, stay:{name,lon,lat,nav?}, stops:[{id,name,lon?,lat?,nav?,kind?:'meal'|'rest'|'shop'|'other',dur,tag:''|'bk'|'need'|'opt',bkwho?,note,done}], route:{sig,km,min,legs:[[km,min]],poly}}
 - `todo/<id>`: {text, scope:'g'|'p', owner (server-set for p), who (assignee for g), due:'YYYY-MM-DD', done}
 - `pack/<id>`: {name, qty, scope:'g'|'p'|'s', owner, who, cat, done, note, list? (plist id, scope s), members? (scope s)}
 - `plist/<id>`: {name, members:[person]} — shared packing list; non-members get only members + progress (tfr.view_doc)
