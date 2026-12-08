@@ -246,6 +246,7 @@ Built (src/app/p_plan.js, plan.css, app.css):
 - phone FAB is an extended pill 「＋ 加入行程」; static map image falls back to a note if it fails to load.
 - tests/e2e.js: 95 checks (search add + 導航地址, 純加行程 午餐, 導航 hrefs on every place row, 已去, keyboard / mouse /
   touch (CDP) reorder, column alignment desktop + phone, edit sheet nav + move day). ALL PASSED 2026-12-08.
+- Deployed: main = 18012b6; https://tripfreerider.vercel.app serves app.4685c72929.js / app.12ec25fa5a.css (checked 2026-12-08).
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
