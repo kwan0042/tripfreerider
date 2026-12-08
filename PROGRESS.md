@@ -486,7 +486,7 @@ Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `rec
   device (localStorage) until 知道了 or the first swipe. prefers-reduced-motion: switch without the slide.
 - Works with today's itinerary page or the 少字多彩 one, whichever is built first. Desktop unchanged (B's ‹ › buttons).
 
-## Next request (2026-12-08) — 自己定時間・空白時間 — A APPROVED 2026-12-08, BUILDING
+## Next request (2026-12-08) — 自己定時間・空白時間 — A APPROVED 2026-12-08, DEPLOYED 2026-12-08
 User: 「我想行程可以自已改時間 就可以睇到咩時間有free time 而唔係加時間係同一個point 定係加一個自由時間 block入去? 比preivew我先」
 Canvas page `freetime` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma — boards FreeAP1–3, FreeAD1 (A), FreeBP1–2 (B).
 Generator: session scratchpad `fun/pages_g.py` (not committed).
@@ -501,7 +501,7 @@ Generator: session scratchpad `fun/pages_g.py` (not committed).
   with every A item (day bar, calendar/print show fixed times), the gap is called 空白時間 (not 自由時間). Build A + cards,
   full e2e, deploy main only if all pass.
 
-## Next request (2026-12-08, with a phone screenshot of day 1) — 行程收合卡片 — APPROVED 2026-12-08, BUILDING
+## Next request (2026-12-08, with a phone screenshot of day 1) — 行程收合卡片 — APPROVED 2026-12-08, DEPLOYED 2026-12-08
 User: 「行程頁太多每個地點detail 將佢變成收合card 按一下展開睇多D detail, 圖中字又比野cover左 將每一格變成card
 但未展開要統一h 同只show 重點資訊 btn 細小小 比左preview我睇先」
 Canvas page `cards` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma — CardP1 (all collapsed), CardP2
@@ -514,7 +514,10 @@ Canvas page `cards` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVU
   Done = green check dot + struck name. Drives = thin line between cards. 「全部展開／全部收合」 (optional).
 - Desktop uses the same cards; expanded details in two columns.
 - If 自己定時間 A is also chosen, 自由時間 becomes a same-height green dashed card.
-- BUILT on claude/v2-planner (2026-12-08), not deployed yet (e2e next):
+- BUILT and DEPLOYED to main (2026-12-08) after `node tests/e2e.js`: ALL PASSED (139 checks; new: cards open/close, 全部展開,
+  導航 in head + details, aligned columns + drive lines, same-height cards, 130% text fits, 固定 -> 空白時間 / day bar / ＋ into the gap,
+  late note + calendar pin, 自動 removes it, Esc closes only the top sheet). Temporary trips deleted.
+  Fixed-time pin hangs left of the time column (`margin-left:-14px`) so every dot stays in line.
   - `dayPlan`: stop `at: 'HH:MM'` (固定時間) -> `x.fixed`, `x.gap` + `x.gapFrom` (空白時間), `x.late`, `x.eta`, `x.legFrom`;
     `pl.gap` = total. Times more than 12 h before the arrival are read as after midnight (`fixedMin`).
   - Itinerary page: day card (head, dpill, `dayBar` 全日時間表, red `.latenote`, note), `.itbar` (N 個項目 + 全部展開／收合),
