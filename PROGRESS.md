@@ -486,7 +486,7 @@ Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `rec
   device (localStorage) until 知道了 or the first swipe. prefers-reduced-motion: switch without the slide.
 - Works with today's itinerary page or the 少字多彩 one, whichever is built first. Desktop unchanged (B's ‹ › buttons).
 
-## Next request (2026-12-08) — 自己定時間・自由時間 — PREVIEW, PENDING APPROVAL
+## Next request (2026-12-08) — 自己定時間・空白時間 — A APPROVED 2026-12-08, BUILDING
 User: 「我想行程可以自已改時間 就可以睇到咩時間有free time 而唔係加時間係同一個point 定係加一個自由時間 block入去? 比preivew我先」
 Canvas page `freetime` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma — boards FreeAP1–3, FreeAD1 (A), FreeBP1–2 (B).
 Generator: session scratchpad `fun/pages_g.py` (not committed).
@@ -497,8 +497,11 @@ Generator: session scratchpad `fun/pages_g.py` (not committed).
   `at: 'HH:MM'` in the day doc; no DB change.
 - B: 純加行程 gets a 自由時間 category (sun icon, green) — a block with a length; it pushes later stops (Mývatn 18:09).
 - Both can be done together. Build nothing until the user picks.
+- APPROVED (user 2026-12-08): 「A我想改名做空白時間 因為未plan」+「A 同卡片都批 做完哂就deploy」 -> build A only (no B),
+  with every A item (day bar, calendar/print show fixed times), the gap is called 空白時間 (not 自由時間). Build A + cards,
+  full e2e, deploy main only if all pass.
 
-## Next request (2026-12-08, with a phone screenshot of day 1) — 行程收合卡片 — PREVIEW, PENDING APPROVAL
+## Next request (2026-12-08, with a phone screenshot of day 1) — 行程收合卡片 — APPROVED 2026-12-08, BUILDING
 User: 「行程頁太多每個地點detail 將佢變成收合card 按一下展開睇多D detail, 圖中字又比野cover左 將每一格變成card
 但未展開要統一h 同只show 重點資訊 btn 細小小 比左preview我睇先」
 Canvas page `cards` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma — CardP1 (all collapsed), CardP2
