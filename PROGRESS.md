@@ -314,7 +314,7 @@ Build order + status (update as each step lands):
        above the viewer, 縮小 / 放大 up to 4×, Esc). ERR gains files_full, bad_image.
        Tests: scratchpad rcpt_test.js 28/28 on the dev trip; tests/e2e.js section 14 (13 checks) — full e2e ALL PASSED.
        Known: on phones the expense table still scrolls sideways to reach the thumbnail; step 5 turns it into rows (RcptP4).
-  5. [ ] 全站・少字多彩 (section colours as CSS variables first, then page by page)
+  5. [x] 全站・少字多彩 (section colours as CSS variables first, then page by page)
      - 5a. [x] foundation (core.js / app.css): `IC` icon map (94 icons ported from the preview) + `ic(name, size)`; `SECI` page → icon;
        colour classes `.c-<section|colour>` set --c / --t / --x; `tile(icon, sec, size, label, solid)`; `tagIc` (named coloured icon);
        `ring(frac, colour, size, inner)`; `infoBtn(text)` (ⓘ toggles `.infotip`); `DAYC` / `dayC(i)` day colours. `pageHead` =
@@ -414,7 +414,8 @@ Build order + status (update as each step lands):
      outside a trip). Route `#/t/<id>/mycolor` (page 我的顏色: 頭像 swatches 全團看到 + 圖示 繽紛 / 單色 / 自訂, 還原預設);
      opened from the top-bar / sidebar avatar (`a.mylink`), phone 我的帳戶 link, desktop card in 成員與設定 aside.
      Saves are optimistic (`saveStyle`), reverted with a toast on error. e2e section 15 covers RPC + page.
-  7. [ ] full e2e on throwaway trips, then deploy main
+  7. [x] full e2e on throwaway trips: ALL PASSED 2026-12-08 (sections 1–15, incl. receipt photos + 每人自選顏色; both temp
+     trips deleted by the test). Deployed = fast-forward of main to this commit.
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done
   (tfr_delete with its token from the session scratchpad, or SQL `delete from tfr.trips where id = '1fn0ibvz'`).
 Same design canvas, three new pages (`mycolor`, `receipt`, `swipe`) plus one change on page 「全站・少字多彩」. Generator: session scratchpad (not committed);
