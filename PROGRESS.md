@@ -248,7 +248,7 @@ Built (src/app/p_plan.js, plan.css, app.css):
   touch (CDP) reorder, column alignment desktop + phone, edit sheet nav + move day). ALL PASSED 2026-12-08.
 - Deployed: main = 18012b6; https://tripfreerider.vercel.app serves app.4685c72929.js / app.12ec25fa5a.css (checked 2026-12-08).
 
-## Next request (2026-12-08) — 全站・少字多彩 PREVIEW SENT, PENDING APPROVAL
+## Next request (2026-12-08) — 全站・少字多彩 — APPROVED 2026-12-08 (「其他全批 做完哂就deploy」), BUILDING
 User: 「唔止一頁 md以上以下所有頁都想少D字 多D icon 多少少唔同顏色開心D」 (every page, desktop + phone: less text,
 more icons, more colour, happier). This supersedes the earlier itinerary-only 少字版 preview (「太多文字 睇下有冇地方可以用icon
 代替」, canvas page 之前的預覽, artboards 11–13); its 11 items are folded into the new 行程 artboards.
@@ -284,13 +284,24 @@ Icons: 24-viewBox stroke icons (stroke 2, round caps); the paths are inline in t
 artifact's read_file). The Python generator that wrote the artboards lived in the session scratchpad and is NOT committed.
 Build only after the user approves; then run the full e2e (throwaway trips, tfr_delete) and deploy to main only if all pass.
 
-## Next requests (2026-12-08, while reviewing 全站・少字多彩) — PREVIEWS SENT, PENDING APPROVAL
+## Next requests (2026-12-08, while reviewing 全站・少字多彩) — ALL APPROVED 2026-12-08, BUILDING
+User (2026-12-08): 「改做加幣」 (new trips default to CAD) + 「其他全批 做完哂就deploy」: A, B, C, D and 全站・少字多彩 are all
+approved with every listed item (incl. the optional 上一日／下一日 buttons). Build all, run the full e2e, deploy to main only
+if everything passes.
+Build order + status (update as each step lands):
+  1. [ ] new trips default to CAD (create form + copy-trip fallback)
+  2. [ ] B desktop ‹ › buttons on horizontal strips
+  3. [ ] D phone itinerary swipe + 上一日／下一日
+  4. [ ] C receipt photos (tfr.files + RPCs + UI)
+  5. [ ] 全站・少字多彩 (section colours as CSS variables first, then page by page)
+  6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
+  7. [ ] full e2e on throwaway trips, then deploy main
 Same design canvas, three new pages (`mycolor`, `receipt`, `swipe`) plus one change on page 「全站・少字多彩」. Generator: session scratchpad (not committed);
 the artboards are in the artifact (`project/MyColor*.dc.html`, `project/Rcpt*.dc.html`, `project/FunItinD.dc.html`).
 Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `receipt`, `swipe`; the arrows are on page `fun`).
 - Money in every preview is CAD (CA$), user: 「冰島成個default 係CAD 唔係HKD 最後結算用CAD」. The real trip already has
   meta.cur = CAD (結算貨幣) and lccy = ISK (checked 2026-12-08). Preview rate: ECB 2026-12-08, 1 CAD = 88.56 ISK.
-  Note: new trips still default to HKD (`p_home.js` create form `cur: 'HKD'`, copy-trip fallback too); not changed, ask first.
+  New trips default to CAD too (user 「改做加幣」, step 1 below).
 
 ### A. 「唔同user可以自己揀icon色」 → page 「每人自選顏色」 (id `mycolor`, the canvas opens here)
 - 我的顏色 screen (phone boards MyColorP1–P3 are interactive: Play to try). Opened from your own avatar (top bar / sidebar)
