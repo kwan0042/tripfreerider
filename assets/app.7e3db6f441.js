@@ -1567,16 +1567,97 @@ PAGES.itinerary = (page, args) => {
       : h('p', { class: 'small muted' }, '沒有以這一天為期限的待辦。'),
     h('a', { class: 'small', href: '#/t/' + id + '/checklist' }, '於待辦清單新增'));
   const need = stops.filter(s => s.tag === 'need');
-  page.append(h('div', { class: 'split' }, h('div', { class: 'main' }, main), h('aside', { class: 'aside' }, mapA, todoBox,
+  const area = h('div', { class: 'split swipe' + (st.enter ? ' enter-' + st.enter : '') }, h('div', { class: 'main' }, main), h('aside', { class: 'aside' }, mapA, todoBox,
     need.length ? h('div', { class: 'card warn col', style: 'gap:6px' }, h('h3', null, '須預約'),
       need.map(s => h('label', { class: 'row top small' }, h('input', { type: 'checkbox', disabled: !ed, 'aria-label': '已預約 ' + s.name,
         onchange: () => setStops(stops.map(y => y.id === s.id ? Object.assign({}, y, { tag: 'bk' }) : y)) }), h('span', { class: 'grow' }, s.name))),
-      h('p', { class: 'tiny muted' }, '已自動列入待辦清單；剔選即改為「已預約」。')) : null)));
+      h('p', { class: 'tiny muted' }, '已自動列入待辦清單；剔選即改為「已預約」。')) : null));
+  page.append(area);
+  st.enter = '';
+  /* phones: swipe the day left / right for the next / previous day; buttons at the end of the day do the same */
+  const goDay = (j, dir) => {
+    if (j < 0 || j >= days.length || j === i) return;
+    LS.set('tfr.swipeHint', 1);
+    st.day = j; st.enter = dir > 0 ? 'r' : 'l';
+    history.replaceState(null, '', '#/t/' + id + '/itinerary/' + (j + 1));
+    window.scrollTo(0, 0);
+    App.render();
+  };
+  const pn = (j, dir) => j < 0 || j >= days.length ? h('span', { class: 'grow' }) :
+    h('button', { type: 'button', class: 'card daynavbtn' + (dir > 0 ? ' nx' : ''), 'aria-label': (dir > 0 ? '下一日' : '上一日') + '：第 ' + (j + 1) + ' 天 ' + (days[j].title || ''),
+      onclick: () => goDay(j, dir) },
+      dir < 0 ? icon(CHEVL, 18) : null, dayBadge(j),
+      h('span', { class: 'grow' }, h('span', { class: 'tiny muted b', style: 'display:block' }, dir > 0 ? '下一日' : '上一日'), h('b', { class: 'ell', style: 'display:block' }, days[j].title || '第 ' + (j + 1) + ' 天')),
+      dir > 0 ? icon(CHEVR, 18) : null);
+  if (days.length > 1) page.append(h('nav', { class: 'daynav noprint', 'aria-label': '切換日子' }, pn(i - 1, -1), pn(i + 1, 1)));
+  if (days.length > 1 && narrow()) daySwipe(area, page, i, days.length, goDay);
+  if (days.length > 1 && narrow() && !LS.get('tfr.swipeHint')) {
+    const hint = h('div', { class: 'swipehint noprint', role: 'status' },
+      h('span', { class: 'row', style: 'gap:0', 'aria-hidden': 'true' }, icon(CHEVL, 14), icon(HAND, 22), icon(CHEVR, 14)),
+      h('span', { class: 'grow b' }, '左右滑動可以切換日子'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { LS.set('tfr.swipeHint', 1); hint.remove(); } }, '知道了'));
+    page.append(hint);
+  }
   /* phones: floating add button above the bottom tabs */
   if (ed) page.append(h('button', { type: 'button', class: 'fab noprint', onclick: () => addSheet(i) }, icon(PLUS, 20), '加入行程'));
   /* keep the keyboard on the handle that was just moved with ↑/↓ */
   if (st.focus) { const f = st.focus; st.focus = null; requestAnimationFrame(() => { const g = page.querySelector('.grip[data-sid="' + f + '"]'); if (g) g.focus(); }); }
 };
+
+const HAND = 'M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7 6 6 0 0 1-5.4-3.4L3 14a1.5 1.5 0 0 1 2.6-1.5L8 15';
+const dayBadge = (j, size) => h('span', { class: 'dbadge d' + ((j % 9) + 1), style: size ? 'width:' + size + 'px;height:' + size + 'px' : null, 'aria-hidden': 'true' }, j + 1);
+
+/* phones: the day follows the finger sideways; past a quarter of the width (or a quick flick) it moves to the next /
+   previous day, otherwise it springs back. Vertical scrolling stays with the browser (touch-action: pan-y), and a swipe
+   never starts on drag handles, the map, form fields or anything marked data-noswipe. Day 1 / last day rubber-band. */
+function daySwipe(area, page, i, n, goDay) {
+  let st = null;
+  const tabs = [...page.querySelectorAll('.daytabs .daytab:not(.add)')];
+  const mark = j => tabs.forEach((t, k) => t.classList.toggle('target', k === j));
+  area.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || !e.isPrimary) return;
+    if (e.target.closest('.grip, input, textarea, select, .daymap, [data-noswipe]')) return;
+    st = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId, dx: 0, on: false };
+  });
+  area.addEventListener('pointermove', e => {
+    if (!st || e.pointerId !== st.id) return;
+    const dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if (!st.on) {
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+      if (Math.abs(dx) < Math.abs(dy) * 1.5) { st = null; return; }
+      st.on = true; area.classList.add('swiping');
+      try { area.setPointerCapture(e.pointerId); } catch (x) { }
+    }
+    st.dx = dx; st.t1 = e.timeStamp;
+    const j = i + (dx < 0 ? 1 : -1), edge = j < 0 || j >= n;
+    area.style.transform = 'translateX(' + (edge ? dx / 3 : dx) + 'px)';
+    mark(edge || Math.abs(dx) < 24 ? -1 : j);
+  });
+  const end = e => {
+    if (!st || e.pointerId !== st.id) return;
+    const s = st; st = null;
+    if (!s.on) return;
+    area.classList.remove('swiping');
+    const dir = s.dx < 0 ? 1 : -1, j = i + dir, w = area.clientWidth || 1;
+    const fast = Math.abs(s.dx) / Math.max(16, (s.t1 || e.timeStamp) - s.t) > 0.6 && Math.abs(s.dx) > 40;
+    /* swallow the click that may follow the finger lifting */
+    const stop = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    window.addEventListener('click', stop, true); setTimeout(() => window.removeEventListener('click', stop, true), 350);
+    if (e.type === 'pointerup' && j >= 0 && j < n && (Math.abs(s.dx) > w * 0.25 || fast)) {
+      if (reduceMotion()) return goDay(j, dir);
+      area.style.transition = 'transform .16s ease-out';
+      area.style.transform = 'translateX(' + (-dir * w) + 'px)';
+      setTimeout(() => goDay(j, dir), 150);
+    } else {
+      mark(-1);
+      area.style.transition = reduceMotion() ? '' : 'transform .2s ease-out';
+      area.style.transform = '';
+      setTimeout(() => { area.style.transition = ''; }, 220);
+    }
+  };
+  area.addEventListener('pointerup', end);
+  area.addEventListener('pointercancel', end);
+}
 
 /* drag & drop by the handle (mouse, finger or pen; the handle has touch-action:none so the page does not scroll);
    ↑ / ↓ on a focused handle moves the item one place. The new order is written once, on drop. */

@@ -292,7 +292,12 @@ Build order + status (update as each step lands):
   1. [x] new trips default to CAD (create form + copy-trip fallback; seed + e2e now CAD, e2e expense is HKD→CAD)
   2. [x] B desktop ‹ › buttons: `hscroll(el, what)` in core.js (wrapper `.hs`, buttons `.hsbtn`, hidden ≤860px and when it fits;
          centres the selected tab); used on 行程 + 地圖 day tabs and 行李 list tabs
-  3. [ ] D phone itinerary swipe + 上一日／下一日
+  3. [x] D phone itinerary swipe + 上一日／下一日: `daySwipe(area, page, i, n, goDay)` in p_plan.js (pointer events, touch only;
+     ignores .grip/inputs/.daymap/[data-noswipe]; 12px slop, |dx| ≥ 1.5×|dy|; commits at 25% width or a fast flick; rubber-band at
+     day 1 / last day; target tab gets `.target`); `goDay` uses history.replaceState (no history flood) + `.enter-r/.enter-l` slide-in;
+     `nav.daynav` 上一日／下一日 cards at the bottom (margin-bottom 64px so 加入行程 does not cover them); one-off `.swipehint`
+     (「左右滑動可以切換日子」, 知道了) until LS `tfr.swipeHint` is set (set by 知道了, the first swipe or a 上一日／下一日 tap).
+     Phone only (≤860px); reduced motion skips the slide.
   4. [ ] C receipt photos (tfr.files + RPCs + UI)
   5. [ ] 全站・少字多彩 (section colours as CSS variables first, then page by page)
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
