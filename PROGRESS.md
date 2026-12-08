@@ -248,18 +248,41 @@ Built (src/app/p_plan.js, plan.css, app.css):
   touch (CDP) reorder, column alignment desktop + phone, edit sheet nav + move day). ALL PASSED 2026-12-08.
 - Deployed: main = 18012b6; https://tripfreerider.vercel.app serves app.4685c72929.js / app.12ec25fa5a.css (checked 2026-12-08).
 
-## Next request (2026-12-08, after the redesign went live) — PREVIEW SENT, PENDING APPROVAL
-User: 「太多文字 睇下有冇地方可以用icon代替 比preview我」.
-Preview = same design canvas (461c4595-38ea-4c5b-8899-c185a71ccdd9), row 「行程頁・少字版」: artboards 11 ItinPhoneLite
-(phone, whole page), 12 AddLite (加入行程 sheet, interactive), 13 ItinDeskLite (desktop), plus a sticky listing the changes:
-1 導航 / 已去 → icon-only buttons (title + aria-label); 2 pen moves next to the name, tapping the name opens 修改;
-3 「停留 X」→ stopwatch icon + X, legs drop 「駕駛」; 4 drop 出發地點/住宿/出發/抵達 labels (flag / house dots);
-5 drop 「未設地點，不計車程」 and the 用餐 tag; 6 four stat boxes → one strip (clock 08:00–20:27 ✎ | car | route km);
-7 drop the page subtitle, 日曆檢視 / 列印 → icons; 8 drop the totals line, 整天操作 → 「⋯」 next to the title;
-9 map card caption → corner expand icon, hide 當日待辦 when empty, drop the 須預約 card hint;
-10 phone FAB → round 「＋」; 11 sheet field labels → leading icons, category chips get icons, hints dropped,
-「在 Google 地圖試開」→ icon inside the 導航地址 box. Kept as text: 須預約, desktop 加入行程, 搜尋地點, dates, times, names.
-Build only after the user approves (they may pick items).
+## Next request (2026-12-08) — 全站・少字多彩 PREVIEW SENT, PENDING APPROVAL
+User: 「唔止一頁 md以上以下所有頁都想少D字 多D icon 多少少唔同顏色開心D」 (every page, desktop + phone: less text,
+more icons, more colour, happier). This supersedes the earlier itinerary-only 少字版 preview (「太多文字 睇下有冇地方可以用icon
+代替」, canvas page 之前的預覽, artboards 11–13); its 11 items are folded into the new 行程 artboards.
+Preview = same design canvas (461c4595-38ea-4c5b-8899-c185a71ccdd9, https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma),
+new page 「全站・少字多彩」 (id `fun`, opens by default): 26 artboards `project/Fun*.dc.html` = FunKey (顏色及圖示) +
+phone & desktop for 總覽 行程 日曆 地圖 待辦 行李 預算 資訊 成員與設定 首頁, phone only for 更多 你是誰 輸入PIN 建立旅程 加入行程.
+Two stickies hold the change list (user may pick items):
+1 one colour per section (sidebar tile, phone tab icon, page title tile all follow it);
+2 one colour per day (day chips, calendar, map route share it);
+3 page subtitles removed → 「ⓘ」 next to the title, text shown on tap;
+4 tags → icons: 個人 user / 全團 users / 預約 ticket, categories, pinned, owner crown, this device, synced cloud, logout,
+  export, print (title tooltip + aria-label);
+5 progress bars → rings; stat cards get coloured icon tiles;
+6 packing, expense, info and 純加行程 categories get coloured icons;
+7 sidebar drops the 規劃/準備/共享 group headings (separators instead); 待辦清單 → 待辦;
+8 primary buttons stay blue #1D6FB0.
+Kept as text: 須預約 (red), dates, times, place names, amounts, tab names, primary buttons.
+Per page: 總覽 「200 天後出發」 countdown card, 3 stat tiles (km / todo ring / spent), 要處理 with scope icons, feed uses
+section icons; 行程 = 少字版 + day colours, meal/rest/shop colours; 日曆 view/export → icons, 顯示 checkboxes + legend →
+3 coloured toggle chips; 地圖 day chips → 1–9 coloured dots, 景點/住宿 toggles + legend → icons; 待辦 two rings
+(全團 / 我的), 「由我負責」→ 「認領」 (hand icon), 「只有你」→ lock; 行李 list members → avatars + lock, coloured category
+icons; 預算 five currency buttons → one 「HKD」 picker, category bars coloured; 資訊 112 SOS card pinned on top with 撥打,
+form fields with leading icons; 成員與設定 hints → ⓘ, checkboxes → switches; 首頁 long intro → 3 tags + 6 feature icons,
+trip cards get coloured covers; 你是誰 big avatars; PIN 4 boxes + keypad; 建立旅程 4-step icon stepper, 4 template cards.
+Colour system (graphic / tint / text-on-tint, all text ≥4.5:1):
+  總覽 blue #1D6FB0 #E3F0FB #14507F | 行程 teal #0F7C78 #DDF3F1 #0B5F5C | 日曆 violet #6B4FA0 #EEE8F8 #57408A |
+  地圖 green #2F7D4F #E2F3E8 #24613D | 待辦 orange #B4530A #FDEBD8 #8A4B08 | 行李 rasp #B3306B #FBE4EE #8F2456 |
+  預算 amber #9A6A00 #FFF2CC #7A5600 | 資訊 cyan #0E6F8E #DDF0F7 #0A5A74 | 成員 indigo #4250A8 #E6E9F8 #36438F |
+  red #B42318 #FDECEA #8F1C13 (須預約, danger) | gray #59646D #EEF0EC #3F4A52.
+  Day colours d1–d9: #1D6FB0 #0F7C78 #6B4FA0 #B3306B #2F7D4F #4250A8 #8A6200 #0E6F8E #8A5A2B (no red/orange: those mean
+  須預約 / 住宿).
+Icons: 24-viewBox stroke icons (stroke 2, round caps); the paths are inline in the artboards (read them with the
+artifact's read_file). The Python generator that wrote the artboards lived in the session scratchpad and is NOT committed.
+Build only after the user approves; then run the full e2e (throwaway trips, tfr_delete) and deploy to main only if all pass.
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
