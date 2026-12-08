@@ -36,6 +36,33 @@ function icon(d, size = 16) {
 const uid = () => Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 7);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
+/* strips that scroll sideways: on desktop ‹ › buttons at both ends (phones swipe). A button is disabled at its end,
+   both hide when everything fits, and each press scrolls ~80 % of the visible width. The selected item is centred. */
+const CHEVL = 'M15 5l-7 7 7 7', CHEVR = 'M9 5l7 7-7 7';
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function hscroll(el, what) {
+  const mk = dir => h('button', { type: 'button', class: 'hsbtn noprint', 'aria-label': (dir < 0 ? '向左捲動' : '向右捲動') + (what || ''), title: (dir < 0 ? '向左捲動' : '向右捲動') + (what || ''),
+    onclick: () => el.scrollBy({ left: dir * Math.max(80, el.clientWidth * 0.8), behavior: reduceMotion() ? 'auto' : 'smooth' }) }, icon(dir < 0 ? CHEVL : CHEVR, 20));
+  const L = mk(-1), R = mk(1);
+  const w = h('div', { class: 'hs' }, L, el, R);
+  const upd = () => {
+    const max = el.scrollWidth - el.clientWidth;
+    w.classList.toggle('over', max > 2);
+    L.disabled = el.scrollLeft <= 1; R.disabled = el.scrollLeft >= max - 1;
+  };
+  w._hs = upd;
+  el.addEventListener('scroll', upd, { passive: true });
+  requestAnimationFrame(() => {
+    const sel = el.querySelector('[aria-selected=true],[aria-current=page]');
+    if (sel && el.scrollWidth > el.clientWidth) {
+      const a = sel.offsetLeft - el.offsetLeft, want = a - (el.clientWidth - sel.offsetWidth) / 2;
+      if (a < el.scrollLeft || a + sel.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, want);
+    }
+    upd();
+  });
+  return w;
+}
+window.addEventListener('resize', debounce(() => document.querySelectorAll('.hs').forEach(w => w._hs && w._hs()), 120));
 
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -1449,10 +1476,10 @@ PAGES.itinerary = (page, args) => {
     return;
   }
   /* day tabs */
-  page.append(h('div', { class: 'daytabs noprint', role: 'tablist', 'aria-label': '選擇日子' },
+  page.append(hscroll(h('div', { class: 'daytabs noprint', role: 'tablist', 'aria-label': '選擇日子' },
     days.map((x, k) => h('a', { class: 'daytab', role: 'tab', href: '#/t/' + id + '/itinerary/' + (k + 1), 'aria-selected': k === i ? 'true' : 'false', title: x.title || '' },
       h('span', null, '第 ' + (k + 1) + ' 天'), h('b', null, D.short(T.dayDate(k))))),
-    ed ? h('button', { type: 'button', class: 'daytab add', onclick: () => addDay(), title: '在最後加入一天' }, h('span', null, '新增'), h('b', null, '＋')) : null));
+    ed ? h('button', { type: 'button', class: 'daytab add', onclick: () => addDay(), title: '在最後加入一天' }, h('span', null, '新增'), h('b', null, '＋')) : null), '日子'));
 
   const pl = dayPlan(days, i), date = T.dayDate(i);
   const routed = Promise.resolve(MB.ensureRoute(i)).catch(() => { });
@@ -2087,9 +2114,9 @@ PAGES.map = page => {
   const pick = i => { S.day = i; App.render(); };
   add(page, [
     pageHead('地圖', '選擇日子以突出當日路線；路線及車程由 Mapbox 按實際道路計算。', h('div', { class: 'row small', style: 'gap:12px' }, tog('stop', '景點'), tog('stay', '住宿'))),
-    h('div', { class: 'daytabs chips', role: 'tablist', 'aria-label': '選擇日子' },
+    hscroll(h('div', { class: 'daytabs chips', role: 'tablist', 'aria-label': '選擇日子' },
       h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': S.day < 0 ? 'true' : 'false', onclick: () => pick(-1) }, '全部'),
-      days.map((d, i) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': S.day === i ? 'true' : 'false', title: d.title || '', onclick: () => pick(i) }, '第 ' + (i + 1) + ' 天')))
+      days.map((d, i) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': S.day === i ? 'true' : 'false', title: d.title || '', onclick: () => pick(i) }, '第 ' + (i + 1) + ' 天'))), '日子')
   ]);
   const box = h('section', { class: 'card pad0 mapsec' }, S.el);
   if (S.err) box.append(h('div', { class: 'maperr' }, h('b', null, '未能載入互動地圖'),
@@ -2394,9 +2421,9 @@ PAGES.packing = page => {
   /* list tabs: 全團 / 個人 / my shared lists / ＋ 共享清單 */
   const tab = (k, label, n) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': st.tab === k ? 'true' : 'false', onclick: () => { st.tab = k; App.render(); } },
     label, h('span', { class: 'cnt' }, ' ' + n));
-  const tabs = h('div', { class: 'listtabs', role: 'tablist', 'aria-label': '行李清單' },
+  const tabs = hscroll(h('div', { class: 'listtabs', role: 'tablist', 'aria-label': '行李清單' },
     tab('g', '全團', G.length), tab('p', '個人', P.length), lists.map(l => tab('s:' + l.id, l.name, S(l.id).length)),
-    T.canEdit ? h('button', { type: 'button', class: 'chip add', onclick: () => editList(null) }, '＋ 共享清單') : null);
+    T.canEdit ? h('button', { type: 'button', class: 'chip add', onclick: () => editList(null) }, '＋ 共享清單') : null), '清單');
   const listHead = list ? h('div', { class: 'card row wrap listhead' },
     h('div', { class: 'grow' }, h('div', { class: 'tiny muted' }, '共享清單・只有以下成員看到內容'),
       h('div', { class: 'row wrap', style: 'gap:6px;margin-top:4px' }, (list.members || []).map(n => h('span', { class: 'row', style: 'gap:4px' }, avatar(n, 22), h('span', { class: 'small' }, n))))),

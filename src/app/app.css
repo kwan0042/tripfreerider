@@ -210,3 +210,13 @@ header.top .brand { font-weight: 700; font-size: 15px; color: var(--ink); text-d
 .crow:hover { background: var(--bg); }
 .crow[aria-selected=true] { background: var(--priL); }
 
+
+/* sideways strips: ‹ › buttons on desktop only */
+.hs { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hs > :not(.hsbtn) { flex: 1 1 auto; min-width: 0; }
+.hsbtn { display: none; flex: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line2); background: var(--card); color: var(--ink); align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.hsbtn:hover:not(:disabled) { border-color: var(--mut); }
+.hsbtn:disabled { opacity: .35; cursor: default; }
+.hs.over .hsbtn { display: inline-flex; }
+@media (max-width: 860px) { .hs.over .hsbtn { display: none; } }
+@media print { .hsbtn { display: none !important; } }

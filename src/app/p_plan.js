@@ -208,10 +208,10 @@ PAGES.itinerary = (page, args) => {
     return;
   }
   /* day tabs */
-  page.append(h('div', { class: 'daytabs noprint', role: 'tablist', 'aria-label': '選擇日子' },
+  page.append(hscroll(h('div', { class: 'daytabs noprint', role: 'tablist', 'aria-label': '選擇日子' },
     days.map((x, k) => h('a', { class: 'daytab', role: 'tab', href: '#/t/' + id + '/itinerary/' + (k + 1), 'aria-selected': k === i ? 'true' : 'false', title: x.title || '' },
       h('span', null, '第 ' + (k + 1) + ' 天'), h('b', null, D.short(T.dayDate(k))))),
-    ed ? h('button', { type: 'button', class: 'daytab add', onclick: () => addDay(), title: '在最後加入一天' }, h('span', null, '新增'), h('b', null, '＋')) : null));
+    ed ? h('button', { type: 'button', class: 'daytab add', onclick: () => addDay(), title: '在最後加入一天' }, h('span', null, '新增'), h('b', null, '＋')) : null), '日子'));
 
   const pl = dayPlan(days, i), date = T.dayDate(i);
   const routed = Promise.resolve(MB.ensureRoute(i)).catch(() => { });
@@ -846,9 +846,9 @@ PAGES.map = page => {
   const pick = i => { S.day = i; App.render(); };
   add(page, [
     pageHead('地圖', '選擇日子以突出當日路線；路線及車程由 Mapbox 按實際道路計算。', h('div', { class: 'row small', style: 'gap:12px' }, tog('stop', '景點'), tog('stay', '住宿'))),
-    h('div', { class: 'daytabs chips', role: 'tablist', 'aria-label': '選擇日子' },
+    hscroll(h('div', { class: 'daytabs chips', role: 'tablist', 'aria-label': '選擇日子' },
       h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': S.day < 0 ? 'true' : 'false', onclick: () => pick(-1) }, '全部'),
-      days.map((d, i) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': S.day === i ? 'true' : 'false', title: d.title || '', onclick: () => pick(i) }, '第 ' + (i + 1) + ' 天')))
+      days.map((d, i) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': S.day === i ? 'true' : 'false', title: d.title || '', onclick: () => pick(i) }, '第 ' + (i + 1) + ' 天'))), '日子')
   ]);
   const box = h('section', { class: 'card pad0 mapsec' }, S.el);
   if (S.err) box.append(h('div', { class: 'maperr' }, h('b', null, '未能載入互動地圖'),

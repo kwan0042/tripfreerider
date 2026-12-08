@@ -237,9 +237,9 @@ PAGES.packing = page => {
   /* list tabs: 全團 / 個人 / my shared lists / ＋ 共享清單 */
   const tab = (k, label, n) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': st.tab === k ? 'true' : 'false', onclick: () => { st.tab = k; App.render(); } },
     label, h('span', { class: 'cnt' }, ' ' + n));
-  const tabs = h('div', { class: 'listtabs', role: 'tablist', 'aria-label': '行李清單' },
+  const tabs = hscroll(h('div', { class: 'listtabs', role: 'tablist', 'aria-label': '行李清單' },
     tab('g', '全團', G.length), tab('p', '個人', P.length), lists.map(l => tab('s:' + l.id, l.name, S(l.id).length)),
-    T.canEdit ? h('button', { type: 'button', class: 'chip add', onclick: () => editList(null) }, '＋ 共享清單') : null);
+    T.canEdit ? h('button', { type: 'button', class: 'chip add', onclick: () => editList(null) }, '＋ 共享清單') : null), '清單');
   const listHead = list ? h('div', { class: 'card row wrap listhead' },
     h('div', { class: 'grow' }, h('div', { class: 'tiny muted' }, '共享清單・只有以下成員看到內容'),
       h('div', { class: 'row wrap', style: 'gap:6px;margin-top:4px' }, (list.members || []).map(n => h('span', { class: 'row', style: 'gap:4px' }, avatar(n, 22), h('span', { class: 'small' }, n))))),

@@ -35,6 +35,33 @@ function icon(d, size = 16) {
 const uid = () => Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 7);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
+/* strips that scroll sideways: on desktop ‹ › buttons at both ends (phones swipe). A button is disabled at its end,
+   both hide when everything fits, and each press scrolls ~80 % of the visible width. The selected item is centred. */
+const CHEVL = 'M15 5l-7 7 7 7', CHEVR = 'M9 5l7 7-7 7';
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function hscroll(el, what) {
+  const mk = dir => h('button', { type: 'button', class: 'hsbtn noprint', 'aria-label': (dir < 0 ? '向左捲動' : '向右捲動') + (what || ''), title: (dir < 0 ? '向左捲動' : '向右捲動') + (what || ''),
+    onclick: () => el.scrollBy({ left: dir * Math.max(80, el.clientWidth * 0.8), behavior: reduceMotion() ? 'auto' : 'smooth' }) }, icon(dir < 0 ? CHEVL : CHEVR, 20));
+  const L = mk(-1), R = mk(1);
+  const w = h('div', { class: 'hs' }, L, el, R);
+  const upd = () => {
+    const max = el.scrollWidth - el.clientWidth;
+    w.classList.toggle('over', max > 2);
+    L.disabled = el.scrollLeft <= 1; R.disabled = el.scrollLeft >= max - 1;
+  };
+  w._hs = upd;
+  el.addEventListener('scroll', upd, { passive: true });
+  requestAnimationFrame(() => {
+    const sel = el.querySelector('[aria-selected=true],[aria-current=page]');
+    if (sel && el.scrollWidth > el.clientWidth) {
+      const a = sel.offsetLeft - el.offsetLeft, want = a - (el.clientWidth - sel.offsetWidth) / 2;
+      if (a < el.scrollLeft || a + sel.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, want);
+    }
+    upd();
+  });
+  return w;
+}
+window.addEventListener('resize', debounce(() => document.querySelectorAll('.hs').forEach(w => w._hs && w._hs()), 120));
 
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },

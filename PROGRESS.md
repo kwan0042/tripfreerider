@@ -290,12 +290,15 @@ approved with every listed item (incl. the optional 上一日／下一日 button
 if everything passes.
 Build order + status (update as each step lands):
   1. [x] new trips default to CAD (create form + copy-trip fallback; seed + e2e now CAD, e2e expense is HKD→CAD)
-  2. [ ] B desktop ‹ › buttons on horizontal strips
+  2. [x] B desktop ‹ › buttons: `hscroll(el, what)` in core.js (wrapper `.hs`, buttons `.hsbtn`, hidden ≤860px and when it fits;
+         centres the selected tab); used on 行程 + 地圖 day tabs and 行李 list tabs
   3. [ ] D phone itinerary swipe + 上一日／下一日
   4. [ ] C receipt photos (tfr.files + RPCs + UI)
   5. [ ] 全站・少字多彩 (section colours as CSS variables first, then page by page)
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
+  Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done
+  (tfr_delete with its token from the session scratchpad, or SQL `delete from tfr.trips where id = '1fn0ibvz'`).
 Same design canvas, three new pages (`mycolor`, `receipt`, `swipe`) plus one change on page 「全站・少字多彩」. Generator: session scratchpad (not committed);
 the artboards are in the artifact (`project/MyColor*.dc.html`, `project/Rcpt*.dc.html`, `project/FunItinD.dc.html`).
 Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `receipt`, `swipe`; the arrows are on page `fun`).
