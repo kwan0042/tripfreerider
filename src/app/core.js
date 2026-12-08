@@ -156,7 +156,7 @@ const ERR = {
   bad_session: '登入已失效，請重新登入。', bad_gate: '驗證已逾時，請重新輸入旅程密碼。', bad_pin_format: 'PIN 必須為 4 位數字。',
   name_taken: '已有成員使用這個名稱，請改用其他名稱。', join_closed: '擁有人已關閉自行加入，請聯絡擁有人為你開戶。', not_owner: '只有擁有人可以進行此操作。',
   owner_fixed: '不能更改或移除擁有人。', bad_name: '請輸入名稱。', too_many_members: '成員人數已達上限（50 人）。', bad_role: '權限設定不正確。', read_only: '你只有檢視權限。', locked: '嘗試次數過多，請 15 分鐘後再試。',
-  bad_pass: '密碼需為 4 至 100 個字元。', not_yours: '這是其他成員的個人項目，不能修改。', too_large: '資料太大，未能儲存。',
+  bad_pass: '密碼需為 4 至 100 個字元。', not_yours: '這是其他成員的個人項目或你不在其中的共享清單，不能修改。', not_member: '共享清單必須包括你自己。', too_large: '資料太大，未能儲存。',
   too_many: '此旅程的項目數量已達上限。', offline: '未能連線，變更已暫存於此裝置。', bad_confirm: '輸入的名稱不符。',
   no_request: '目前沒有公開申請。', last_editor: '旅程最少要有一位可編輯的成員。', bad_data: '資料格式不正確。', try_again: '請再試一次。',
   not_found: '找不到項目。'

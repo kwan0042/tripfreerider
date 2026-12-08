@@ -157,7 +157,7 @@ const ERR = {
   bad_session: '登入已失效，請重新登入。', bad_gate: '驗證已逾時，請重新輸入旅程密碼。', bad_pin_format: 'PIN 必須為 4 位數字。',
   name_taken: '已有成員使用這個名稱，請改用其他名稱。', join_closed: '擁有人已關閉自行加入，請聯絡擁有人為你開戶。', not_owner: '只有擁有人可以進行此操作。',
   owner_fixed: '不能更改或移除擁有人。', bad_name: '請輸入名稱。', too_many_members: '成員人數已達上限（50 人）。', bad_role: '權限設定不正確。', read_only: '你只有檢視權限。', locked: '嘗試次數過多，請 15 分鐘後再試。',
-  bad_pass: '密碼需為 4 至 100 個字元。', not_yours: '這是其他成員的個人項目，不能修改。', too_large: '資料太大，未能儲存。',
+  bad_pass: '密碼需為 4 至 100 個字元。', not_yours: '這是其他成員的個人項目或你不在其中的共享清單，不能修改。', not_member: '共享清單必須包括你自己。', too_large: '資料太大，未能儲存。',
   too_many: '此旅程的項目數量已達上限。', offline: '未能連線，變更已暫存於此裝置。', bad_confirm: '輸入的名稱不符。',
   no_request: '目前沒有公開申請。', last_editor: '旅程最少要有一位可編輯的成員。', bad_data: '資料格式不正確。', try_again: '請再試一次。',
   not_found: '找不到項目。'
@@ -1948,14 +1948,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function resync() { for (let i = 0; i < 30 && T.busy; i++) await sleep(150); await T.sync(); }
 /* progress of other members' personal items (hidden on the server): [[owner, done, total]] */
 function othersProgress(coll) {
-  const m = {};
-  for (const x of T.all(coll)) if (x.scope === 'p' && x.owner && x.owner !== T.me) { const o = m[x.owner] = m[x.owner] || [0, 0]; o[1]++; if (x.done) o[0]++; }
-  return Object.keys(m).sort().map(k => [k, m[k][0], m[k][1]]);
+  const m = {}, docs = T.all(coll);
+  for (const x of docs) if (x.scope === 'p' && x.owner && x.owner !== T.me) { const o = m[x.owner] = m[x.owner] || [0, 0]; o[1]++; if (x.done) o[0]++; }
+  const rows = Object.keys(m).sort().map(k => [k, m[k][0], m[k][1]]);
+  /* shared lists I am not in: only members + progress arrive */
+  if (coll === 'pack') for (const l of T.all('plist').filter(l => l.hidden)) {
+    const its = docs.filter(x => x.scope === 's' && x.list === l.id);
+    rows.push([(l.members || []).join('、') + ' 的共享清單', its.filter(x => x.done).length, its.length, (l.members || [])[0]]);
+  }
+  return rows;
 }
 function othersCard(coll, title, emptyText) {
   const rows = othersProgress(coll);
   return h('div', { class: 'card' }, h('h2', null, title),
-    rows.length ? h('ul', { class: 'list others' }, rows.map(([n, d, t]) => h('li', null, avatar(n, 22), h('span', { class: 'grow' }, n),
+    rows.length ? h('ul', { class: 'list others' }, rows.map(([n, d, t, av]) => h('li', null, avatar(av || n, 22), h('span', { class: 'grow' }, n),
       h('span', { class: 'mini' }, bar(d, t, d === t ? 'ok' : '')), h('span', { class: 'muted small nowrap' }, d + ' / ' + t + ' 完成'))))
       : h('p', { class: 'muted small' }, emptyText),
     h('p', { class: 'tiny muted', style: 'margin-top:6px' }, '個人項目只有本人看到內容，其他成員只會看到完成進度。'));
@@ -1977,7 +1983,7 @@ PAGES.checklist = page => {
   const st = UI.checklist = UI.checklist || { tab: 'all' };
   const today = D.today(), soon = D.add(today, 7);
   const all = T.all('todo');
-  const G = all.filter(x => x.scope !== 'p').concat(T.bookings()), P = all.filter(isMine);   // 須預約 stops join the group list
+  const G = all.filter(x => x.scope !== 'p' && x.scope !== 's').concat(T.bookings()), P = all.filter(isMine);   // 須預約 stops join the group list
   const vis = st.tab === 'g' ? G : st.tab === 'p' ? P : G.concat(P);
 
   /* add form */
@@ -2092,15 +2098,20 @@ function catPicker(cur, cats) {
 PAGES.packing = page => {
   const st = UI.packing = UI.packing || { tab: 'g' };
   const all = T.all('pack');
-  const G = all.filter(x => x.scope !== 'p'), P = all.filter(isMine);
+  /* shared lists I belong to (others arrive hidden: progress only) */
+  const lists = T.all('plist').filter(l => !l.hidden).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const G = all.filter(x => x.scope !== 'p' && x.scope !== 's'), P = all.filter(isMine);
+  const S = id => all.filter(x => x.scope === 's' && x.list === id && !x.hidden);
+  let list = null;
+  if (String(st.tab).startsWith('s:')) { list = lists.find(l => 's:' + l.id === st.tab) || null; if (!list) st.tab = 'p'; }
   const isG = st.tab === 'g';
-  const cur = isG ? G : P, done = cur.filter(x => x.done).length;
-  const usedCats = Array.from(new Set(P.map(x => x.cat || '其他')));
+  const cur = isG ? G : list ? S(list.id) : P, done = cur.filter(x => x.done).length;
+  const usedCats = Array.from(new Set((isG ? P : cur).map(x => x.cat || '其他')));
   const cats = Array.from(new Set(PACK_CATS.filter(c => usedCats.includes(c)).concat(usedCats).concat(PACK_CATS)));
 
   let addRow = null;
   if (T.canEdit) {
-    const n = h('input', { class: 'in', id: 'pk-name', placeholder: isG ? '新增全團物品，例如「急救包」' : '新增個人物品', maxlength: 100, style: 'flex:1 1 180px' });
+    const n = h('input', { class: 'in', id: 'pk-name', placeholder: isG ? '新增全團物品，例如「急救包」' : list ? '新增到「' + list.name + '」' : '新增個人物品', maxlength: 100, style: 'flex:1 1 180px' });
     const q = h('input', { class: 'in qty', value: '1', maxlength: 10, 'aria-label': '數量', title: '數量' });
     const cp = isG ? null : catPicker(st.lastCat || usedCats[0] || '證件及金錢', cats);
     addRow = h('form', { class: 'addbar', onsubmit: e => {
@@ -2108,10 +2119,14 @@ PAGES.packing = page => {
       const name = n.value.trim(); if (!name) { n.focus(); return; }
       const qty = q.value.trim() || '1';
       if (isG) T.set('pack', uid(), { name, qty, scope: 'g', who: '', cat: '', done: false, note: '' });
-      else { st.lastCat = cp.value; T.set('pack', uid(), { name, qty, scope: 'p', owner: T.me, who: '', cat: cp.value, done: false, note: '' }); }
+      else {
+        st.lastCat = cp.value;
+        if (list) T.set('pack', uid(), { name, qty, scope: 's', list: list.id, members: list.members, who: '', cat: cp.value, done: false, note: '' });
+        else T.set('pack', uid(), { name, qty, scope: 'p', owner: T.me, who: '', cat: cp.value, done: false, note: '' });
+      }
       setTimeout(() => { const x = $('#pk-name'); if (x) x.focus(); }, 0);
     } }, h('label', { class: 'sr', for: 'pk-name' }, '新增物品'), n, q, cp ? cp.el : null, h('button', { type: 'submit', class: 'btn pri' }, '新增'),
-      h('button', { type: 'button', class: 'btn', onclick: packTemplateModal }, '從範本加入'));
+      list ? null : h('button', { type: 'button', class: 'btn', onclick: packTemplateModal }, '從範本加入'));
   }
 
   let body;
@@ -2131,7 +2146,7 @@ PAGES.packing = page => {
       }))) : emptyBox('未有全團物品。全團物品是大家共用的東西，例如急救包、車用充電器，由一人認領攜帶。');
   } else {
     const byCat = {};
-    for (const x of P) (byCat[x.cat || '其他'] = byCat[x.cat || '其他'] || []).push(x);
+    for (const x of cur) (byCat[x.cat || '其他'] = byCat[x.cat || '其他'] || []).push(x);
     const order = cats.filter(c => byCat[c]);
     body = order.length ? h('section', { class: 'grid', style: '--min:240px' }, order.map(c => {
       const items = byCat[c].sort((a, b) => (a.done - b.done) || String(a.name).localeCompare(String(b.name)));
@@ -2142,24 +2157,62 @@ PAGES.packing = page => {
           return h('li', null,
             h('input', { type: 'checkbox', class: 'org', checked: !!x.done, disabled: !can, 'aria-label': x.name, onchange: () => T.update('pack', x.id, { done: !x.done }) }),
             h('span', { class: 'grow' }, can ? h('button', { type: 'button', class: 'txt' + (x.done ? ' done-text' : ''), onclick: edit }, x.name) : x.name,
-              x.note ? h('span', { class: 'tiny muted', style: 'display:block' }, x.note) : null),
+              x.note ? h('span', { class: 'tiny muted', style: 'display:block' }, x.note) : null,
+              list && x._by && x._by !== T.me ? h('span', { class: 'tiny muted', style: 'display:block' }, x._by + ' 加入') : null),
             h('span', { class: 'small muted' }, x.qty && x.qty !== '1' ? x.qty : ''),
             can ? moreBtn('編輯「' + x.name + '」', edit) : null);
         })));
-    })) : emptyBox('你未有個人行李項目。可在上方新增，或從範本加入常用物品。個人物品只有你看到內容。');
+    })) : emptyBox(list ? '「' + list.name + '」未有物品。成員加入的物品，清單內每位成員都會看到，任何一人都可以剔選。'
+      : '你未有個人行李項目。可在上方新增，或從範本加入常用物品。個人物品只有你看到內容。');
   }
 
+  /* list tabs: 全團 / 個人 / my shared lists / ＋ 共享清單 */
+  const tab = (k, label, n) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': st.tab === k ? 'true' : 'false', onclick: () => { st.tab = k; App.render(); } },
+    label, h('span', { class: 'cnt' }, ' ' + n));
+  const tabs = h('div', { class: 'listtabs', role: 'tablist', 'aria-label': '行李清單' },
+    tab('g', '全團', G.length), tab('p', '個人', P.length), lists.map(l => tab('s:' + l.id, l.name, S(l.id).length)),
+    T.canEdit ? h('button', { type: 'button', class: 'chip add', onclick: () => editList(null) }, '＋ 共享清單') : null);
+  const listHead = list ? h('div', { class: 'card row wrap listhead' },
+    h('div', { class: 'grow' }, h('div', { class: 'tiny muted' }, '共享清單・只有以下成員看到內容'),
+      h('div', { class: 'row wrap', style: 'gap:6px;margin-top:4px' }, (list.members || []).map(n => h('span', { class: 'row', style: 'gap:4px' }, avatar(n, 22), h('span', { class: 'small' }, n))))),
+    T.canEdit ? penBtn('共享清單設定', () => editList(list)) : null) : null;
+
   add(page, [
-    pageHead('行李清單', '「全團」是大家共用的物品，由一人認領負責攜帶；「個人」是你自己要帶的物品。',
-      seg([['g', h('span', null, '全團 ', h('span', { class: 'cnt' }, G.length))], ['p', h('span', null, '個人 ', h('span', { class: 'cnt' }, P.length))]], st.tab, v => { st.tab = v; App.render(); }, '篩選')),
+    pageHead('行李清單', '「全團」是大家共用的物品，由一人認領攜帶；「個人」只有你看到；「共享清單」只有清單成員看到，適合與家人或伴侶一起執行李。'),
+    tabs,
     readOnlyNote(),
+    listHead,
     h('div', { class: 'card packbar' },
-      h('div', { class: 'progwrap' }, h('div', { class: 'row between small' }, h('span', null, isG ? '全團物品' : '我的個人物品'), h('span', null, done + ' / ' + cur.length + ' 已準備')), bar(done, cur.length, isG ? '' : 'org')),
+      h('div', { class: 'progwrap' }, h('div', { class: 'row between small' }, h('span', null, isG ? '全團物品' : list ? list.name : '我的個人物品'), h('span', null, done + ' / ' + cur.length + ' 已準備')), bar(done, cur.length, isG ? '' : 'org')),
       addRow),
     body,
     othersCard('pack', '其他成員的個人行李', '其他成員暫時未有個人行李項目。')
   ]);
 };
+/* create / edit a shared list: name + members (me always included) */
+function editList(l) {
+  const isNew = !l;
+  const nm = h('input', { class: 'in', id: 'sl-name', value: (l && l.name) || '', maxlength: 40, placeholder: '例如：家庭、我和伴侶' });
+  const people = T.people();
+  const mem = (l && l.members) || [T.me];
+  const boxes = people.concat(mem.filter(n => !people.includes(n))).map(n => [n, h('input', { type: 'checkbox', checked: n === T.me || mem.includes(n), disabled: n === T.me, 'aria-label': n })]);
+  const items = l ? T.all('pack').filter(x => x.scope === 's' && x.list === l.id && !x.hidden) : [];
+  modal(isNew ? '建立共享清單' : '共享清單設定', h('div', { class: 'col' }, field('清單名稱', nm),
+    h('div', { class: 'f' }, h('span', null, '成員'), h('div', { class: 'col', style: 'gap:0' }, boxes.map(([n, cb]) =>
+      h('label', { class: 'row mrow' }, cb, avatar(n, 26), h('span', { class: 'grow' }, n, n === T.me ? h('span', { class: 'muted small' }, '（你）') : null))))),
+    h('p', { class: 'tiny muted' }, '只有成員看到清單內容，任何成員都可以新增及剔選物品；其他人只會看到完成進度。')),
+  (isNew ? [] : [{ label: '刪除清單', cls: 'danger', fn: () => confirmBox('刪除共享清單', '刪除「' + l.name + '」及其中 ' + items.length + ' 件物品？', '刪除', () => {
+    for (const x of items) T.del('pack', x.id);
+    T.del('plist', l.id); UI.packing.tab = 'p'; toast('已刪除共享清單');
+  }, true) }]).concat([{ label: '取消' }, { label: isNew ? '建立' : '儲存', cls: 'pri', fn: () => {
+    const name = nm.value.trim(); if (!name) { nm.focus(); return false; }
+    const members = boxes.filter(([, cb]) => cb.checked).map(([n]) => n);
+    if (members.length < 2) { toast('請最少揀選一位其他成員', 'err'); return false; }
+    if (isNew) { const id = uid(); T.set('plist', id, { name, members }); UI.packing = Object.assign(UI.packing || {}, { tab: 's:' + id }); App.render(); return; }
+    if (JSON.stringify(members) !== JSON.stringify(l.members || [])) for (const x of items) T.update('pack', x.id, { members });
+    T.update('plist', l.id, { name, members });
+  } }]), true);
+}
 function packTemplateModal() {
   const keys = Object.keys(TEMPLATES);
   const s = sel(keys.map(k => [k, TEMPLATES[k].label + '：' + TEMPLATES[k].desc]), UI.tpl || keys[0]);
@@ -2172,7 +2225,7 @@ function editPack(x, cats) {
   const q = h('input', { class: 'in', value: x.qty || '1', maxlength: 10 });
   const note = h('input', { class: 'in', value: x.note || '', maxlength: 200, placeholder: '例如：冰島使用歐洲 F 型插座' });
   const dn = h('input', { type: 'checkbox', checked: !!x.done });
-  const isP = x.scope === 'p';
+  const isP = x.scope === 'p' || x.scope === 's';
   const people = T.people();
   const who = sel([['', '未有人認領']].concat(people.map(p => [p, p])).concat(x.who && !people.includes(x.who) ? [[x.who, x.who]] : []), x.who || '');
   const cp = isP ? catPicker(x.cat || '其他', cats) : null;

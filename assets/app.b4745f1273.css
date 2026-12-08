@@ -467,3 +467,12 @@ input[type=checkbox].org { accent-color: var(--org); width: 16px; height: 16px; 
 .grid.stats { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .modal p:empty { display: none; }
 .addbar .catpick { flex: 0 1 auto; }
+/* packing: list tabs (全團 / 個人 / shared lists) */
+.listtabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.listtabs .chip { flex: none; }
+.listtabs .chip .cnt { opacity: .7; font-weight: 500; }
+.listtabs .chip.add { border-style: dashed; color: var(--pri); background: transparent; }
+.listhead { align-items: center; }
+.mrow { min-height: 44px; gap: 10px; border-top: 1px solid var(--soft); font-weight: 400; }
+.mrow:first-child { border-top: 0; }
+

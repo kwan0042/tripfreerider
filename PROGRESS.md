@@ -174,6 +174,13 @@ User decisions (2026-12-07):
   matches meta.dest (e.g. iceland-2027 「冰島」 -> IS/ISK) — no data change. New expenses default to the local currency.
   FX: after Frankfurter (ECB) loads, currencies ECB lacks (TWD, VND, AED…) are filled once a day from open.er-api.com.
   e2e: +2 checks -> 72/72 PASS.
+- 2026-12-08: BUILD step 3 DONE — shared packing lists. Migration `20261210000000_tfr_shared_lists.sql` APPLIED to the live DB
+  (backward compatible): tfr_write accepts coll `plist`; `plist/<id>` = {name, members}; shared items = pack with scope 's',
+  `list`, `members` (copied from the list; the client rewrites items when members change). view_doc hides list name + item text
+  from non-members ({members, hidden} / {scope, list, members, done, hidden}); non-members get not_yours on write; a shared
+  doc must list its writer (not_member). Packing page: chips 全團 / 個人 / <my lists> / ＋ 共享清單; `editList()` sheet (name +
+  member checkboxes, 刪除清單); others' lists show as progress in 「其他成員的個人行李」. 待辦 全團 ignores scope 's'.
+  e2e: +5 checks -> 77/77 PASS.
 
 ## Next request from the user (2026-12-07, after PIN login) — APPROVED 2026-12-07 (「做哂所有野就去main deploy」), BUILDING
 User asked (show a preview first, then build):

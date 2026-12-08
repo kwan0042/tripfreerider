@@ -248,6 +248,21 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     last = await rpc('tfr_pin_login', { p_gate: g.gate, p_name: '測試丁', p_pin: '1357' });
     ok(last.ok, 'owner reset PIN (and lock): 丁 logs in with the new PIN');
 
+    /* 9b. shared packing list 「家庭」 = 甲 + 乙: 乙 sees it, 丁 (edit, not a member) only gets members + progress */
+    await A.goto(BASE + '#/t/' + trip + '/packing'); await settle(A);
+    await A.click('.listtabs .chip.add'); await A.fill('#sl-name', '家庭');
+    await A.locator('.modal label.mrow', { hasText: '測試乙' }).locator('input').check();
+    await A.click('.modal button:has-text("建立")'); await settle(A);
+    ok(await A.locator('.listtabs .chip[aria-selected=true]').innerText().then(t => t.includes('家庭')), 'shared list 「家庭」 created and opened');
+    await A.fill('#pk-name', '嬰兒尿片'); await A.click('.packbar .addbar button[type=submit]'); await settle(A); await settle(A);
+    const bSync = JSON.stringify(await rpc('tfr_sync', { p_token: sB.token, p_since: 0 }));
+    ok(bSync.includes('嬰兒尿片') && bSync.includes('家庭'), 'member 乙 receives the shared list and its item');
+    const dSync = await rpc('tfr_sync', { p_token: last.token, p_since: 0 });
+    const dJson = JSON.stringify(dSync), dItem = dSync.docs.find(d => d.c === 'pack' && d.d && d.d.scope === 's');
+    ok(!dJson.includes('嬰兒尿片') && !dJson.includes('家庭') && dItem && dItem.d.hidden === true && dItem.d.done === false, 'non-member 丁 gets no list name or item text (progress only)');
+    ok(/not_yours/.test(await rpcErr('tfr_write', { p_token: last.token, p_coll: 'pack', p_id: dItem.i, p_data: { done: true }, p_mode: 'update' })), 'non-member cannot change a shared item');
+    ok(/not_member/.test(await rpcErr('tfr_write', { p_token: last.token, p_coll: 'pack', p_id: 'x1', p_data: { name: 'x', scope: 's', list: 'zz', members: ['測試甲'] }, p_mode: 'set' })), 'a shared item must include its writer as a member');
+
     /* 10. only the owner manages members */
     ok(/not_owner/.test(await rpcErr('tfr_member_add', { p_token: sB.token, p_name: 'x', p_pin: '', p_role: 'edit' })), 'non-owner cannot open accounts');
     ok(/not_owner/.test(await rpcErr('tfr_pin_reset', { p_token: sB.token, p_name: '測試甲', p_pin: '0000' })), 'non-owner cannot reset PINs');
