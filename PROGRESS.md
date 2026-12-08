@@ -354,6 +354,14 @@ Build order + status (update as each step lands):
        `dayBadge` moved to core.js. `.mobonly` is now hidden with !important on desktop (it used to leak through when an
        element set its own display); the 待辦/行李/預算 switcher is no longer mobonly (design shows it on desktop too) and
        the 「‹ 更多」 link is phone only. e2e: 須預約 row checks the scope icon's aria-label; 新增 is `button[aria-label=新增]`.
+     - 5g. [x] 行李 (title now 行李): list chips with icons (全團 users, 個人 user, shared lists heart) + dashed ＋ (aria-label
+       新增共享清單) beside the title; one card = ring (done/total) + list name + sub line (users「大家共用，一人認領攜帶」 /
+       lock + member avatars / lock「只有你看到」) + right button (pen = 共享清單設定, or dashed sparkle = 從範本加入), then
+       the add row: text + qty + category icon button (native select laid over it, so keyboard / screen readers use the
+       select) + round ＋. 全團 = one list (checkbox, name, ×qty when not 1, avatar or 認領, pen). 個人 / shared = category
+       cards (icon tile + colour per category: 證件及金錢 idcard amber, 衣物 shirt rasp, 電子產品 plug indigo, 盥洗及個人
+       drop cyan, 藥物 pill red, 其他 box gray, custom = tag gray). 其他成員 card = avatar + lock + ring (same as 待辦).
+       `avStack` moved to core.js; old othersCard / tplCard removed. Full e2e passed after 5f (108 checks).
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done

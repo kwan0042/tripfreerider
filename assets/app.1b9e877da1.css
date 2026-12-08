@@ -647,18 +647,6 @@ span.txt { cursor: default; }
 .duecol { width: 44px; text-align: right; white-space: nowrap; flex: none; }
 
 /* packing */
-.packbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 10px 14px; }
-.packbar .progwrap { flex: 1 1 200px; display: flex; flex-direction: column; gap: 4px; }
-.packbar .addbar { flex: 3 1 420px; }
-.ptable { padding: 4px 14px 6px; }
-.phead { display: flex; gap: 10px; padding: 8px 0; font-size: 11px; color: var(--mut); font-weight: 600; }
-.phead .cb { width: 17px; flex: none; }
-.qcol { width: 52px; text-align: center; flex: none; }
-.ccol { width: 110px; text-align: right; flex: none; display: flex; justify-content: flex-end; }
-.ptable .list > li { gap: 10px; }
-.pcat { padding: 10px 14px; }
-.pcat h2 { font-size: 13px; }
-.pcat .list > li { padding: 5px 0; gap: 8px; border-top: 1px solid var(--soft); }
 input[type=checkbox].org { accent-color: var(--org); width: 16px; height: 16px; }
 
 /* budget */
@@ -727,8 +715,6 @@ input[type=checkbox].org { accent-color: var(--org); width: 16px; height: 16px; 
   .ph > .row.wrap { width: 100%; }
   .search { min-width: 0; flex: 1 1 auto; }
   .whocol { width: auto; max-width: 110px; }
-  .packbar .addbar { flex-basis: 100%; }
-  .ccol { width: auto; }
   /* todo rows: text on its own line, then pill / who / due / pen underneath (aligned after the checkbox) */
   .trow { flex-wrap: wrap; row-gap: 4px; }
   .trow .txt { flex: 1 1 calc(100% - 40px); }
@@ -741,9 +727,6 @@ input[type=checkbox].org { accent-color: var(--org); width: 16px; height: 16px; 
 /* packing: list tabs (全團 / 個人 / shared lists) */
 .listtabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .listtabs .chip { flex: none; }
-.listtabs .chip .cnt { opacity: .7; font-weight: 500; }
-.listtabs .chip.add { border-style: dashed; color: var(--pri); background: transparent; }
-.listhead { align-items: center; }
 .mrow { min-height: 44px; gap: 10px; border-top: 1px solid var(--soft); font-weight: 400; }
 .mrow:first-child { border-top: 0; }
 
@@ -848,4 +831,39 @@ input[type=checkbox].org { accent-color: var(--org); width: 16px; height: 16px; 
   .trow .duecol { grid-area: meta; justify-self: start; margin-left: 36px; width: auto; }
   .trow .pen, .trow .morepad { grid-area: pen; }
   .trow .pill { margin: 0; }
+}
+
+/* ---------- 行李 (colour redesign) ---------- */
+.listtabs { align-items: center; padding: 2px; }
+.listtabs .chip.ftab[aria-selected=true] .tagic { color: #fff; }
+.listtabs .chip.add { width: 44px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-style: dashed; color: var(--ink2); background: transparent; }
+.packbar { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.phead2 { gap: 10px; }
+.psub { gap: 6px; font-size: 13px; color: var(--mut); margin-top: 2px; }
+.psub svg { flex: none; }
+.packbar .addbar { flex-wrap: nowrap; }
+.packbar .addbar .in { height: 42px; min-width: 0; }
+.packbar .addbar .qty { width: 56px; }
+.catpick { gap: 6px; flex: none; }
+.catbtn { position: relative; display: inline-flex; flex: none; }
+.catface { display: inline-flex; align-items: center; justify-content: center; gap: 2px; width: 58px; height: 42px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); color: var(--ink2); }
+.catface > svg:first-child { color: var(--c); }
+.catbtn > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.catbtn:focus-within .catface { outline: 2px solid var(--pri); outline-offset: 2px; }
+.tplic { color: #B4530A; border-style: dashed; }
+.plist { padding: 2px 14px; }
+.plist .list > li:first-child, .pcat .list > li:first-child { border-top: 0; }
+.prow { min-height: 48px; gap: 10px; }
+.prow .cb { width: 22px; height: 22px; flex: none; accent-color: #B3306B; cursor: pointer; }
+.prow .txt { font-size: 15px; }
+.qx { flex: none; font-size: 13px; font-weight: 700; color: var(--mut); font-variant-numeric: tabular-nums; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
+.pcat { padding: 12px 12px 4px 14px; }
+.pch { gap: 10px; margin-bottom: 2px; }
+.pch h2 { font-size: 15px; }
+.pcn { font-size: 13px; font-weight: 800; color: var(--x); font-variant-numeric: tabular-nums; }
+.pcat .list > li { padding: 4px 0; }
+@media (max-width: 860px) {
+  .page-packing .ph > .row.wrap { width: 100%; }
+  .pgrid { grid-template-columns: 1fr; }
 }

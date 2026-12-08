@@ -155,7 +155,6 @@ PAGES.overview = page => {
 /* card title row: coloured tile + h2 + right-hand bits */
 const cardHead = (name, sec, title, ...right) => h('div', { class: 'row cardhead' }, tile(name, sec, 30), h('h2', null, title), h('span', { class: 'grow' }), right);
 /* overlapping avatars with the names for screen readers */
-const avStack = (names, size) => h('span', { class: 'avstack' }, h('span', { class: 'sr' }, names.join('、')), names.slice(0, 6).map(n => avatar(n, size)));
 
 /* latest activity across all collections */
 function feedCard(days, max) {

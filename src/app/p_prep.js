@@ -26,24 +26,6 @@ function othersProgress(coll) {
   }
   return rows;
 }
-function othersCard(coll, title, emptyText) {
-  const rows = othersProgress(coll);
-  return h('div', { class: 'card' }, h('h2', null, title),
-    rows.length ? h('ul', { class: 'list others' }, rows.map(([n, d, t, av]) => h('li', null, avatar(av || n, 22), h('span', { class: 'grow' }, n),
-      h('span', { class: 'mini' }, bar(d, t, d === t ? 'ok' : '')), h('span', { class: 'muted small nowrap' }, d + ' / ' + t + ' 完成'))))
-      : h('p', { class: 'muted small' }, emptyText),
-    h('p', { class: 'tiny muted', style: 'margin-top:6px' }, '個人項目只有本人看到內容，其他成員只會看到完成進度。'));
-}
-function tplCard(what, intro) {
-  const keys = Object.keys(TEMPLATES);
-  const s = sel(keys.map(k => [k, TEMPLATES[k].label + '：' + TEMPLATES[k].desc]), UI.tpl || keys[0], { 'aria-label': '範本', onchange: e => { UI.tpl = e.target.value; } });
-  return h('div', { class: 'card info' }, h('h2', { style: 'color:var(--pri2)' }, '從範本加入'),
-    h('p', { class: 'small', style: 'margin:4px 0 8px' }, intro),
-    h('div', { class: 'row' }, s, h('button', { type: 'button', class: 'btn pri sm', onclick: () => {
-      const n = applyTemplate(s.value, what);
-      toast(n ? '已加入 ' + n + ' 個項目' : '範本中的項目已全部存在，沒有新增項目');
-    } }, '加入')));
-}
 function emptyBox(text) { return h('div', { class: 'card empty' }, text); }
 
 /* ======================= 待辦清單 ======================= */
@@ -57,12 +39,12 @@ function todoRings(G, P, cls) {
     ring(t ? d / t : 0, col, 54, d + '/' + t, 6), h('b', null, ic(name, 16), label));
   return h('div', { class: 'card rings ' + (cls || '') }, one(gd, G.length, '#1D6FB0', 'users', 'overview', '全團'), one(pd, P.length, '#B4530A', 'user', 'checklist', '我的'));
 }
-function othersRings(coll, title) {
+function othersRings(coll, title, col) {
   const rows = othersProgress(coll);
   if (!rows.length) return null;
   return h('div', { class: 'card col', style: 'gap:6px' }, h('div', { class: 'row', style: 'gap:10px' }, tile('users', 'members', 32), h('h2', null, title)),
     h('ul', { class: 'list others' }, rows.map(([n, d, t, av]) => h('li', null, avatar(av || n, 28), h('span', { class: 'grow ell' }, n), lockIc('內容只有本人看到'),
-      h('span', { role: 'img', 'aria-label': '完成 ' + d + ' / ' + t, title: '完成 ' + d + ' / ' + t }, ring(t ? d / t : 0, d === t && t ? '#2F7D4F' : '#B4530A', 36, d + '/' + t, 4))))));
+      h('span', { role: 'img', 'aria-label': '完成 ' + d + ' / ' + t, title: '完成 ' + d + ' / ' + t }, ring(t ? d / t : 0, d === t && t ? '#2F7D4F' : col || '#B4530A', 36, d + '/' + t, 4))))));
 }
 /* templates: a card on desktop, one dashed button (opening a sheet) on phones */
 function tplBlock(what, intro) {
@@ -190,13 +172,20 @@ function editTodo(x) {
 
 /* ======================= 行李 ======================= */
 const PACK_CATS = ['證件及金錢', '衣物', '電子產品', '盥洗及個人', '藥物', '其他'];
+/* one icon + colour per packing category (custom categories get a tag icon) */
+const PACK_CI = { '證件及金錢': ['idcard', 'amber'], '衣物': ['shirt', 'rasp'], '電子產品': ['plug', 'indigo'], '盥洗及個人': ['drop', 'cyan'], '藥物': ['pill', 'red'], '其他': ['box', 'gray'] };
+const packCi = c => PACK_CI[c] || ['tag', 'gray'];
+/* category picker: a compact icon button with the native select laid over it (keyboard and screen readers use the select) */
 function catPicker(cur, cats) {
   const NEW = '__new';
   const list = Array.from(new Set(cats.concat(cur ? [cur] : []).concat(['其他'])));
-  const s = sel(list.map(c => [c, c]).concat([[NEW, '＋ 新類別…']]), cur || list[0], { 'aria-label': '類別', style: 'flex:1 1 130px' });
+  const s = sel(list.map(c => [c, c]).concat([[NEW, '＋ 新類別…']]), cur || list[0], { 'aria-label': '類別', title: '類別', class: 'catsel' });
+  const face = h('span', { class: 'catface', 'aria-hidden': 'true' });
   const nw = h('input', { class: 'in', placeholder: '新類別名稱', maxlength: 30, 'aria-label': '新類別名稱', style: 'display:none;flex:1 1 130px' });
-  s.addEventListener('change', () => { nw.style.display = s.value === NEW ? '' : 'none'; if (s.value === NEW) nw.focus(); });
-  return { el: h('span', { class: 'row catpick', style: 'gap:6px;flex-wrap:wrap' }, s, nw), get value() { return s.value === NEW ? (nw.value.trim() || '其他') : s.value; } };
+  const draw = () => { const k = s.value === NEW ? ['plus', 'gray'] : packCi(s.value); face.className = 'catface c-' + k[1]; face.replaceChildren(ic(k[0], 18), ic('chevd', 14)); };
+  s.addEventListener('change', () => { nw.style.display = s.value === NEW ? '' : 'none'; if (s.value === NEW) nw.focus(); draw(); });
+  draw();
+  return { el: h('span', { class: 'row catpick' }, h('span', { class: 'catbtn' }, face, s), nw), get value() { return s.value === NEW ? (nw.value.trim() || '其他') : s.value; } };
 }
 PAGES.packing = page => {
   const st = UI.packing = UI.packing || { tab: 'g' };
@@ -211,11 +200,12 @@ PAGES.packing = page => {
   const cur = isG ? G : list ? S(list.id) : P, done = cur.filter(x => x.done).length;
   const usedCats = Array.from(new Set((isG ? P : cur).map(x => x.cat || '其他')));
   const cats = Array.from(new Set(PACK_CATS.filter(c => usedCats.includes(c)).concat(usedCats).concat(PACK_CATS)));
+  const qtyEl = x => x.qty && String(x.qty).trim() !== '1' ? h('span', { class: 'qx' }, h('span', { class: 'sr' }, '數量 '), '×' + x.qty) : null;
 
   let addRow = null;
   if (T.canEdit) {
-    const n = h('input', { class: 'in', id: 'pk-name', placeholder: isG ? '新增全團物品，例如「急救包」' : list ? '新增到「' + list.name + '」' : '新增個人物品', maxlength: 100, style: 'flex:1 1 180px' });
-    const q = h('input', { class: 'in qty', value: '1', maxlength: 10, 'aria-label': '數量', title: '數量' });
+    const n = h('input', { class: 'in grow', id: 'pk-name', placeholder: isG ? '新增全團物品' : list ? '新增到「' + list.name + '」' : '新增個人物品', maxlength: 100, enterkeyhint: 'done' });
+    const q = h('input', { class: 'in qty', value: '1', maxlength: 10, inputmode: 'numeric', 'aria-label': '數量', title: '數量' });
     const cp = isG ? null : catPicker(st.lastCat || usedCats[0] || '證件及金錢', cats);
     addRow = h('form', { class: 'addbar', onsubmit: e => {
       e.preventDefault();
@@ -228,68 +218,62 @@ PAGES.packing = page => {
         else T.set('pack', uid(), { name, qty, scope: 'p', owner: T.me, who: '', cat: cp.value, done: false, note: '' });
       }
       setTimeout(() => { const x = $('#pk-name'); if (x) x.focus(); }, 0);
-    } }, h('label', { class: 'sr', for: 'pk-name' }, '新增物品'), n, q, cp ? cp.el : null, h('button', { type: 'submit', class: 'btn pri' }, '新增'),
-      list ? null : h('button', { type: 'button', class: 'btn', onclick: packTemplateModal }, '從範本加入'));
+    } }, h('label', { class: 'sr', for: 'pk-name' }, '新增物品'), n, q, cp ? cp.el : null,
+      h('button', { type: 'submit', class: 'btn pri icon big', 'aria-label': '新增', title: '新增' }, ic('plus', 22)));
   }
 
+  const row = (x, withWho) => {
+    const can = canTouch(x), edit = () => editPack(x, cats);
+    return h('li', { class: 'prow' },
+      h('input', { type: 'checkbox', class: 'cb', checked: !!x.done, disabled: !can, 'aria-label': x.name, onchange: () => T.update('pack', x.id, { done: !x.done }) }),
+      h('span', { class: 'grow', style: 'min-width:0' }, can ? h('button', { type: 'button', class: 'txt' + (x.done ? ' done-text' : ''), onclick: edit }, x.name) : h('span', { class: x.done ? 'done-text' : '' }, x.name),
+        x.note ? h('span', { class: 'tiny muted', style: 'display:block' }, x.note) : null,
+        list && x._by && x._by !== T.me ? h('span', { class: 'tiny muted', style: 'display:block' }, x._by + ' 加入') : null),
+      qtyEl(x),
+      withWho ? h('span', { class: 'whocol' }, x.who ? h('span', { class: 'whoav' }, avatar(x.who, 28), h('span', { class: 'sr' }, '負責攜帶：' + x.who))
+        : can && !x.done ? h('button', { type: 'button', class: 'claim', 'aria-label': '由我攜帶「' + x.name + '」', title: '由我攜帶', onclick: () => T.update('pack', x.id, { who: T.me }) }, ic('hand', 15), '認領')
+        : h('span', { class: 'muted small' }, x.done ? '' : '未有人認領')) : null,
+      can ? moreBtn('編輯「' + x.name + '」', edit) : h('span', { class: 'morepad' }));
+  };
   let body;
   if (isG) {
     const items = G.slice().sort((a, b) => (a.done - b.done) || String(a.name).localeCompare(String(b.name)));
-    body = items.length ? h('section', { class: 'card ptable' },
-      h('div', { class: 'phead' }, h('span', { class: 'cb' }), h('span', { class: 'grow' }, '物品'), h('span', { class: 'qcol' }, '數量'), h('span', { class: 'ccol' }, '負責攜帶'), h('span', { class: 'morepad' })),
-      h('ul', { class: 'list' }, items.map(x => {
-        const can = canTouch(x), edit = () => editPack(x, cats);
-        return h('li', null,
-          h('input', { type: 'checkbox', checked: !!x.done, disabled: !can, 'aria-label': x.name, onchange: () => T.update('pack', x.id, { done: !x.done }) }),
-          h('span', { class: 'grow' }, can ? h('button', { type: 'button', class: 'txt' + (x.done ? ' done-text' : ''), onclick: edit }, x.name) : h('span', { class: x.done ? 'done-text' : '' }, x.name),
-            x.note ? h('span', { class: 'tiny muted', style: 'display:block' }, x.note) : null),
-          h('span', { class: 'qcol muted' }, x.qty || '1'),
-          h('span', { class: 'ccol' }, x.who ? whoPill(x.who) : can ? claimBtn(() => T.update('pack', x.id, { who: T.me })) : h('span', { class: 'muted small' }, '未有人認領')),
-          can ? moreBtn('編輯「' + x.name + '」', edit) : h('span', { class: 'morepad' }));
-      }))) : emptyBox('未有全團物品。全團物品是大家共用的東西，例如急救包、車用充電器，由一人認領攜帶。');
+    body = items.length ? h('section', { class: 'card plist' }, h('h2', { class: 'sr' }, '全團物品'), h('ul', { class: 'list' }, items.map(x => row(x, true))))
+      : emptyBox('未有全團物品。全團物品是大家共用的東西，例如急救包、車用充電器，由一人認領攜帶。');
   } else {
     const byCat = {};
     for (const x of cur) (byCat[x.cat || '其他'] = byCat[x.cat || '其他'] || []).push(x);
     const order = cats.filter(c => byCat[c]);
-    body = order.length ? h('section', { class: 'grid', style: '--min:240px' }, order.map(c => {
+    body = order.length ? h('section', { class: 'pgrid' }, order.map(c => {
       const items = byCat[c].sort((a, b) => (a.done - b.done) || String(a.name).localeCompare(String(b.name)));
-      return h('div', { class: 'card pcat' },
-        h('div', { class: 'row between' }, h('h2', null, c), h('span', { class: 'tiny muted' }, items.filter(x => x.done).length + ' / ' + items.length)),
-        h('ul', { class: 'list' }, items.map(x => {
-          const can = canTouch(x), edit = () => editPack(x, cats);
-          return h('li', null,
-            h('input', { type: 'checkbox', class: 'org', checked: !!x.done, disabled: !can, 'aria-label': x.name, onchange: () => T.update('pack', x.id, { done: !x.done }) }),
-            h('span', { class: 'grow' }, can ? h('button', { type: 'button', class: 'txt' + (x.done ? ' done-text' : ''), onclick: edit }, x.name) : x.name,
-              x.note ? h('span', { class: 'tiny muted', style: 'display:block' }, x.note) : null,
-              list && x._by && x._by !== T.me ? h('span', { class: 'tiny muted', style: 'display:block' }, x._by + ' 加入') : null),
-            h('span', { class: 'small muted' }, x.qty && x.qty !== '1' ? x.qty : ''),
-            can ? moreBtn('編輯「' + x.name + '」', edit) : null);
-        })));
+      const k = packCi(c), d = items.filter(x => x.done).length;
+      return h('div', { class: 'card pcat c-' + k[1] },
+        h('div', { class: 'row pch' }, tile(k[0], k[1], 30), h('h2', { class: 'grow' }, c), h('span', { class: 'pcn', role: 'img', 'aria-label': '已準備 ' + d + ' / ' + items.length }, d + '/' + items.length)),
+        h('ul', { class: 'list' }, items.map(x => row(x, false))));
     })) : emptyBox(list ? '「' + list.name + '」未有物品。成員加入的物品，清單內每位成員都會看到，任何一人都可以剔選。'
       : '你未有個人行李項目。可在上方新增，或從範本加入常用物品。個人物品只有你看到內容。');
   }
 
-  /* list tabs: 全團 / 個人 / my shared lists / ＋ 共享清單 */
-  const tab = (k, label, n) => h('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': st.tab === k ? 'true' : 'false', onclick: () => { st.tab = k; App.render(); } },
-    label, h('span', { class: 'cnt' }, ' ' + n));
+  /* list chips: 全團 / 個人 / my shared lists / ＋ */
+  const tab = (k, name, sec, label, n) => h('button', { type: 'button', class: 'chip ftab', role: 'tab', 'aria-selected': st.tab === k ? 'true' : 'false', onclick: () => { st.tab = k; App.render(); } },
+    h('span', { class: 'tagic c-' + sec }, ic(name, 16)), label, h('b', { class: 'cnt' }, ' ' + n));
   const tabs = hscroll(h('div', { class: 'listtabs', role: 'tablist', 'aria-label': '行李清單' },
-    tab('g', '全團', G.length), tab('p', '個人', P.length), lists.map(l => tab('s:' + l.id, l.name, S(l.id).length)),
-    T.canEdit ? h('button', { type: 'button', class: 'chip add', onclick: () => editList(null) }, '＋ 共享清單') : null), '清單');
-  const listHead = list ? h('div', { class: 'card row wrap listhead' },
-    h('div', { class: 'grow' }, h('div', { class: 'tiny muted' }, '共享清單・只有以下成員看到內容'),
-      h('div', { class: 'row wrap', style: 'gap:6px;margin-top:4px' }, (list.members || []).map(n => h('span', { class: 'row', style: 'gap:4px' }, avatar(n, 22), h('span', { class: 'small' }, n))))),
-    T.canEdit ? penBtn('共享清單設定', () => editList(list)) : null) : null;
-
+    tab('g', 'users', 'overview', '全團', G.length), tab('p', 'user', 'checklist', '個人', P.length), lists.map(l => tab('s:' + l.id, 'heart', 'packing', l.name, S(l.id).length)),
+    T.canEdit ? h('button', { type: 'button', class: 'chip add', 'aria-label': '新增共享清單', title: '新增共享清單', onclick: () => editList(null) }, ic('plus', 18)) : null), '清單');
+  const sub = isG ? h('span', { class: 'row psub' }, ic('users', 14), '大家共用，一人認領攜帶')
+    : list ? h('span', { class: 'row psub' }, lockIc('只有清單成員看到', 14), avStack(list.members || [], 22), h('span', { class: 'sr' }, '成員：' + (list.members || []).join('、')))
+    : h('span', { class: 'row psub' }, lockIc('只有你看到內容', 14), '只有你看到');
   add(page, [
-    pageHead('行李清單', '「全團」是大家共用的物品，由一人認領攜帶；「個人」只有你看到；「共享清單」只有清單成員看到，適合與家人或伴侶一起執行李。'),
-    tabs,
+    pageHead('行李', '「全團」是大家共用的物品，由一人認領攜帶；「個人」只有你看到；「共享清單」只有清單成員看到，適合與家人或伴侶一起執行李。', tabs),
     readOnlyNote(),
-    listHead,
     h('div', { class: 'card packbar' },
-      h('div', { class: 'progwrap' }, h('div', { class: 'row between small' }, h('span', null, isG ? '全團物品' : list ? list.name : '我的個人物品'), h('span', null, done + ' / ' + cur.length + ' 已準備')), bar(done, cur.length, isG ? '' : 'org')),
+      h('div', { class: 'row phead2' }, h('span', { role: 'img', 'aria-label': '已準備 ' + done + ' / ' + cur.length }, ring(cur.length ? done / cur.length : 0, '#B3306B', 46, done + '/' + cur.length, 5)),
+        h('div', { class: 'grow', style: 'min-width:0' }, h('b', { class: 'ell', style: 'display:block;font-size:15px' }, isG ? '全團物品' : list ? list.name : '我的個人物品'), sub),
+        !T.canEdit ? null : list ? h('button', { type: 'button', class: 'btn ghost icon big', 'aria-label': '共享清單設定', title: '共享清單設定', onclick: () => editList(list) }, ic('pen', 18))
+          : h('button', { type: 'button', class: 'btn icon big tplic', 'aria-label': '從範本加入', title: '從範本加入', onclick: packTemplateModal }, ic('sparkle', 19))),
       addRow),
     body,
-    othersCard('pack', '其他成員的個人行李', '其他成員暫時未有個人行李項目。')
+    othersRings('pack', '其他成員的個人行李', '#B3306B')
   ]);
 };
 /* create / edit a shared list: name + members (me always included) */
