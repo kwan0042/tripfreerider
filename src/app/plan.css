@@ -76,6 +76,7 @@ a.plain { color: var(--ink); text-decoration: none; } a.plain:hover { color: var
 .ich > .tm > b, .it-gap > .tm > b { display: block; }
 .ich > .tm > span, .it-gap > .tm > span { display: block; font-size: 12px; font-weight: 500; color: var(--mut); }
 .tm .fx { display: inline-flex; align-items: center; gap: 1px; padding: 0 3px 0 1px; border-radius: 7px; background: #DDF3F1; color: #0B5F5C; }
+.ich > .tm .fx { margin: 0 -3px 0 -14px; } /* the pin hangs out to the left: the column keeps its width and every dot lines up */
 .tm .fx svg { flex: none; color: #0F7C78; }
 .tm .fx.late { background: var(--redL); color: #8F1C13; } .tm .fx.late svg { color: var(--red); }
 .ich > .dot, .it-gap > .dot { flex: none; }
