@@ -422,7 +422,7 @@ PAGES.budget = page => {
   if (st.tab === 'l') {
     const rows = st.more ? exps : exps.slice(0, LIMIT);
     body = exps.length ? [h('div', { class: 'tscroll' }, h('table', { class: 'tbl' },
-      h('thead', null, h('tr', null, h('th', { scope: 'col' }, '日期'), h('th', { scope: 'col' }, '項目'), h('th', { scope: 'col' }, '付款人'), h('th', { scope: 'col' }, '分攤'), h('th', { scope: 'col', class: 'r' }, '金額'), T.canEdit ? h('th', { scope: 'col' }, h('span', { class: 'sr' }, '操作')) : null)),
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, '日期'), h('th', { scope: 'col' }, '項目'), h('th', { scope: 'col' }, '付款人'), h('th', { scope: 'col' }, '分攤'), h('th', { scope: 'col', class: 'r' }, '金額'), h('th', { scope: 'col' }, h('span', { class: 'sr' }, '收據相')), T.canEdit ? h('th', { scope: 'col' }, h('span', { class: 'sr' }, '操作')) : null)),
       h('tbody', null, rows.map(e => {
         const s = splitOf(e), b = baseOf(e);
         return h('tr', { class: s === 'settle' ? 'settle' : '' },
@@ -432,6 +432,8 @@ PAGES.budget = page => {
             : h('span', { class: 'row nowrap', style: 'gap:6px' }, avatar(e.payer || '?', 20), e.payer || '—')),
           h('td', null, s === 'all' ? h('span', { class: 'pill g' }, '全團 ' + n + ' 人') : s === 'self' ? h('span', { class: 'pill p' }, '個人') : h('span', { class: 'pill' }, '結算')),
           h('td', { class: 'r nowrap' }, h('b', { class: 'it' }, f(b, true)), e.ccy && e.ccy !== dc ? h('span', { class: 'muted', style: 'display:block' }, money(e.amt, e.ccy, true)) : null),
+          h('td', { class: 'rc' }, e.rcpt && e.rcpt.id ? h('button', { type: 'button', class: 'rcmini', 'aria-label': '查看「' + (e.item || '') + '」收據相', title: '查看收據相', onclick: () => viewExpRcpt(e) },
+            e.rcpt.thumb ? h('img', { src: e.rcpt.thumb, alt: '' }) : icon(I_IMG, 18)) : null),
           T.canEdit ? h('td', { class: 'r' }, moreBtn('編輯「' + (e.item || '') + '」', () => s === 'settle' ? delSettle(e) : editExp(e))) : null);
       })))),
     exps.length > LIMIT ? h('button', { type: 'button', class: 'btn sm', style: 'align-self:center', onclick: () => { st.more = !st.more; App.render(); } }, st.more ? '只顯示最近 ' + LIMIT + ' 筆' : '顯示全部 ' + exps.length + ' 筆') : null]
@@ -475,16 +477,69 @@ PAGES.budget = page => {
 function delSettle(e) {
   confirmBox('刪除結算記錄', '刪除「' + (e.item || '') + '」（' + money(e.amt, e.ccy, true) + '）？刪除後結算會重新計算。', '刪除', () => { T.del('exp', e.id); toast('已刪除'); }, true);
 }
+/* ---------- receipt photos (收據相片): one optional photo per expense ---------- */
+const I_CAM = 'M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z';
+const I_IMG = 'M4 5h16v14H4zM4 15l5-5 5 5 2-2 4 4M15.5 9.5h.01';
+const I_TRASH = 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3';
+const I_UP = 'M12 16V4M7 9l5-5 5 5M4 20h16', I_DL = 'M12 4v12M7 11l5 5 5-5M4 20h16';
+const I_X = 'M6 6l12 12M18 6L6 18', I_EXP = 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5';
+const I_PLUS = 'M12 5v14M5 12h14', I_MINUS = 'M5 12h14';
+const ibtn = (d, label, fn, cls, size) => h('button', { type: 'button', class: 'btn ghost icon ' + (cls || ''), 'aria-label': label, title: label, onclick: fn }, icon(d, size || 19));
+function pickPhoto(cb) {
+  const inp = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+  inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; inp.remove(); if (f) cb(f); });
+  inp.addEventListener('cancel', () => inp.remove());
+  document.body.append(inp); inp.click();
+}
+/* full-screen viewer: o = {title, sub: [text], url?, id?, thumb?, date?, onRemove?} */
+function rcptView(o) {
+  const prev = document.activeElement;
+  let z = 1, url = o.url || '';
+  const img = h('img', { alt: '收據相：' + o.title, src: url || o.thumb || '', class: url ? '' : 'lo' });
+  const stage = h('div', { class: 'rvstage', tabindex: '0', 'aria-label': '收據相，可捲動查看' }, img);
+  const msg = h('p', { class: 'rvmsg', role: 'status' });
+  const fname = ('收據-' + o.title + (o.date ? '-' + o.date : '')).replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
+  const dl = h('a', { class: 'btn ghost icon rvb', 'aria-label': '下載相片', title: '下載相片', download: fname, 'aria-disabled': url ? 'false' : 'true', href: url || '#',
+    onclick: ev => { if (!url) ev.preventDefault(); } }, icon(I_DL, 21));
+  const zout = ibtn(I_MINUS, '縮小', () => zoom(-1), 'rvb'), zin = ibtn(I_PLUS, '放大', () => zoom(1), 'rvb');
+  function zoom(d) { z = Math.max(1, Math.min(4, z + d)); img.style.width = z > 1 ? (z * 100) + '%' : ''; stage.classList.toggle('zoomed', z > 1); zout.disabled = z <= 1; zin.disabled = z >= 4; }
+  const rm = o.onRemove ? ibtn(I_TRASH, '移除收據相', () => confirmBox('移除收據相', '移除「' + o.title + '」的收據相？支出記錄會保留。', '移除', () => { close(); o.onRemove(); }, true), 'rvb', 20) : null;
+  const box = h('div', { class: 'rview', role: 'dialog', 'aria-modal': 'true', 'aria-label': '收據相：' + o.title },
+    h('header', { class: 'rvbar' }, ibtn(I_X, '關閉', () => close(), 'rvb', 21),
+      h('div', { class: 'grow', style: 'min-width:0' }, h('b', { class: 'ell', style: 'display:block' }, o.title),
+        h('span', { class: 'rvsub' }, (o.sub || []).filter(Boolean).map(t => h('span', null, t)))),
+      dl, rm),
+    stage, msg, h('div', { class: 'rvzoom' }, zout, zin));
+  const esc = ev => { if (ev.key === 'Escape' && !document.querySelector('.rview ~ .modal-bg')) { ev.stopPropagation(); close(); } };
+  function close() { box.remove(); document.removeEventListener('keydown', esc, true); if (prev && prev.focus) prev.focus(); }
+  const load = () => {
+    msg.textContent = '正在載入…'; msg.className = 'rvmsg';
+    RCPT.url(o.id).then(u => { url = u; img.src = u; img.classList.remove('lo'); dl.href = u; dl.setAttribute('aria-disabled', 'false'); msg.textContent = ''; })
+      .catch(x => { msg.className = 'rvmsg err'; msg.replaceChildren((x.offline ? '未能載入收據相（可能已離線）。' : errText(x)) + ' ', h('button', { type: 'button', class: 'btn sm', onclick: load }, '重試')); });
+  };
+  document.addEventListener('keydown', esc, true);
+  document.body.append(box);
+  zoom(0);
+  if (!url && o.id) load();
+  box.querySelector('button').focus();
+}
+function viewExpRcpt(e) {
+  const m = T.meta(), cur = m.cur || 'HKD';
+  rcptView({ title: e.item || '收據相', date: e.date, id: e.rcpt.id, thumb: e.rcpt.thumb,
+    sub: [D.valid(e.date) ? D.short(e.date) : '', money(baseOf(e), cur, true), e.ccy && e.ccy !== cur ? money(e.amt, e.ccy, true) : ''],
+    onRemove: T.canEdit ? () => { const id = e.rcpt.id; T.update('exp', e.id, { rcpt: null }); RCPT.del(id); toast('已移除收據相'); } : null });
+}
+
 function editExp(e) {
   const m = T.meta(), cur = m.cur || 'HKD', isNew = !e;
   e = e || {};
   const err = h('p', { class: 'err small', role: 'alert' });
-  const date = h('input', { class: 'in', type: 'date', value: e.date || D.today() });
+  const date = h('input', { class: 'in', type: 'date', value: e.date || D.today(), 'aria-label': '日期' });
   const item = h('input', { class: 'in', value: e.item || '', maxlength: 100, placeholder: '例如：Bónus 超市' });
   const cp = catPicker(e.cat || '餐飲', expCats());
   const people = T.people();
   const payer = sel(people.concat(e.payer && !people.includes(e.payer) ? [e.payer] : []).map(p => [p, p]), e.payer || T.me);
-  const amt = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: e.amt != null ? e.amt : '', placeholder: '0' });
+  const amt = h('input', { class: 'in big', type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: e.amt != null ? e.amt : '', placeholder: '0' });
   const ccy = h('select', { class: 'in' }, ccyOptions(e.ccy || LS.get('tfr.lccy.' + T.id, tripLccy(m))));
   const split = sel([['all', '全團平分'], ['self', '個人（不分攤）']], e.split === 'self' ? 'self' : 'all');
   const prev = h('p', { class: 'small muted' });
@@ -500,16 +555,63 @@ function editExp(e) {
     prev.textContent = c === cur ? '' : rate ? '≈ ' + money(a * rate, cur, true) + '（1 ' + c + ' = ' + rateTxt(rate) + ' ' + cur + '，' + (keep ? '記錄時的匯率' : '今日匯率') + '）' : '';
   };
   amt.addEventListener('input', upd); ccy.addEventListener('change', upd); upd();
-  modal(isNew ? '新增支出' : '編輯支出', h('div', { class: 'col' },
-    h('div', { class: 'grid', style: '--min:150px' }, field('日期', date), field('類別', cp.el)),
+
+  /* receipt photo: uploaded only when 儲存 is pressed, so a cancelled form leaves nothing behind */
+  const wide = !narrow();
+  const ph = { old: e.rcpt && e.rcpt.id ? e.rcpt : null, neu: null, gone: false, busy: false };
+  const curPh = () => ph.neu ? { thumb: ph.neu.thumb, url: ph.neu.url } : !ph.gone && ph.old ? { thumb: ph.old.thumb, id: ph.old.id } : null;
+  const phMsg = h('p', { class: 'small err', role: 'alert' });
+  const phBox = h('div', { class: wide ? 'rcside' : 'rcwrap' });
+  const take = async f => {
+    phMsg.className = 'small muted'; phMsg.textContent = '正在處理相片…';
+    try {
+      const p = await RCPT.shrink(f);
+      if (ph.neu) URL.revokeObjectURL(ph.neu.url);
+      ph.neu = p; phMsg.textContent = '';
+    } catch (x) { phMsg.className = 'small err'; phMsg.textContent = x.message === 'too_large' ? '相片太大，未能處理，請選擇其他相片。' : '未能讀取這張相片，請改用 JPG 或 PNG 相片。'; }
+    drawPh();
+  };
+  const pick = () => pickPhoto(take);
+  const removePh = () => { if (ph.neu) { URL.revokeObjectURL(ph.neu.url); ph.neu = null; } ph.gone = true; phMsg.textContent = ''; drawPh(); };
+  const view = () => { const c = curPh(); if (c) rcptView({ title: item.value.trim() || '收據相', date: date.value, url: c.url, id: c.id, thumb: c.thumb,
+    sub: [D.valid(date.value) ? D.short(date.value) : '', parseFloat(amt.value) > 0 ? money(parseFloat(amt.value), ccy.value, true) : ''], onRemove: removePh }); };
+  const drawPh = () => {
+    const c = curPh(), off = !navigator.onLine;
+    const label = h('span', { class: 'row b grow rclabel' }, icon(I_IMG, 17), '收據相');
+    let kids;
+    if (wide) kids = c
+      ? [h('button', { type: 'button', class: 'rcbig', 'aria-label': '放大收據相', title: '放大收據相', onclick: view }, h('img', { src: c.url || c.thumb, alt: '' })),
+        h('div', { class: 'row', style: 'gap:6px' }, label, ibtn(I_EXP, '放大', view), ibtn(I_UP, '換一張相', pick), ibtn(I_TRASH, '移除收據相', removePh))]
+      : [h('div', { class: 'rcdrop' + (off ? ' off' : '') }, h('span', { class: 'rctile' }, icon(I_IMG, 28)), h('b', null, '拖放收據相'),
+          h('button', { type: 'button', class: 'btn', disabled: off, onclick: pick }, icon(I_UP, 17), '選擇相片'),
+          off ? h('small', { class: 'muted' }, '離線時不能加收據相；支出仍可儲存。') : null)];
+    else kids = c
+      ? [h('div', { class: 'rcrow' }, h('button', { type: 'button', class: 'rcthumb', 'aria-label': '放大收據相', title: '放大收據相', onclick: view }, h('img', { src: c.thumb || c.url, alt: '' })),
+          label, ibtn(I_CAM, '換一張相', pick), ibtn(I_TRASH, '移除收據相', removePh))]
+      : [h('button', { type: 'button', class: 'rcadd', disabled: off, onclick: pick }, h('span', { class: 'rctile sm' }, icon(I_CAM, 18)), '加收據相'),
+        off ? h('small', { class: 'muted' }, '離線時不能加收據相；支出仍可儲存。') : null];
+    phBox.replaceChildren(...kids.filter(Boolean), phMsg);
+  };
+  phBox.addEventListener('dragover', ev => { if (navigator.onLine && ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes('Files')) { ev.preventDefault(); phBox.classList.add('over'); } });
+  phBox.addEventListener('dragleave', ev => { if (!phBox.contains(ev.relatedTarget)) phBox.classList.remove('over'); });
+  phBox.addEventListener('drop', ev => { ev.preventDefault(); phBox.classList.remove('over'); const f = ev.dataTransfer.files && ev.dataTransfer.files[0]; if (f) take(f); });
+  drawPh();
+
+  const form = h('div', { class: 'col' },
     field('項目', item),
     h('div', { class: 'grid', style: '--min:120px' }, field('金額', amt), field('貨幣', ccy)),
     prev, manualF,
-    h('div', { class: 'grid', style: '--min:150px' }, field('付款人', payer), field('分攤', split)),
-    err), [
-    isNew ? null : { label: '刪除', cls: 'danger', fn: () => { T.del('exp', e.id); toast('已刪除支出'); } },
+    wide ? null : phBox,
+    h('div', { class: 'grid', style: '--min:150px' }, field('日期', date), field('付款人', payer)),
+    h('div', { class: 'grid', style: '--min:150px' }, field('類別', cp.el), field('分攤', split)),
+    err);
+  const body = wide ? h('div', { class: 'rcgrid' }, phBox, form) : form;
+  const dropPhoto = () => { if (ph.old) RCPT.del(ph.old.id); };
+  modal(isNew ? '新增支出' : '編輯支出', body, [
+    isNew ? null : { label: '刪除', cls: 'danger', fn: () => { T.del('exp', e.id); dropPhoto(); toast('已刪除支出'); } },
     { label: '取消' },
-    { label: '儲存', cls: 'pri', fn: () => {
+    { label: '儲存', cls: 'pri', fn: async () => {
+      if (ph.busy) return false;
       err.textContent = '';
       const a = parseFloat(amt.value), c = ccy.value;
       if (!item.value.trim()) { err.textContent = '請輸入項目。'; item.focus(); return false; }
@@ -519,11 +621,24 @@ function editExp(e) {
       let r = rate;
       if (!r) { r = parseFloat(manual.value); if (!(r > 0)) { err.textContent = '請輸入匯率。'; manual.focus(); return false; } }
       r = Number(Number(r).toPrecision(8));
+      let rc = ph.gone ? null : ph.old;
+      if (ph.neu) {
+        ph.busy = true; err.className = 'small muted'; err.textContent = '正在上載收據相…';
+        try { rc = await RCPT.put(ph.neu); }
+        catch (x) {
+          ph.busy = false; err.className = 'err small';
+          err.textContent = x.offline ? '未能上載收據相（可能已離線）。請稍後再試，或先移除相片再儲存。' : x.message === 'files_full' ? '此旅程的收據相已達上限，請先移除一些。' : errText(x);
+          return false;
+        }
+        ph.busy = false; err.className = 'err small'; err.textContent = '';
+      }
       LS.set('tfr.lccy.' + T.id, c);
-      const d = { date: date.value, item: item.value.trim(), cat: cp.value, payer: payer.value, amt: round2(a), ccy: c, rate: r, base: round2(round2(a) * r), split: split.value };
+      const d = { date: date.value, item: item.value.trim(), cat: cp.value, payer: payer.value, amt: round2(a), ccy: c, rate: r, base: round2(round2(a) * r), split: split.value, rcpt: rc || null };
       if (isNew) T.set('exp', uid(), d); else T.update('exp', e.id, d);
+      if (ph.old && (!rc || rc.id !== ph.old.id)) RCPT.del(ph.old.id);
       toast(isNew ? '已新增支出' : '已更新支出');
     } }].filter(Boolean));
+  if (wide) body.closest('.modal').classList.add('wide');
 }
 function editBudget() {
   const m = T.meta(), cur = m.cur || 'HKD', b = m.budget || {}, bc = b.cats || {};

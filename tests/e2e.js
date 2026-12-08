@@ -371,6 +371,42 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     /* 13. the old name-only login is gone */
     ok(/Could not find the function|tfr_login/.test(await rpcErr('tfr_login', { p_trip: trip, p_pass: PASS, p_name: '測試甲' })), 'old tfr_login(trip, pass, name) no longer exists');
 
+    /* 14. receipt photos (收據相片): one per expense, members only, editors add / remove (owner E is on the trip) */
+    await E.goto(BASE + '#/t/' + trip + '/budget'); await settle(E);
+    const pic = path.join(out, 'rcpt-test.png');
+    fs.writeFileSync(pic, Buffer.from(await E.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 2400; c.height = 3200; const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 2400, 3200); g.fillStyle = '#222'; g.font = '120px monospace';
+      ['KAFFIHUS MYVATN', 'Kaffi 2x 1.380', 'Samtals 4.280 kr'].forEach((t, i) => g.fillText(t, 300, 600 + i * 200));
+      return c.toDataURL('image/png').split(',')[1];
+    }), 'base64'));
+    await E.click('button:has-text("新增支出")');
+    { const [fc] = await Promise.all([E.waitForEvent('filechooser'), E.click('.modal .rcdrop .btn, .modal .rcadd')]); await fc.setFiles(pic); }
+    await E.waitForSelector('.modal .rcbig img, .modal .rcthumb img', { timeout: 10000 });
+    await E.fill('.modal input.in >> nth=0', '收據測試');
+    await E.fill('.modal input.big', '4280');
+    await E.click('.modal .row.end .btn.pri');
+    await E.waitForFunction(() => !document.querySelector('.modal'), null, { timeout: 15000 }); await settle(E);
+    const rx = await E.evaluate(() => (TFR.T.all('exp').find(e => e.item === '收據測試') || {}).rcpt);
+    ok(rx && /^[0-9a-f-]{36}$/.test(rx.id) && /^data:image\/jpeg/.test(rx.thumb) && Math.max(rx.w, rx.h) === 1600, 'expense saved with a resized receipt photo (long edge 1600) and a thumbnail');
+    ok(await E.locator('.rcmini img').count() === 1, 'expense list shows the receipt thumbnail');
+    await E.click('.rcmini');
+    ok(await E.waitForFunction(() => { const i = document.querySelector('.rview .rvstage img'); return i && i.src.startsWith('blob:'); }, null, { timeout: 10000 }).then(() => true, () => false), 'viewer opens the full photo');
+    await E.keyboard.press('Escape');
+    ok((await rpc('tfr_file_get', { p_token: sB.token, p_id: rx.id })).mime === 'image/jpeg', 'another member can read the photo');
+    ok((await rpc('tfr_file_get', { p_token: last.token, p_id: rx.id })).mime === 'image/jpeg', 'a view-only member can read the photo');
+    ok(/read_only/.test(await rpcErr('tfr_file_put', { p_token: last.token, p_b64: 'AAAA', p_mime: 'image/jpeg' })), 'view-only member cannot upload a photo');
+    ok(/read_only/.test(await rpcErr('tfr_file_del', { p_token: last.token, p_id: rx.id })), 'view-only member cannot remove a photo');
+    ok(/not_found/.test(await rpcErr('tfr_file_get', { p_token: sC.token, p_id: rx.id })), 'another trip cannot read the photo');
+    ok(/not_found/.test(await rpcErr('tfr_file_del', { p_token: sC.token, p_id: rx.id }).then(() => rpcErr('tfr_file_get', { p_token: sC.token, p_id: rx.id }))) &&
+      (await rpc('tfr_file_get', { p_token: sB.token, p_id: rx.id })).mime === 'image/jpeg', 'another trip cannot remove the photo');
+    ok(/too_large/.test(await rpcErr('tfr_file_put', { p_token: sB.token, p_b64: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(600 * 1024, 1)]).toString('base64'), p_mime: 'image/jpeg' })), 'photo over 600 KB refused');
+    ok(/bad_data/.test(await rpcErr('tfr_file_put', { p_token: sB.token, p_b64: Buffer.alloc(500, 1).toString('base64'), p_mime: 'image/jpeg' })), 'bytes that are not an image refused');
+    ok(!JSON.stringify(await rpc('tfr_public_get', { p_trip: trip }).catch(() => null)).includes(rx.id), 'public view never includes receipt photos');
+    await E.click('tr:has-text("收據測試") button[aria-label^="編輯"]');
+    await E.click('.modal .btn.danger'); await settle(E); await E.waitForTimeout(1500);
+    ok(/not_found/.test(await rpcErr('tfr_file_get', { p_token: sB.token, p_id: rx.id })), 'deleting the expense deletes its photo');
+
     ok(errsB.length === 0 && errsC.length === 0, 'no browser errors for 乙 / visitor' + (errsB.concat(errsC).length ? ' :: ' + errsB.concat(errsC).join(' | ') : ''));
   } catch (e) {
     ok(false, 'unexpected: ' + e.message);

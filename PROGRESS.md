@@ -298,13 +298,22 @@ Build order + status (update as each step lands):
      `nav.daynav` 上一日／下一日 cards at the bottom (margin-bottom 64px so 加入行程 does not cover them); one-off `.swipehint`
      (「左右滑動可以切換日子」, 知道了) until LS `tfr.swipeHint` is set (set by 知道了, the first swipe or a 上一日／下一日 tap).
      Phone only (≤860px); reduced motion skips the slide.
-  4. [ ] C receipt photos (tfr.files + RPCs + UI)
+  4. [x] C receipt photos (tfr.files + RPCs + UI)
      - 4a. [x] migration `supabase/migrations/20261211000000_tfr_files.sql` APPLIED 2026-12-08 (tfr.files, tfr_file_put/get/del;
        edit role for put/del, any member can get; 600 KB per photo, 150 MB / 1000 files per trip; magic-byte check;
        put also drops this trip's unreferenced photos older than a day). RPC tests on two throwaway trips: 15/15 pass
        (other trip refused, view role read-only, bad token, bad bytes/mime/base64, size cap), tfr_delete removes the
        trip's files. Security advisors: only the usual token-gated SECURITY DEFINER / RLS-no-policy notices.
-     - 4b. [ ] UI: services API, editExp photo row, list thumbnails, viewer, desktop drop zone, e2e
+     - 4b. [x] UI. services.js `RCPT` {shrink (long edge 1600, JPEG q .82→.46, ≤560 KB; 96 px thumb data URL), put, url (fetch once,
+       object URL cache), del (best effort)}. p_prep.js: `editExp` reordered (項目, 金額 big + 貨幣, ≈, photo, 日期+付款人, 類別+分攤);
+       phone: `.rcadd` 「加收據相」 / `.rcrow` thumb + 換一張相 + 移除收據相; desktop: `.modal.wide` + `.rcgrid` with left `.rcside`
+       (`.rcdrop` 「拖放收據相」 + 選擇相片, or `.rcbig` photo + 放大 / 換一張相 / 移除收據相); drag-drop onto the photo side.
+       The photo uploads only on 儲存 (cancel leaves nothing); replacing / removing the photo or deleting the expense calls
+       tfr_file_del. Offline: add button disabled with 「離線時不能加收據相；支出仍可儲存。」. List: extra column `td.rc` with
+       `.rcmini` thumbnail → `rcptView` full-screen dark viewer (關閉, title + date + amounts, 下載相片, 移除收據相 with confirm
+       above the viewer, 縮小 / 放大 up to 4×, Esc). ERR gains files_full, bad_image.
+       Tests: scratchpad rcpt_test.js 28/28 on the dev trip; tests/e2e.js section 14 (13 checks) — full e2e ALL PASSED.
+       Known: on phones the expense table still scrolls sideways to reach the thumbnail; step 5 turns it into rows (RcptP4).
   5. [ ] 全站・少字多彩 (section colours as CSS variables first, then page by page)
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main

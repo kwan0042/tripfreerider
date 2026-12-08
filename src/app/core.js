@@ -186,7 +186,7 @@ const ERR = {
   bad_pass: '密碼需為 4 至 100 個字元。', not_yours: '這是其他成員的個人項目或你不在其中的共享清單，不能修改。', not_member: '共享清單必須包括你自己。', too_large: '資料太大，未能儲存。',
   too_many: '此旅程的項目數量已達上限。', offline: '未能連線，變更已暫存於此裝置。', bad_confirm: '輸入的名稱不符。',
   no_request: '目前沒有公開申請。', last_editor: '旅程最少要有一位可編輯的成員。', bad_data: '資料格式不正確。', try_again: '請再試一次。',
-  not_found: '找不到項目。'
+  not_found: '找不到項目。', files_full: '此旅程的收據相已達上限，請先移除一些。', bad_image: '未能讀取這張相片，請改用 JPG 或 PNG 相片。'
 };
 const errText = e => ERR[e && e.message] || ('發生錯誤：' + ((e && e.message) || e));
 async function rpc(fn, args) {

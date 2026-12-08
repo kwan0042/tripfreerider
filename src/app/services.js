@@ -160,3 +160,56 @@ const FX = {
     return fx.rates[to] / fx.rates[from];
   }
 };
+
+/* ---------- receipt photos: one optional photo per expense (tfr.files; members only, never public) ----------
+   The browser shrinks the photo (long edge 1600 px, JPEG) before upload; the expense doc keeps rcpt = {id, thumb, w, h},
+   thumb being a ~96 px data URL for lists. The full photo is fetched on demand and kept as an object URL. */
+const RCPT = {
+  MAX: 1600, LIMIT: 560 * 1024, urls: {},
+  img(file) {
+    return new Promise((ok, no) => {
+      const u = URL.createObjectURL(file), im = new Image();
+      im.onload = () => { URL.revokeObjectURL(u); ok(im); };
+      im.onerror = () => { URL.revokeObjectURL(u); no(new Error('bad_image')); };
+      im.src = u;
+    });
+  },
+  blob(cv, q) { return new Promise(ok => cv.toBlob(ok, 'image/jpeg', q)); },
+  b64(blob) {
+    return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+  },
+  /* file -> {blob, b64, url, thumb, w, h}; throws bad_image (not a picture this browser can read) or too_large */
+  async shrink(file) {
+    if (!file || !/^image\//.test(file.type || 'image/')) throw new Error('bad_image');
+    const im = await RCPT.img(file);
+    const w0 = im.naturalWidth, h0 = im.naturalHeight;
+    if (!w0 || !h0) throw new Error('bad_image');
+    const draw = (max) => {
+      const s = Math.min(1, max / Math.max(w0, h0)), cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(w0 * s)); cv.height = Math.max(1, Math.round(h0 * s));
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+      return cv;
+    };
+    let cv = draw(RCPT.MAX), blob = null;
+    for (const q of [0.82, 0.7, 0.58, 0.46]) { blob = await RCPT.blob(cv, q); if (blob && blob.size <= RCPT.LIMIT) break; }
+    if (!blob || blob.size > RCPT.LIMIT) { cv = draw(1100); blob = await RCPT.blob(cv, 0.6); }
+    if (!blob || blob.size > RCPT.LIMIT) throw new Error('too_large');
+    const thumb = draw(96).toDataURL('image/jpeg', 0.6);
+    return { blob, b64: await RCPT.b64(blob), url: URL.createObjectURL(blob), thumb, w: cv.width, h: cv.height };
+  },
+  async put(p) {
+    const id = await rpc('tfr_file_put', { p_token: T.token, p_b64: p.b64, p_mime: 'image/jpeg' });
+    RCPT.urls[id] = p.url;
+    return { id, thumb: p.thumb, w: p.w, h: p.h };
+  },
+  /* object URL of the full photo (fetched once per page load) */
+  async url(id) {
+    if (RCPT.urls[id]) return RCPT.urls[id];
+    const r = await rpc('tfr_file_get', { p_token: T.token, p_id: id });
+    const bin = atob(r.b64), a = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return (RCPT.urls[id] = URL.createObjectURL(new Blob([a], { type: r.mime })));
+  },
+  /* best effort: if this fails (offline), the server drops photos no expense points to after a day */
+  del(id) { if (id) rpc('tfr_file_del', { p_token: T.token, p_id: id }).catch(() => { }); }
+};
