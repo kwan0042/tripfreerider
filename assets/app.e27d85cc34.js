@@ -33,6 +33,148 @@ function add(el, kids) {
 function icon(d, size = 16) {
   return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, h('path', { d }));
 }
+/* icon set (24-viewBox stroke paths), shared with the 全站・少字多彩 design */
+const IC = {
+  alert: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 7.5v5.5M12 16.5h.01',
+  bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
+  bed: 'M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-8v6M5.0 11.5a1.5 1.5 0 1 0 3.0 0a1.5 1.5 0 1 0 -3.0 0z',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
+  bowl: 'M3 12h18a9 9 0 0 1-18 0zM9 8c0-2 1-3 2-4M13 8c0-2 1-3 2-4',
+  box: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8',
+  bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
+  buoy: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0zM5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6',
+  cal: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3v4M16 3v4',
+  camera: 'M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM8.5 13.5a3.5 3.5 0 1 0 7.0 0a3.5 3.5 0 1 0 -7.0 0z',
+  car: 'M4 16v-4l2-5.2A1.5 1.5 0 0 1 7.4 5.8h9.2a1.5 1.5 0 0 1 1.4 1L20 12v4zM4 12h16M7.5 14h.01M16.5 14h.01M6 16v2.5M18 16v2.5',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  checkc: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM8 12.5l2.5 2.5L16 9.5',
+  checksq: 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11',
+  chevd: 'M6 9l6 6 6-6',
+  chevl: 'M15 5l-7 7 7 7',
+  chevr: 'M9 5l7 7-7 7',
+  clip: 'M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8',
+  clock: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 7v5l3 2',
+  cloudok: 'M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9zM9.5 13.5l2 2 3.5-3.5',
+  coffee: 'M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2M8 3v3M12 3v3',
+  compass: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM15.5 8.5l-2 5-5 2 2-5z',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  crown: 'M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z',
+  device: 'M7 3h10v18H7zM11 18h2',
+  doc: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+  ext: 'M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z',
+  flag: 'M5 21V4M5 4h12l-2.5 4L17 12H5',
+  fork: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1-3 4-3 7h3',
+  fuel: 'M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M3 20h13M5 10h9M14 8l3 2v7a1.5 1.5 0 0 0 3 0V9l-2-3',
+  globe: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7 6 6 0 0 1-5.4-3.4L3 14a1.5 1.5 0 0 1 2.6-1.5L8 15',
+  hash: 'M5 9h14M5 15h14M10 4L8 20M16 4l-2 16',
+  heart: 'M12 20s-8-4.5-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 10-8 10z',
+  home: 'M4 11l8-6 8 6v9H4z',
+  hourglass: 'M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9',
+  house: 'M4 11l8-6 8 6v9H4zM10 20v-5h4v5',
+  idcard: 'M3 6h18v12H3zM14 10h4M14 14h4M5.5 16c.5-1.5 1.6-2.2 3-2.2s2.5.7 3 2.2M6.5 10.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z',
+  image: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3 16l5-5 4 4 3-3 6 6M14.0 9a1.5 1.5 0 1 0 3.0 0a1.5 1.5 0 1 0 -3.0 0z',
+  info: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 11v5M12 8h.01',
+  key: 'M4 15a4 4 0 1 0 8 0a4 4 0 1 0 -8 0zM10.8 12.2L20 3M16 7l3 3M13.5 9.5l2 2',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
+  logout: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
+  map: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14',
+  minus: 'M5 12h14',
+  monthgrid: 'M4 5h16v15H4zM4 10h16M4 15h16M9.3 10v10M14.7 10v10',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  mountain: 'M3 20l6-10 4 6 3-4 5 8z',
+  nav: 'M3 11l18-8-8 18-2-8z',
+  palette: 'M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5c0-4.4-4-7-9-7zM7.5 11.5h.01M9.5 7.5h.01M14.5 7.5h.01M17 11h.01',
+  pen: 'M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4',
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',
+  pie: 'M12 3v9h9a9 9 0 1 1-9-9zM15 3.5A9 9 0 0 1 20.5 9H15z',
+  pill: 'M8.5 15.5l7-7M4.9 12.1l7.2-7.2a5 5 0 0 1 7 7l-7.2 7.2a5 5 0 0 1-7-7z',
+  pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM9.5 9.5a2.5 2.5 0 1 0 5.0 0a2.5 2.5 0 1 0 -5.0 0z',
+  pinned: 'M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6',
+  plane: 'M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z',
+  plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
+  plus: 'M12 5v14M5 12h14',
+  print: 'M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z',
+  q: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3',
+  refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
+  route: 'M4 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM16 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM8 18h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16',
+  scale: 'M12 4v16M5 7h14M8 20h8M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z',
+  search: 'M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0zM20 20l-4-4',
+  share: 'M12 3v12M7 8l5-5 5 5M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6',
+  shirt: 'M8 4L3 7l2 4 3-1v10h8V10l3 1 2-4-5-3a4 4 0 0 1-8 0z',
+  sliders: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M13 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM7 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0zM15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z',
+  sofa: 'M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3 11h18v6H3zM5 17v2M19 17v2',
+  sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
+  suitcase: 'M6 7h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M9 11v5M15 11v5',
+  sun: 'M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  swap: 'M4 8h14l-3-3M20 16H6l3 3',
+  tag: 'M3 12V4h8l10 10-8 8zM7.5 8h.01',
+  target: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0zM12 12h.01',
+  ticket: 'M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 7v2M14 11v2M14 15v2',
+  timeline: 'M5 4v16M9 7h11M9 12h8M9 17h10',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  upload: 'M12 15V4M7.5 8.5L12 4l4.5 4.5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4',
+  user: 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
+  userplus: 'M6 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0zM2 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1M19 6v6M16 9h6',
+  users: 'M5.5 7.5a3.5 3.5 0 1 0 7.0 0a3.5 3.5 0 1 0 -7.0 0zM2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 4.2a3.5 3.5 0 0 1 0 6.6M21.5 20v-1a5 5 0 0 0-3.5-4.8',
+  wallet: 'M4 7.5A2.5 2.5 0 0 1 6.5 5H17v3M4 7.5V17a2 2 0 0 0 2 2h14V8H6.5A2.5 2.5 0 0 1 4 7.5zM16 13.5h.01',
+  watch: 'M4 13a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM12 9v4l2.5 2M9.5 2.5h5',
+  x: 'M6 6l12 12M18 6L6 18',
+};
+const IC_THICK = { more: 1, grip: 1 };
+/* ic(name, size): a named icon */
+function ic(name, size = 18, sw) {
+  const s = icon(IC[name] || IC.q, size); if (sw || IC_THICK[name]) s.setAttribute('stroke-width', sw || 3); return s;
+}
+/* one colour per section (CSS classes .c-<key> set --c graphic, --t tint, --x text on tint) */
+const SECI = { overview: 'home', itinerary: 'list', calendar: 'cal', map: 'map', checklist: 'checksq', packing: 'suitcase', budget: 'wallet', info: 'info', members: 'users', more: 'grid' };
+const SECC = { more: 'members' };
+const secOf = k => SECC[k] || k;
+/* one colour per day (day chips, calendar, map routes); no red / orange: those mean 須預約 / 住宿 */
+const DAYC = ['#1D6FB0', '#0F7C78', '#6B4FA0', '#B3306B', '#2F7D4F', '#4250A8', '#8A6200', '#0E6F8E', '#8A5A2B'];
+const dayC = i => DAYC[((i % 9) + 9) % 9];
+/* coloured icon tile; label makes it an image with a name, otherwise it is decoration */
+function tile(name, sec, size = 36, label, solid) {
+  const t = h('span', { class: 'tile c-' + secOf(sec) + (solid ? ' solid' : ''), style: 'width:' + size + 'px;height:' + size + 'px;border-radius:' + Math.round(size * 0.32) + 'px' }, ic(name, Math.round(size * 0.55)));
+  if (label) { t.setAttribute('role', 'img'); t.setAttribute('aria-label', label); t.title = label; }
+  return t;
+}
+/* an icon in its section colour, with a name for screen readers and a tooltip */
+function tagIc(name, sec, label, size = 16) {
+  const s = h('span', { class: 'tagic c-' + secOf(sec), role: 'img', 'aria-label': label, title: label }, ic(name, size));
+  return s;
+}
+/* progress ring: frac 0–1, colour = CSS colour, inner = text in the middle */
+function ring(frac, color, size = 44, inner, sw = 5) {
+  const r = (size - sw) / 2, c = 2 * Math.PI * r, d = c * clamp(frac || 0, 0, 1), NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('width', size); svg.setAttribute('height', size); svg.setAttribute('viewBox', '0 0 ' + size + ' ' + size); svg.setAttribute('aria-hidden', 'true');
+  const mk = (stroke, dash) => { const e = document.createElementNS(NS, 'circle'); e.setAttribute('cx', size / 2); e.setAttribute('cy', size / 2); e.setAttribute('r', r);
+    e.setAttribute('fill', 'none'); e.setAttribute('stroke', stroke); e.setAttribute('stroke-width', sw);
+    if (dash != null) { e.setAttribute('stroke-dasharray', dash.toFixed(1) + ' ' + c.toFixed(1)); e.setAttribute('stroke-linecap', 'round'); e.setAttribute('transform', 'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')'); }
+    return e; };
+  svg.append(mk('var(--soft)'), mk(color, d));
+  return h('span', { class: 'ring', style: 'width:' + size + 'px;height:' + size + 'px;font-size:' + Math.max(11, Math.round(size * 0.24)) + 'px' }, svg, inner != null ? h('b', null, inner) : null);
+}
+/* ⓘ: the page / card explanation, shown on tap instead of a subtitle */
+function infoBtn(text, label) {
+  if (!text) return null;
+  const tip = h('p', { class: 'infotip', hidden: true });
+  tip.textContent = text;
+  const b = h('button', { type: 'button', class: 'infob noprint', 'aria-label': label || '說明', title: label || '說明', 'aria-expanded': 'false',
+    onclick: () => { const o = tip.hidden; tip.hidden = !o; b.setAttribute('aria-expanded', o ? 'true' : 'false'); } }, ic('info', 18));
+  b._tip = tip;
+  return b;
+}
 const uid = () => Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 7);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
@@ -365,23 +507,11 @@ function dayPoints(days, i) {
 const routeSig = pts => fnv(pts.map(p => Number(p[0]).toFixed(5) + ',' + Number(p[1]).toFixed(5)).join(';'));
 
 /* ---------- app: router + shell ---------- */
-const NAV = [
-  ['規劃', [['overview', '總覽', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z'],
-    ['itinerary', '行程', 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01'],
-    ['calendar', '日曆', 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4'],
-    ['map', '地圖', 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14']]],
-  ['準備', [['checklist', '待辦清單', 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11'],
-    ['packing', '行李', 'M6 7h12v13H6zM9 7V4h6v3M6 12h12'],
-    ['budget', '預算', 'M3 7h18v12H3zM3 11h18M7 15h4']]],
-  ['共享', [['info', '資訊', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01'],
-    ['members', '成員與設定', 'M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 20v-1a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8']]]
-];
-const TITLES = { overview: '總覽', itinerary: '行程', calendar: '日曆', map: '地圖', checklist: '待辦清單', packing: '行李', budget: '預算', info: '資訊', members: '成員與設定', more: '更多' };
-const NAVI = Object.fromEntries(NAV.flatMap(s => s[1]).map(x => [x[0], x[2]]));
+const NAV = [['overview', 'itinerary', 'calendar', 'map'], ['checklist', 'packing', 'budget'], ['info', 'members']];
+const TITLES = { overview: '總覽', itinerary: '行程', calendar: '日曆', map: '地圖', checklist: '待辦', packing: '行李', budget: '預算', info: '資訊', members: '成員與設定', more: '更多' };
 /* phones: bottom tabs; 準備 and 更多 group the other pages */
 const TABS = [['overview', '總覽', ['overview']], ['itinerary', '行程', ['itinerary']], ['map', '地圖', ['map']],
   ['checklist', '準備', ['checklist', 'packing', 'budget']], ['more', '更多', ['more', 'calendar', 'info', 'members']]];
-const MORE_I = 'M5 12h.01M12 12h.01M19 12h.01';
 
 const App = {
   route: { name: 'home', args: [] },
@@ -426,8 +556,8 @@ const App = {
       main.append(page);
       /* phones: 準備 pages share one segment; 更多 pages get a way back */
       if (['checklist', 'packing', 'budget'].includes(r.name)) page.append(h('nav', { class: 'seg mobonly prepseg', 'aria-label': '準備' },
-        [['checklist', '待辦'], ['packing', '行李'], ['budget', '預算']].map(([k, l]) => h('a', { href: '#/t/' + T.id + '/' + k, role: 'tab', 'aria-selected': k === r.name ? 'true' : 'false' }, l))));
-      if (['calendar', 'info', 'members'].includes(r.name)) page.append(h('a', { class: 'mobonly backlnk', href: '#/t/' + T.id + '/more' }, '‹ 更多'));
+        [['checklist', '待辦'], ['packing', '行李'], ['budget', '預算']].map(([k, l]) => h('a', { href: '#/t/' + T.id + '/' + k, class: 'c-' + k, role: 'tab', 'aria-selected': k === r.name ? 'true' : 'false' }, ic(SECI[k], 18), l))));
+      if (['calendar', 'info', 'members'].includes(r.name)) page.append(h('a', { class: 'mobonly backlnk', href: '#/t/' + T.id + '/more' }, ic('chevl', 18), '更多'));
       try { PAGES[r.name](page, r.args); } catch (e) { console.error(e); page.append(h('p', { class: 'err' }, '此頁未能顯示：' + e.message)); }
       window.scrollTo(0, keep);
       App.lastPage = r.name + r.trip;
@@ -456,13 +586,13 @@ const App = {
     const pack = T.all('pack').filter(t => !t.hidden && !t.done && (t.scope !== 'p' || t.owner === T.me)).length;
     const badges = { itinerary: T.days().length + ' 天', checklist: todos || '', packing: pack || '' };
     $('#topname').textContent = m.name;
-    const me = $('#topme'); if (me) { me.textContent = ''; me.append(avatar(T.me, 28)); }
+    const me = $('#topme'); if (me) { me.textContent = ''; me.append(h('span', { id: 'topsync', class: 'topsync', role: 'img' }), avatar(T.me, 32)); }
     const tabs = $('#tabs');
     if (tabs) {
       tabs.textContent = '';
       const prepN = todos + pack;
-      TABS.forEach(([k, label, group]) => tabs.append(h('a', { href: '#/t/' + T.id + '/' + k, 'aria-current': group.includes(r.name) ? 'page' : null },
-        icon(NAVI[k] || MORE_I, 22), h('span', null, label), k === 'checklist' && prepN ? h('i', { class: 'tb' }, prepN > 99 ? '99+' : prepN) : null)));
+      TABS.forEach(([k, label, group]) => tabs.append(h('a', { href: '#/t/' + T.id + '/' + k, class: 'c-' + secOf(k), 'aria-current': group.includes(r.name) ? 'page' : null },
+        h('span', { class: 'pl' }, ic(SECI[k], 22)), h('span', null, label), k === 'checklist' && prepN ? h('i', { class: 'tb' }, prepN > 99 ? '99+' : prepN) : null)));
     }
     nav.textContent = '';
     add(nav, [
@@ -470,14 +600,15 @@ const App = {
       h('a', { href: '#/', class: 'tripcard', title: '切換旅程' },
         h('b', null, m.name),
         h('span', null, (D.valid(m.start) ? D.md(m.start) + ' – ' + D.md(m.end) : '') + '・' + T.people().length + ' 人')),
-      NAV.map(([sec, items]) => h('div', { class: 'navsec' }, h('div', { class: 'navh' }, sec),
-        items.map(([id, label, d]) => h('a', { href: '#/t/' + T.id + '/' + id, 'aria-current': r.name === id ? 'page' : null },
-          icon(d), h('span', { class: 'grow' }, label), h('span', { class: 'badge' }, badges[id] || ''))))),
+      NAV.map((items, gi) => [gi ? h('div', { class: 'navsep', role: 'separator' }) : null, h('div', { class: 'navsec' },
+        items.map(id => h('a', { href: '#/t/' + T.id + '/' + id, class: 'c-' + id, 'aria-current': r.name === id ? 'page' : null },
+          tile(SECI[id], id, 30), h('span', { class: 'grow' }, TITLES[id]), h('span', { class: 'badge' }, badges[id] || ''))))]),
       h('div', { class: 'grow' }),
       h('div', { class: 'navfoot' },
         h('div', { id: 'syncst', class: 'syncst' }),
-        h('div', { class: 'row' }, avatar(T.me, 28), h('span', { class: 'grow', style: 'font-weight:500' }, T.me, h('span', { class: 'muted small' }, T.isOwner ? '（擁有人）' : T.canEdit ? '' : '（只可檢視）')),
-          h('button', { type: 'button', class: 'btn link sm', onclick: App.askLogout }, '登出')))
+        h('div', { class: 'row', style: 'gap:8px' }, avatar(T.me, 30), h('b', { class: 'grow ell' }, T.me),
+          T.isOwner ? tagIc('crown', 'budget', '擁有人', 18) : !T.canEdit ? tagIc('eye', 'gray', '只可檢視', 18) : null,
+          h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '登出', title: '登出', onclick: App.askLogout }, ic('logout', 18))))
     ]);
     App.sidebarStatus();
   },
@@ -499,7 +630,9 @@ const App = {
     else if (n) { cls = 'busy'; txt = '同步中…'; }
     el.className = 'syncst ' + cls;
     el.textContent = '';
-    add(el, [h('i'), txt]);
+    add(el, [ic(cls === 'ok' ? 'cloudok' : cls === 'off' ? 'alert' : 'refresh', 16), txt]);
+    const ts = $('#topsync');
+    if (ts) { ts.className = 'topsync ' + cls; ts.setAttribute('aria-label', txt); ts.title = txt; ts.textContent = ''; ts.append(ic(cls === 'ok' ? 'cloudok' : cls === 'off' ? 'alert' : 'refresh', 20)); }
   }
 };
 function ago(t) {
@@ -514,8 +647,11 @@ function agoIso(iso) { return iso ? ago(Date.parse(iso)) : ''; }
 
 /* shared page header */
 function pageHead(title, sub, ...actions) {
-  return h('div', { class: 'ph' }, h('div', null, h('h1', null, title), sub ? h('p', { class: 'sub' }, sub) : null),
-    actions.length ? h('div', { class: 'row wrap' }, actions) : null);
+  const k = App.route && App.route.name, ib = infoBtn(sub, '關於「' + title + '」');
+  return h('div', { class: 'ph' },
+    h('div', { class: 'phl' }, SECI[k] ? tile(SECI[k], k, 40) : null, h('h1', null, title), ib),
+    actions.length ? h('div', { class: 'row wrap' }, actions) : null,
+    ib ? ib._tip : null);
 }
 /* segmented control: opts [[value,label]], cur, onpick */
 function seg(opts, cur, onpick, label) {
@@ -579,18 +715,18 @@ function readOnlyNote() { return T.canEdit ? null : h('p', { class: 'note' }, '�
 
 /* 更多 (phones): the pages that are not bottom tabs + trip switch + log out */
 PAGES.more = page => {
-  const id = T.id, m = T.meta();
-  const row = (href, d, label, sub) => h('a', { class: 'morerow', href }, icon(d, 20), h('span', { class: 'grow' }, h('b', null, label), h('span', { class: 'tiny muted' }, sub)), h('span', { class: 'muted' }, '›'));
-  add(page, [pageHead('更多', m.name + (D.valid(m.start) ? '・' + D.range(m.start, m.end) : '')),
-    h('div', { class: 'card pad0 morelist' },
-      row('#/t/' + id + '/calendar', NAVI.calendar, '日曆', '時間軸及月曆，可加入手機日曆'),
-      row('#/t/' + id + '/info', NAVI.info, '資訊', '航班、住宿確認、緊急聯絡等'),
-      row('#/t/' + id + '/members', NAVI.members, '成員與設定', T.people().length + ' 位成員・旅程設定')),
-    h('div', { class: 'card pad0 morelist' },
-      row('#/', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', '所有旅程', '切換或建立旅程'),
-      h('button', { type: 'button', class: 'morerow', onclick: App.askLogout }, icon('M15 4h4v16h-4M10 17l-5-5 5-5M5 12h11', 20),
-        h('span', { class: 'grow' }, h('b', null, '登出'), h('span', { class: 'tiny muted' }, '目前身份：' + T.me + (T.isOwner ? '（擁有人）' : T.canEdit ? '' : '（只可檢視）'))), h('span', { class: 'muted' }, '›'))),
-    h('div', { id: 'syncst2', class: 'small muted', style: 'text-align:center' }, T.q.length ? '同步中…' : '已同步・' + ago(T.syncedAt))]);
+  const id = T.id, n = T.people().length, trips = MY.list().length;
+  const cell = (href, ic_, sec, label, badge) => h('a', { class: 'card morecell', href }, h('div', { class: 'row', style: 'align-items:flex-start' }, tile(ic_, sec, 52),
+    h('span', { class: 'grow' }), badge ? h('span', { class: 'tag c-' + sec }, badge) : null), h('b', null, label));
+  add(page, [pageHead('更多', ''),
+    h('div', { class: 'moregrid' },
+      cell('#/t/' + id + '/calendar', 'cal', 'calendar', '日曆'),
+      cell('#/t/' + id + '/info', 'info', 'info', '資訊'),
+      cell('#/t/' + id + '/members', 'users', 'members', '成員與設定', n ? h('span', { 'aria-label': n + ' 位成員' }, n) : null),
+      cell('#/', 'home', 'overview', '所有旅程', trips > 1 ? h('span', { 'aria-label': trips + ' 個旅程' }, trips) : null)),
+    h('button', { type: 'button', class: 'btn morelogout', onclick: App.askLogout }, ic('logout', 18), '登出',
+      h('span', { class: 'grow' }), h('span', { class: 'small muted' }, T.me)),
+    h('div', { id: 'syncst2', class: 'syncline' }, ic('cloudok', 18), T.q.length ? '同步中…' : '已同步・' + ago(T.syncedAt))]);
 };
 
 /* ---------- boot ---------- */

@@ -275,7 +275,7 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
 
     /* 7. log out -> 「你是誰？」 (no trip password needed) -> pick name + PIN */
     await B.goto(BASE + '#/t/' + trip + '/overview'); await settle(B);
-    await B.click('.navfoot >> text=登出'); await B.click('.modal >> button:has-text("登出")');
+    await B.click('.navfoot button[aria-label=登出]'); await B.click('.modal >> button:has-text("登出")');
     await B.waitForSelector('.whobtn', { timeout: 15000 });
     ok(/#\/j\//.test(B.url()) && !(await B.locator('#j-pass').count()), 'logout returns to 「你是誰？」 without asking the trip password again');
     ok(await B.evaluate(id => !localStorage.getItem('tfr.s.' + id) && !localStorage.getItem('tfr.c.' + id), trip), 'logout clears the session and cached data on this device');

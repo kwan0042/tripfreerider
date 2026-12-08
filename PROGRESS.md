@@ -315,6 +315,12 @@ Build order + status (update as each step lands):
        Tests: scratchpad rcpt_test.js 28/28 on the dev trip; tests/e2e.js section 14 (13 checks) — full e2e ALL PASSED.
        Known: on phones the expense table still scrolls sideways to reach the thumbnail; step 5 turns it into rows (RcptP4).
   5. [ ] 全站・少字多彩 (section colours as CSS variables first, then page by page)
+     - 5a. [x] foundation (core.js / app.css): `IC` icon map (94 icons ported from the preview) + `ic(name, size)`; `SECI` page → icon;
+       colour classes `.c-<section|colour>` set --c / --t / --x; `tile(icon, sec, size, label, solid)`; `tagIc` (named coloured icon);
+       `ring(frac, colour, size, inner)`; `infoBtn(text)` (ⓘ toggles `.infotip`); `DAYC` / `dayC(i)` day colours. `pageHead` =
+       tile + h1 + ⓘ (subtitle moved into the tip). Sidebar: coloured tiles, separators instead of 規劃/準備/共享, 待辦清單 → 待辦,
+       footer crown / eye + logout icon (e2e now clicks `.navfoot button[aria-label=登出]`). Phone: coloured tab icons with a tint
+       pill, cloud sync icon in the top bar, prep segment icons, 更多 = 2×2 coloured tiles + 登出 + sync line.
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done
