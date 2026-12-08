@@ -204,6 +204,21 @@ server view_doc/tfr_write must hide shared lists from non-members (migration). D
 edit, time picker, country list and shared lists.
 Open questions asked: shared = named lists (as drawn) vs "share my list with X"; one country or several per trip; tab grouping.
 
+## 2026-12-08: 導航 backfill for iceland-2027 (user: 「補返晒 我要每次按導航去Google都係準確嘅」) — DONE
+- Every stop/stay/from with coordinates now has `nav` (the text Google Maps searches for). 42 places, written by SQL straight
+  into tfr.docs (rev bumped from tfr.rev_seq so every open app syncs it; only empty `nav` filled, matched by name + coords,
+  so edits made meanwhile were kept — Daniel edited day 3 during the run; his changes are intact).
+- Each text was checked by opening the exact link the app builds in headless Chromium (`tools/navcheck.js`) and reading
+  where Google puts the destination; every one resolves to one place, twice in a row, at or next to the stored point.
+  Where a site has two sides / a car park away from the sight, nav points at the car park the plan means:
+  Brúarfoss Parking, Fjallsárlón Glacier Parking, Jökulsárlón Glacier Lagoon Parking, the boat-tour cafe (amphibian boat),
+  Dettifoss West Parking (note says road 862), Stuðlagil - East Side Parking (2 h stop + 「切勿下水」 = the hike down),
+  Katla = Troll.is meeting point in Vík (where the stored point already was; not booked yet).
+  Mývatn Nature Baths is now called 「Earth Lagoon Mývatn」 on Google; nav uses that.
+- Still without nav (need the user's real address): R3 COZY Studio (d05 stay; Google does not know it, point is
+  Egilsstaðir centre), Akureyri 公寓 (d06 stay; placeholder at Akureyri centre), Unit in Seltjarnarnes (d08 stay; no point),
+  Day Trip (d03; no place yet).
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
