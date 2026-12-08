@@ -415,9 +415,9 @@ Build order + status (update as each step lands):
      opened from the top-bar / sidebar avatar (`a.mylink`), phone 我的帳戶 link, desktop card in 成員與設定 aside.
      Saves are optimistic (`saveStyle`), reverted with a toast on error. e2e section 15 covers RPC + page.
   7. [x] full e2e on throwaway trips: ALL PASSED 2026-12-08 (sections 1–15, incl. receipt photos + 每人自選顏色; both temp
-     trips deleted by the test). Deployed = fast-forward of main to this commit.
-  Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done
-  (tfr_delete with its token from the session scratchpad, or SQL `delete from tfr.trips where id = '1fn0ibvz'`).
+     trips deleted by the test). Deployed 2026-12-08: main fast-forwarded to e2c7646; live site serves app.f368b540b0.js
+     (checked: home + 建立旅程 at 1280 / 390, no browser errors). PR #1 closed as merged by the fast-forward.
+  Dev throwaway trip `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」) used for screenshots: DELETED 2026-12-08 (tfr_delete).
 Same design canvas, three new pages (`mycolor`, `receipt`, `swipe`) plus one change on page 「全站・少字多彩」. Generator: session scratchpad (not committed);
 the artboards are in the artifact (`project/MyColor*.dc.html`, `project/Rcpt*.dc.html`, `project/FunItinD.dc.html`).
 Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `receipt`, `swipe`; the arrows are on page `fun`).
