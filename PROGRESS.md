@@ -404,7 +404,16 @@ Build order + status (update as each step lands):
        doc 備註, cal 日子. 純加行程 categories = 3×2 tiles (早餐 coffee, 午餐 fork, 晚餐 bowl, 休息 sofa, 購物 bag, 其他 box).
        Phone footer: 取消 ⅓ + 「＋ 加入行程」 ⅔. The create page's stepper class is `.cstep` (`.stepper` = the duration row).
   - Step 5 done: every page has the colour redesign.
-  6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
+  6. [x] A 每人自選顏色 (avatar colour + icon theme). Migration `20261212000000_tfr_member_style.sql` (applied to live DB):
+     `tfr.members.color` (one of 12 palette hexes, red left out = 須預約 / warnings) + `theme` jsonb
+     ({mode: fun|mono|custom, mono?, custom?: {section: hex}}), `public.tfr_member_style(token, color, theme)` (own row only,
+     view-only members allowed; anything outside the palette / unknown mode or section -> bad_data). `tfr_sync` returns
+     every member's `color` + the caller's own `theme`; `tfr.whois` (你是誰？) returns `color`.
+     Client: core `SWATCH` (name, colour, tint, dark), `setMemColors` / `colorOf` (chosen colour, else the old hash),
+     `applyTheme` writes `<style id="tfr-theme">` (mono = all section + category classes; custom = per section; cleared
+     outside a trip). Route `#/t/<id>/mycolor` (page 我的顏色: 頭像 swatches 全團看到 + 圖示 繽紛 / 單色 / 自訂, 還原預設);
+     opened from the top-bar / sidebar avatar (`a.mylink`), phone 我的帳戶 link, desktop card in 成員與設定 aside.
+     Saves are optimistic (`saveStyle`), reverted with a toast on error. e2e section 15 covers RPC + page.
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done
   (tfr_delete with its token from the session scratchpad, or SQL `delete from tfr.trips where id = '1fn0ibvz'`).

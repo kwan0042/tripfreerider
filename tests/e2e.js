@@ -408,6 +408,33 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await E.click('.modal .btn.danger'); await settle(E); await E.waitForTimeout(1500);
     ok(/not_found/.test(await rpcErr('tfr_file_get', { p_token: sB.token, p_id: rx.id })), 'deleting the expense deletes its photo');
 
+    /* 15. 每人自選顏色: the avatar colour is seen by everyone, the icon theme only by the member who chose it */
+    ok((await rpc('tfr_member_style', { p_token: sB.token, p_color: '#0F7C78', p_theme: { mode: 'mono', mono: '#6B4FA0' } })).ok, 'member saves an avatar colour and a 單色 icon theme');
+    {
+      const yB = await rpc('tfr_sync', { p_token: sB.token, p_since: 0 }), yE = await rpc('tfr_sync', { p_token: sE.token, p_since: 0 });
+      ok((yE.members.find(m => m.name === sB.name) || {}).color === '#0F7C78', 'other members see the chosen avatar colour');
+      ok(yB.theme && yB.theme.mode === 'mono' && yB.theme.mono === '#6B4FA0' && !yE.theme, 'icon theme is returned only to the member who chose it');
+      const gw = await rpc('tfr_gate', { p_trip: trip, p_pass: PASS });
+      ok((gw.members.find(m => m.name === sB.name) || {}).color === '#0F7C78', '「你是誰？」 list shows the chosen avatar colour');
+    }
+    ok(/bad_data/.test(await rpcErr('tfr_member_style', { p_token: sB.token, p_color: '#FF0000', p_theme: null })), 'colour outside the palette refused');
+    ok(/bad_data/.test(await rpcErr('tfr_member_style', { p_token: sB.token, p_color: '', p_theme: { mode: 'neon' } })), 'unknown theme mode refused');
+    ok(/bad_data/.test(await rpcErr('tfr_member_style', { p_token: sB.token, p_color: '', p_theme: { mode: 'custom', custom: { hacker: '#1D6FB0' } } })), 'unknown section in a custom theme refused');
+    ok((await rpc('tfr_member_style', { p_token: last.token, p_color: '#B4530A', p_theme: null })).ok, 'a view-only member can pick their own colour');
+    ok((await rpc('tfr_member_style', { p_token: sB.token, p_color: '', p_theme: null })).ok &&
+      !((await rpc('tfr_sync', { p_token: sB.token, p_since: 0 })).members.find(m => m.name === sB.name) || {}).color, 'empty colour returns to the automatic colour');
+    await E.goto(BASE + '#/t/' + trip + '/mycolor'); await settle(E);
+    await E.click('.swgrid[aria-label="頭像顏色"] .swb[aria-label="玫紅"]');
+    await E.click('.segbtn:has-text("單色")');
+    await E.waitForTimeout(1500);
+    {
+      const yE = await rpc('tfr_sync', { p_token: sE.token, p_since: 0 });
+      ok((yE.members.find(m => m.name === sE.name) || {}).color === '#B3306B' && yE.theme && yE.theme.mode === 'mono', '我的顏色 page saves the avatar colour and icon mode');
+      ok(await E.evaluate(() => /--c:/.test((document.getElementById('tfr-theme') || {}).textContent || '')), '單色 theme recolours the icons on this screen');
+    }
+    await E.click('.mcreset'); await E.waitForTimeout(1500);
+    ok(!(await rpc('tfr_sync', { p_token: sE.token, p_since: 0 })).theme && !await E.evaluate(() => ((document.getElementById('tfr-theme') || {}).textContent || '').trim()), '還原預設 clears the icon theme');
+
     ok(errsB.length === 0 && errsC.length === 0, 'no browser errors for 乙 / visitor' + (errsB.concat(errsC).length ? ' :: ' + errsB.concat(errsC).join(' | ') : ''));
   } catch (e) {
     ok(false, 'unexpected: ' + e.message);

@@ -907,7 +907,9 @@ PAGES.members = page => {
     readOnlyNote(),
     h('div', { class: 'split memsplit' },
       h('div', { class: 'main' }, membersCard, own ? ownerCard() : null, ed ? settingsCard() : tripSummary(), publicCard()),
-      h('aside', { class: 'aside' }, invite, myPinCard(), dangerCard()))
+      h('aside', { class: 'aside' }, invite, myPinCard(),
+        h('section', { class: 'card col mycc deskonly', style: 'order:3' }, cardHead('palette', 'members', '我的顏色'), colorBlocks()),
+        dangerCard()))
   ]);
 };
 function addMember(name) {
@@ -1003,7 +1005,9 @@ function myPinCard() {
   return h('section', { class: 'card col accc', style: 'order:3' }, cardHead('user', 'violet', '我的帳戶', ib), ib._tip,
     h('div', { class: 'row' }, avatar(T.me, 36), h('b', { class: 'grow ell' }, T.me),
       T.canEdit ? null : h('span', { class: 'tag c-gray' }, ic('eye', 12), '只可檢視'),
-      h('button', { type: 'button', class: 'btn', onclick: change }, ic('key', 16), '更改 PIN')));
+      h('button', { type: 'button', class: 'btn', onclick: change }, ic('key', 16), '更改 PIN')),
+    h('a', { class: 'mobonly mclink', href: '#/t/' + T.id + '/mycolor' }, tile('palette', 'members', 30), h('b', { class: 'grow' }, '我的顏色'),
+      h('span', { class: 'swdot', style: 'background:' + colorOf(T.me), 'aria-hidden': 'true' }), ic('chevr', 18)));
 }
 /* view-only members: the trip settings as icon rows */
 function tripSummary() {
@@ -1159,3 +1163,47 @@ function dangerCard() {
     h('button', { type: 'button', class: 'btn dzb', onclick: forget }, ic('device', 17), '從此裝置移除旅程'),
     T.isOwner ? h('button', { type: 'button', class: 'btn dzb danger', onclick: del }, ic('trash', 17), '刪除此旅程') : null);
 }
+
+/* ---------- 我的顏色: avatar colour (everyone sees it) + icon theme (only your screens) ---------- */
+async function saveStyle(color, theme) {
+  const m = T.members.find(x => x.name === T.me);
+  const old = { color: m ? m.color || null : null, theme: T.theme };
+  const put = (c, th) => { if (m) m.color = c; T.theme = th; setMemColors(T.members); applyTheme(th); T.persist(); App.render(); };
+  put(color, theme);
+  try { await rpc('tfr_member_style', { p_token: T.token, p_color: color || '', p_theme: theme }); }
+  catch (e) { put(old.color, old.theme); toast(errText(e), 'err'); }
+}
+const swatches = (cur, pick, label) => h('div', { class: 'swgrid', role: 'radiogroup', 'aria-label': label },
+  SWATCH.map(([n, c]) => h('button', { type: 'button', class: 'swb', role: 'radio', 'aria-checked': c === cur ? 'true' : 'false', 'aria-label': n, title: n, style: '--sw:' + c,
+    onclick: () => { if (c !== cur) pick(c); } }, c === cur ? ic('check', 20) : null)));
+/* [avatar block, icon block] */
+function colorBlocks() {
+  const m = T.members.find(x => x.name === T.me) || {};
+  const color = m.color || null, th = T.theme || null, mode = th ? th.mode : 'fun';
+  const avB = h('div', { class: 'col mcb' },
+    h('div', { class: 'row cardhead' }, avatar(T.me, 30), h('h2', null, '頭像'), h('span', { class: 'tag c-gray' }, ic('users', 12), '全團看到')),
+    swatches(color, c => saveStyle(c, th), '頭像顏色'));
+  const setMode = v => saveStyle(color, v === 'fun' ? null : v === 'mono' ? { mode: 'mono', mono: (th && th.mono) || (SWATCH.some(s => s[1] === colorOf(T.me)) ? colorOf(T.me) : '#1D6FB0') }
+    : { mode: 'custom', custom: (th && th.custom) || {} });
+  const seg = h('div', { class: 'seg2 seg3', role: 'group', 'aria-label': '圖示顏色' }, [['fun', '繽紛', 'sparkle'], ['mono', '單色', 'drop'], ['custom', '自訂', 'sliders']].map(([v, l, i]) =>
+    h('button', { type: 'button', class: 'segbtn', 'aria-pressed': mode === v ? 'true' : 'false', onclick: () => { if (mode !== v) setMode(v); } }, ic(i, 16), l)));
+  let body;
+  if (mode === 'mono') body = swatches(th.mono, c => saveStyle(color, { mode: 'mono', mono: c }), '圖示顏色');
+  else if (mode === 'custom') {
+    const cu = th.custom || {}, k = UI.mcSec = UI.mcSec || 'overview', name = (SECS9.find(x => x[0] === k) || [])[1];
+    body = [h('div', { class: 'secgrid', role: 'group', 'aria-label': '選擇分頁' }, SECS9.map(([s, l]) =>
+        h('button', { type: 'button', class: 'secb', 'aria-pressed': s === k ? 'true' : 'false', onclick: () => { UI.mcSec = s; App.render(); } }, tile(SECI[s], s, 30), h('span', null, l)))),
+      h('div', { class: 'divline' }),
+      swatches(cu[k] || SEC_DEF[k], c => saveStyle(color, { mode: 'custom', custom: Object.assign({}, cu, { [k]: c }) }), '「' + name + '」的顏色')];
+  } else body = h('div', { class: 'secprev', 'aria-hidden': 'true' }, SECS9.map(([s]) => tile(SECI[s], s, 34)));
+  const icB = h('div', { class: 'col mcb' },
+    h('div', { class: 'row cardhead' }, tile('sparkle', 'members', 30), h('h2', null, '圖示'), h('span', { class: 'tag c-gray' }, ic('user', 12), '只影響你')),
+    seg, body,
+    th ? h('button', { type: 'button', class: 'btn mcreset', onclick: () => saveStyle(color, null) }, ic('refresh', 16), '還原預設') : null);
+  return [avB, icB];
+}
+PAGES.mycolor = page => {
+  const [a, b] = colorBlocks();
+  add(page, [pageHead('我的顏色', '頭像顏色全團都會看到；圖示顏色只會改變你自己的畫面（日子顏色、紅色「須預約」及按鈕顏色不會改變）。'),
+    h('div', { class: 'mcpage' }, h('section', { class: 'card' }, a), h('section', { class: 'card' }, b))]);
+};

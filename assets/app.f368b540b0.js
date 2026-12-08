@@ -138,8 +138,8 @@ function ic(name, size = 18, sw) {
   const s = icon(IC[name] || IC.q, size); if (sw || IC_THICK[name]) s.setAttribute('stroke-width', sw || 3); return s;
 }
 /* one colour per section (CSS classes .c-<key> set --c graphic, --t tint, --x text on tint) */
-const SECI = { overview: 'home', itinerary: 'list', calendar: 'cal', map: 'map', checklist: 'checksq', packing: 'suitcase', budget: 'wallet', info: 'info', members: 'users', more: 'grid' };
-const SECC = { more: 'members' };
+const SECI = { mycolor: 'palette', overview: 'home', itinerary: 'list', calendar: 'cal', map: 'map', checklist: 'checksq', packing: 'suitcase', budget: 'wallet', info: 'info', members: 'users', more: 'grid' };
+const SECC = { more: 'members', mycolor: 'members' };
 const secOf = k => SECC[k] || k;
 /* one colour per day (day chips, calendar, map routes); no red / orange: those mean 須預約 / 住宿 */
 const DAYC = ['#1D6FB0', '#0F7C78', '#6B4FA0', '#B3306B', '#2F7D4F', '#4250A8', '#8A6200', '#0E6F8E', '#8A5A2B'];
@@ -298,7 +298,28 @@ const ccyOptions = sel => Object.keys(CCY).map(c => h('option', { value: c, sele
 
 /* ---------- people ---------- */
 const PAL = ['#1D6FB0', '#B4530A', '#2F7D4F', '#6B4FA0', '#A23B5B', '#0F766E', '#7A5C12', '#475569'];
-function colorOf(name) { let x = 0; for (const c of String(name || '')) x = (x * 31 + c.codePointAt(0)) >>> 0; return PAL[x % PAL.length]; }
+/* 每人自選顏色: the 12 avatar colours [name, colour, tint, text] (red is left out: it means 須預約 / warnings) */
+const SWATCH = [['藍', '#1D6FB0', '#E3F0FB', '#14507F'], ['湖藍', '#0E6F8E', '#DDF0F7', '#0A5A74'], ['青綠', '#0F7C78', '#DDF3F1', '#0B5F5C'],
+  ['綠', '#2F7D4F', '#E2F3E8', '#24613D'], ['橄欖綠', '#5E6E14', '#EDF2D9', '#4A5710'], ['金黃', '#9A6A00', '#FFF2CC', '#7A5600'],
+  ['橙', '#B4530A', '#FDEBD8', '#8A4B08'], ['啡', '#8A5A2B', '#F5EADF', '#6E4720'], ['玫紅', '#B3306B', '#FBE4EE', '#8F2456'],
+  ['紫', '#6B4FA0', '#EEE8F8', '#57408A'], ['靛藍', '#4250A8', '#E6E9F8', '#36438F'], ['灰', '#59646D', '#EEF0EC', '#3F4A52']];
+const MEMC = {};                                   // name -> the colour that member picked (open trip / 「你是誰？」)
+function setMemColors(list) { for (const k in MEMC) delete MEMC[k]; (list || []).forEach(m => { if (m.color) MEMC[m.name] = m.color; }); }
+function colorOf(name) { if (MEMC[name]) return MEMC[name]; let x = 0; for (const c of String(name || '')) x = (x * 31 + c.codePointAt(0)) >>> 0; return PAL[x % PAL.length]; }
+/* icon theme (only this member's screens): null = 繽紛; {mode:'mono', mono} = every section and category icon in one colour;
+   {mode:'custom', custom:{section: colour}}. Day colours, red, the synced green and the blue buttons never change. */
+const SECS9 = [['overview', '總覽'], ['itinerary', '行程'], ['calendar', '日曆'], ['map', '地圖'], ['checklist', '待辦'], ['packing', '行李'], ['budget', '預算'], ['info', '資訊'], ['members', '成員']];
+const SEC_DEF = { overview: '#1D6FB0', itinerary: '#0F7C78', calendar: '#6B4FA0', map: '#2F7D4F', checklist: '#B4530A', packing: '#B3306B', budget: '#9A6A00', info: '#0E6F8E', members: '#4250A8' };
+const CAT_CLS = ['blue', 'teal', 'violet', 'green', 'orange', 'rasp', 'amber', 'cyan', 'indigo'];
+function applyTheme(th) {
+  let el = document.getElementById('tfr-theme');
+  if (!el) { el = h('style', { id: 'tfr-theme' }); document.head.append(el); }
+  const rule = (ks, c) => { const s = SWATCH.find(x => x[1] === c); return s ? ks.map(k => '.c-' + k).join(',') + '{--c:' + s[1] + ';--t:' + s[2] + ';--x:' + s[3] + '}\n' : ''; };
+  let css = '';
+  if (th && th.mode === 'mono') css = rule(SECS9.map(x => x[0]).concat(CAT_CLS), th.mono || '#1D6FB0');
+  else if (th && th.mode === 'custom' && th.custom) css = SECS9.map(([k]) => th.custom[k] ? rule([k], th.custom[k]) : '').join('');
+  if (el.textContent !== css) el.textContent = css;
+}
 const ini = n => Array.from(String(n || '?'))[0].toUpperCase();
 const avatar = (n, size = 24) => h('span', { class: 'av', title: n, style: `width:${size}px;height:${size}px;font-size:${Math.round(size * .45)}px;background:${colorOf(n)}` }, ini(n));
 /* overlapping avatars (names for screen readers) */
@@ -377,7 +398,7 @@ const MY = {
 
 /* ---------- the open trip (store + sync) ---------- */
 const T = {
-  id: null, token: null, me: '', role: 'view', rev: 0, docs: {}, members: [], pub: null, owner: '', join: true, q: [],
+  id: null, token: null, me: '', role: 'view', rev: 0, docs: {}, members: [], pub: null, owner: '', join: true, q: [], theme: null,
   status: 'ok', syncedAt: 0, busy: false,
   get canEdit() { return this.role === 'edit'; },
   get isOwner() { return !!this.me && this.owner === this.me; },
@@ -386,11 +407,12 @@ const T = {
     if (!s) return false;
     if (this.id === id && this.token === s.token) return true;
     const c = LS.get('tfr.c.' + id, {});
-    Object.assign(this, { id, token: s.token, me: s.name, role: s.role, rev: c.rev || 0, docs: c.docs || {}, members: c.members || [], pub: c.pub || null, owner: c.owner || s.owner || '', join: c.join !== false, q: LS.get('tfr.q.' + id, []), status: 'ok', syncedAt: c.at || 0 });
+    Object.assign(this, { id, token: s.token, me: s.name, role: s.role, rev: c.rev || 0, docs: c.docs || {}, members: c.members || [], pub: c.pub || null, owner: c.owner || s.owner || '', join: c.join !== false, q: LS.get('tfr.q.' + id, []), status: 'ok', syncedAt: c.at || 0, theme: c.theme || null });
+    setMemColors(this.members);
     return true;
   },
   close() { this.id = null; this.token = null; },
-  persist() { LS.set('tfr.c.' + this.id, { rev: this.rev, docs: this.docs, members: this.members, pub: this.pub, owner: this.owner, join: this.join, at: this.syncedAt }); LS.set('tfr.q.' + this.id, this.q); },
+  persist() { LS.set('tfr.c.' + this.id, { rev: this.rev, docs: this.docs, members: this.members, pub: this.pub, owner: this.owner, join: this.join, at: this.syncedAt, theme: this.theme }); LS.set('tfr.q.' + this.id, this.q); },
   doc(c, i) { const x = this.docs[c + '/' + i]; return x && x.d ? x.d : null; },
   info(c, i) { return this.docs[c + '/' + i] || null; },          // {d, r, b (by), u (updated), p (pending)}
   all(c) {
@@ -480,8 +502,10 @@ const T = {
         this.docs[k] = { d: x.d, r: x.r, b: x.b, u: x.u };
         changed = true;
       }
-      if (JSON.stringify(r.members) !== JSON.stringify(this.members) || JSON.stringify(r.pub) !== JSON.stringify(this.pub) || r.role !== this.role || r.owner !== this.owner || r.join !== this.join) changed = true;
-      Object.assign(this, { rev: r.rev, members: r.members, pub: r.pub, owner: r.owner || '', join: r.join !== false, role: r.role, me: r.name, status: 'ok', syncedAt: Date.now() });
+      if (JSON.stringify(r.members) !== JSON.stringify(this.members) || JSON.stringify(r.pub) !== JSON.stringify(this.pub) || r.role !== this.role || r.owner !== this.owner || r.join !== this.join
+        || JSON.stringify(r.theme || null) !== JSON.stringify(this.theme || null)) changed = true;
+      Object.assign(this, { rev: r.rev, members: r.members, pub: r.pub, owner: r.owner || '', join: r.join !== false, role: r.role, me: r.name, status: 'ok', syncedAt: Date.now(), theme: r.theme || null });
+      setMemColors(this.members); applyTheme(this.theme);
       MY.setSession(id, { token: this.token, name: r.name, role: r.role, owner: r.owner });
       const m = this.meta();
       MY.put({ id, name: m.name, dest: m.dest, start: m.start, end: m.end, n: this.people().length, role: r.role });
@@ -520,10 +544,10 @@ const routeSig = pts => fnv(pts.map(p => Number(p[0]).toFixed(5) + ',' + Number(
 
 /* ---------- app: router + shell ---------- */
 const NAV = [['overview', 'itinerary', 'calendar', 'map'], ['checklist', 'packing', 'budget'], ['info', 'members']];
-const TITLES = { overview: '總覽', itinerary: '行程', calendar: '日曆', map: '地圖', checklist: '待辦', packing: '行李', budget: '預算', info: '資訊', members: '成員與設定', more: '更多' };
+const TITLES = { overview: '總覽', itinerary: '行程', calendar: '日曆', map: '地圖', checklist: '待辦', packing: '行李', budget: '預算', info: '資訊', members: '成員與設定', mycolor: '我的顏色', more: '更多' };
 /* phones: bottom tabs; 準備 and 更多 group the other pages */
 const TABS = [['overview', '總覽', ['overview']], ['itinerary', '行程', ['itinerary']], ['map', '地圖', ['map']],
-  ['checklist', '準備', ['checklist', 'packing', 'budget']], ['more', '更多', ['more', 'calendar', 'info', 'members']]];
+  ['checklist', '準備', ['checklist', 'packing', 'budget']], ['more', '更多', ['more', 'calendar', 'info', 'members', 'mycolor']]];
 
 const App = {
   route: { name: 'home', args: [] },
@@ -544,6 +568,7 @@ const App = {
     App.pending = false;
     if (r.trip) {
       if (!T.open(r.trip)) { App.go('#/j/' + r.trip); return; }
+      applyTheme(T.theme);
       document.title = TITLES[r.name] + '・' + T.meta().name + '・TripFreeRider';
       let main = $('#main');
       if (!main || root.dataset.shell !== T.id) {
@@ -570,11 +595,12 @@ const App = {
       if (['checklist', 'packing', 'budget'].includes(r.name)) page.append(h('nav', { class: 'seg prepseg', 'aria-label': '準備' },
         [['checklist', '待辦'], ['packing', '行李'], ['budget', '預算']].map(([k, l]) => h('a', { href: '#/t/' + T.id + '/' + k, class: 'c-' + k, role: 'tab', 'aria-selected': k === r.name ? 'true' : 'false' }, ic(SECI[k], 18), l))));
       if (['calendar', 'info', 'members'].includes(r.name)) page.append(h('a', { class: 'mobonly backlnk', href: '#/t/' + T.id + '/more' }, ic('chevl', 18), '更多'));
+      if (r.name === 'mycolor') page.append(h('a', { class: 'mobonly backlnk', href: '#/t/' + T.id + '/members' }, ic('chevl', 18), '成員與設定'));
       try { PAGES[r.name](page, r.args); } catch (e) { console.error(e); page.append(h('p', { class: 'err' }, '此頁未能顯示：' + e.message)); }
       window.scrollTo(0, keep);
       App.lastPage = r.name + r.trip;
     } else {
-      T.close();
+      T.close(); applyTheme(null); setMemColors([]);
       root.dataset.shell = '';
       root.textContent = '';
       const page = h('div', { class: 'page solo page-' + r.name });
@@ -598,7 +624,7 @@ const App = {
     const pack = T.all('pack').filter(t => !t.hidden && !t.done && (t.scope !== 'p' || t.owner === T.me)).length;
     const badges = { itinerary: T.days().length + ' 天', checklist: todos || '', packing: pack || '' };
     $('#topname').textContent = m.name;
-    const me = $('#topme'); if (me) { me.textContent = ''; me.append(h('span', { id: 'topsync', class: 'topsync', role: 'img' }), avatar(T.me, 32)); }
+    const me = $('#topme'); if (me) { me.textContent = ''; me.append(h('span', { id: 'topsync', class: 'topsync', role: 'img' }), h('a', { class: 'mylink', href: '#/t/' + T.id + '/mycolor', 'aria-label': '我的顏色', title: '我的顏色' }, avatar(T.me, 32))); }
     const tabs = $('#tabs');
     if (tabs) {
       tabs.textContent = '';
@@ -613,12 +639,12 @@ const App = {
         h('b', null, m.name),
         h('span', null, (D.valid(m.start) ? D.md(m.start) + ' – ' + D.md(m.end) : '') + '・' + T.people().length + ' 人')),
       NAV.map((items, gi) => [gi ? h('div', { class: 'navsep', role: 'separator' }) : null, h('div', { class: 'navsec' },
-        items.map(id => h('a', { href: '#/t/' + T.id + '/' + id, class: 'c-' + id, 'aria-current': r.name === id ? 'page' : null },
+        items.map(id => h('a', { href: '#/t/' + T.id + '/' + id, class: 'c-' + id, 'aria-current': r.name === id || (id === 'members' && r.name === 'mycolor') ? 'page' : null },
           tile(SECI[id], id, 30), h('span', { class: 'grow' }, TITLES[id]), h('span', { class: 'badge' }, badges[id] || ''))))]),
       h('div', { class: 'grow' }),
       h('div', { class: 'navfoot' },
         h('div', { id: 'syncst', class: 'syncst' }),
-        h('div', { class: 'row', style: 'gap:8px' }, avatar(T.me, 30), h('b', { class: 'grow ell' }, T.me),
+        h('div', { class: 'row', style: 'gap:8px' }, h('a', { class: 'mylink', href: '#/t/' + T.id + '/mycolor', 'aria-label': '我的顏色', title: '我的顏色' }, avatar(T.me, 30)), h('b', { class: 'grow ell' }, T.me),
           T.isOwner ? tagIc('crown', 'budget', '擁有人', 18) : !T.canEdit ? tagIc('eye', 'gray', '只可檢視', 18) : null,
           h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '登出', title: '登出', onclick: App.askLogout }, ic('logout', 18))))
     ]);
@@ -1095,6 +1121,7 @@ function whoCard(id, g) {
     if (x && x.message === 'bad_gate') { MY.dropGate(id); UI.who = null; toast(ERR.bad_gate, 'err'); App.render(); return; }
     err.textContent = errText(x);
   };
+  setMemColors(g.members);
   const trip = (MY.list().find(t => t.id === id) || {}).name || id;
   const tripLbl = h('div', { class: 'row wtrip' }, tile('mountain', coverOf(id), 30), h('b', { class: 'ell' }, trip));
   const back = label => h('button', { type: 'button', class: 'btn link wback', onclick: () => { st.view = 'list'; st.name = ''; App.render(); } }, ic('chevl', 16), label);
@@ -3476,7 +3503,9 @@ PAGES.members = page => {
     readOnlyNote(),
     h('div', { class: 'split memsplit' },
       h('div', { class: 'main' }, membersCard, own ? ownerCard() : null, ed ? settingsCard() : tripSummary(), publicCard()),
-      h('aside', { class: 'aside' }, invite, myPinCard(), dangerCard()))
+      h('aside', { class: 'aside' }, invite, myPinCard(),
+        h('section', { class: 'card col mycc deskonly', style: 'order:3' }, cardHead('palette', 'members', '我的顏色'), colorBlocks()),
+        dangerCard()))
   ]);
 };
 function addMember(name) {
@@ -3572,7 +3601,9 @@ function myPinCard() {
   return h('section', { class: 'card col accc', style: 'order:3' }, cardHead('user', 'violet', '我的帳戶', ib), ib._tip,
     h('div', { class: 'row' }, avatar(T.me, 36), h('b', { class: 'grow ell' }, T.me),
       T.canEdit ? null : h('span', { class: 'tag c-gray' }, ic('eye', 12), '只可檢視'),
-      h('button', { type: 'button', class: 'btn', onclick: change }, ic('key', 16), '更改 PIN')));
+      h('button', { type: 'button', class: 'btn', onclick: change }, ic('key', 16), '更改 PIN')),
+    h('a', { class: 'mobonly mclink', href: '#/t/' + T.id + '/mycolor' }, tile('palette', 'members', 30), h('b', { class: 'grow' }, '我的顏色'),
+      h('span', { class: 'swdot', style: 'background:' + colorOf(T.me), 'aria-hidden': 'true' }), ic('chevr', 18)));
 }
 /* view-only members: the trip settings as icon rows */
 function tripSummary() {
@@ -3728,6 +3759,50 @@ function dangerCard() {
     h('button', { type: 'button', class: 'btn dzb', onclick: forget }, ic('device', 17), '從此裝置移除旅程'),
     T.isOwner ? h('button', { type: 'button', class: 'btn dzb danger', onclick: del }, ic('trash', 17), '刪除此旅程') : null);
 }
+
+/* ---------- 我的顏色: avatar colour (everyone sees it) + icon theme (only your screens) ---------- */
+async function saveStyle(color, theme) {
+  const m = T.members.find(x => x.name === T.me);
+  const old = { color: m ? m.color || null : null, theme: T.theme };
+  const put = (c, th) => { if (m) m.color = c; T.theme = th; setMemColors(T.members); applyTheme(th); T.persist(); App.render(); };
+  put(color, theme);
+  try { await rpc('tfr_member_style', { p_token: T.token, p_color: color || '', p_theme: theme }); }
+  catch (e) { put(old.color, old.theme); toast(errText(e), 'err'); }
+}
+const swatches = (cur, pick, label) => h('div', { class: 'swgrid', role: 'radiogroup', 'aria-label': label },
+  SWATCH.map(([n, c]) => h('button', { type: 'button', class: 'swb', role: 'radio', 'aria-checked': c === cur ? 'true' : 'false', 'aria-label': n, title: n, style: '--sw:' + c,
+    onclick: () => { if (c !== cur) pick(c); } }, c === cur ? ic('check', 20) : null)));
+/* [avatar block, icon block] */
+function colorBlocks() {
+  const m = T.members.find(x => x.name === T.me) || {};
+  const color = m.color || null, th = T.theme || null, mode = th ? th.mode : 'fun';
+  const avB = h('div', { class: 'col mcb' },
+    h('div', { class: 'row cardhead' }, avatar(T.me, 30), h('h2', null, '頭像'), h('span', { class: 'tag c-gray' }, ic('users', 12), '全團看到')),
+    swatches(color, c => saveStyle(c, th), '頭像顏色'));
+  const setMode = v => saveStyle(color, v === 'fun' ? null : v === 'mono' ? { mode: 'mono', mono: (th && th.mono) || (SWATCH.some(s => s[1] === colorOf(T.me)) ? colorOf(T.me) : '#1D6FB0') }
+    : { mode: 'custom', custom: (th && th.custom) || {} });
+  const seg = h('div', { class: 'seg2 seg3', role: 'group', 'aria-label': '圖示顏色' }, [['fun', '繽紛', 'sparkle'], ['mono', '單色', 'drop'], ['custom', '自訂', 'sliders']].map(([v, l, i]) =>
+    h('button', { type: 'button', class: 'segbtn', 'aria-pressed': mode === v ? 'true' : 'false', onclick: () => { if (mode !== v) setMode(v); } }, ic(i, 16), l)));
+  let body;
+  if (mode === 'mono') body = swatches(th.mono, c => saveStyle(color, { mode: 'mono', mono: c }), '圖示顏色');
+  else if (mode === 'custom') {
+    const cu = th.custom || {}, k = UI.mcSec = UI.mcSec || 'overview', name = (SECS9.find(x => x[0] === k) || [])[1];
+    body = [h('div', { class: 'secgrid', role: 'group', 'aria-label': '選擇分頁' }, SECS9.map(([s, l]) =>
+        h('button', { type: 'button', class: 'secb', 'aria-pressed': s === k ? 'true' : 'false', onclick: () => { UI.mcSec = s; App.render(); } }, tile(SECI[s], s, 30), h('span', null, l)))),
+      h('div', { class: 'divline' }),
+      swatches(cu[k] || SEC_DEF[k], c => saveStyle(color, { mode: 'custom', custom: Object.assign({}, cu, { [k]: c }) }), '「' + name + '」的顏色')];
+  } else body = h('div', { class: 'secprev', 'aria-hidden': 'true' }, SECS9.map(([s]) => tile(SECI[s], s, 34)));
+  const icB = h('div', { class: 'col mcb' },
+    h('div', { class: 'row cardhead' }, tile('sparkle', 'members', 30), h('h2', null, '圖示'), h('span', { class: 'tag c-gray' }, ic('user', 12), '只影響你')),
+    seg, body,
+    th ? h('button', { type: 'button', class: 'btn mcreset', onclick: () => saveStyle(color, null) }, ic('refresh', 16), '還原預設') : null);
+  return [avB, icB];
+}
+PAGES.mycolor = page => {
+  const [a, b] = colorBlocks();
+  add(page, [pageHead('我的顏色', '頭像顏色全團都會看到；圖示顏色只會改變你自己的畫面（日子顏色、紅色「須預約」及按鈕顏色不會改變）。'),
+    h('div', { class: 'mcpage' }, h('section', { class: 'card' }, a), h('section', { class: 'card' }, b))]);
+};
 
 window.TFR = { T, App, MB, FX, D, LS, MY, rpc, routeSig, dayPoints };
 })();

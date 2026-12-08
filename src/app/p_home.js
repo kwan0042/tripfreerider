@@ -121,6 +121,7 @@ function whoCard(id, g) {
     if (x && x.message === 'bad_gate') { MY.dropGate(id); UI.who = null; toast(ERR.bad_gate, 'err'); App.render(); return; }
     err.textContent = errText(x);
   };
+  setMemColors(g.members);
   const trip = (MY.list().find(t => t.id === id) || {}).name || id;
   const tripLbl = h('div', { class: 'row wtrip' }, tile('mountain', coverOf(id), 30), h('b', { class: 'ell' }, trip));
   const back = label => h('button', { type: 'button', class: 'btn link wback', onclick: () => { st.view = 'list'; st.name = ''; App.render(); } }, ic('chevl', 16), label);

@@ -398,3 +398,28 @@ input.swi:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
   .memsplit > .main, .memsplit > .aside { display: contents; }
   .sgrid { grid-template-columns: 1fr; }
 }
+
+/* ---------- 我的顏色 ---------- */
+.mylink { display: inline-flex; border-radius: 50%; text-decoration: none; }
+.mylink:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+.mcpage { display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
+.mcb { gap: 12px; }
+.mcb > .cardhead { margin-bottom: 0; }
+.mycc { gap: 12px; }
+.mycc > .mcb + .mcb { border-top: 1px solid var(--soft); padding-top: 12px; }
+.swgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 8px; justify-items: center; }
+.swb { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--sw); color: #fff; cursor: pointer; }
+.swb[aria-checked=true] { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--sw); }
+.swb:focus-visible { outline: 2px solid var(--ink); outline-offset: 5px; }
+.seg3 { grid-template-columns: repeat(3, 1fr); }
+.secprev { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; max-width: 400px; }
+.secprev .tile { width: 100% !important; height: auto !important; aspect-ratio: 1; }
+.secgrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.secb { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.secb[aria-pressed=true] { border: 2px solid var(--c, var(--pri)); padding: 7px 1px; }
+.secb[aria-pressed=true] { border-color: var(--pur); }
+.divline { height: 1px; background: var(--soft); }
+.mcreset { align-self: flex-start; gap: 6px; }
+.mclink { display: flex; align-items: center; gap: 10px; min-height: 48px; padding-top: 8px; border-top: 1px solid var(--soft); color: var(--ink); text-decoration: none; }
+.swdot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+.mycc .swb { width: 36px; height: 36px; }
