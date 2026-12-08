@@ -3231,14 +3231,29 @@ function editBudget() {
 
 /* ======================= 資訊 ======================= */
 const INFO_CATS = ['預約確認', '交通', '住宿', '實用資訊', '文件', '緊急聯絡'];
+/* icon, colour and short chip name per category */
+const INFO_CI = { '預約確認': ['ticket', 'violet', '預約'], '交通': ['car', 'teal', '交通'], '住宿': ['bed', 'orange', '住宿'], '實用資訊': ['bulb', 'amber', '實用'], '文件': ['doc', 'indigo', '文件'], '緊急聯絡': ['phone', 'red', '緊急'] };
+const infoCi = c => INFO_CI[c] || ['info', 'gray', c || '其他'];
+/* emergency numbers by destination (first = the 撥打 button); unknown countries fall back to 112 */
+const SOS_NUM = {
+  US: [['911', '緊急電話']], CA: [['911', '緊急電話']], MX: [['911', '緊急電話']],
+  JP: [['119', '救護車・消防'], ['110', '警察']], TW: [['119', '救護車・消防'], ['110', '警察']], KR: [['119', '救護車・消防'], ['112', '警察']],
+  CN: [['120', '救護車'], ['110', '警察'], ['119', '消防']], HK: [['999', '緊急電話']], MO: [['999', '緊急電話']],
+  AU: [['000', '緊急電話']], NZ: [['111', '緊急電話']], SG: [['995', '救護車・消防'], ['999', '警察']], MY: [['999', '緊急電話']], TH: [['1669', '救護車'], ['191', '警察']]
+};
 const safeUrl = u => { u = String(u || '').trim(); if (!u) return ''; if (/^www\./i.test(u)) u = 'https://' + u; return /^https?:\/\/[^\s]+$/i.test(u) ? u : null; };
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
+/* an input with a leading icon (the placeholder names it; aria-label for screen readers) */
+const icoIn = (name, el) => h('label', { class: 'icoin' + (el.tagName === 'TEXTAREA' ? ' ta' : '') }, ic(name, 18), el);
 function infoFields(x) {
   x = x || {};
-  const c = sel(INFO_CATS, x.cat || INFO_CATS[0], { 'aria-label': '分類' });
-  const t = h('input', { class: 'in', value: x.title || '', maxlength: 100 });
-  const b = h('textarea', { class: 'in', rows: 4, maxlength: 4000 }, x.body || '');
-  const u = h('input', { class: 'in', type: 'text', inputmode: 'url', autocomplete: 'off', value: x.url || '', maxlength: 500, placeholder: 'https://' });
+  const c = h('select', { class: 'in', 'aria-label': '分類' }, INFO_CATS.map(k => h('option', { value: k, selected: k === (x.cat || INFO_CATS[0]) }, k)));
+  const cIc = h('span', { class: 'cic' });
+  const drawC = () => { const k = infoCi(c.value); cIc.className = 'cic c-' + k[1]; cIc.replaceChildren(ic(k[0], 18)); };
+  c.addEventListener('change', drawC); drawC();
+  const t = h('input', { class: 'in', value: x.title || '', maxlength: 100, placeholder: '標題', 'aria-label': '標題' });
+  const b = h('textarea', { class: 'in', rows: 4, maxlength: 4000, placeholder: '內容', 'aria-label': '內容' }, x.body || '');
+  const u = h('input', { class: 'in', type: 'text', inputmode: 'url', autocomplete: 'off', value: x.url || '', maxlength: 500, placeholder: '連結（例如雲端硬碟的確認書）', 'aria-label': '連結（選填）' });
   const err = h('p', { class: 'err small', role: 'alert' });
   const read = () => {
     err.textContent = '';
@@ -3247,25 +3262,32 @@ function infoFields(x) {
     if (url === null) { err.textContent = '連結需以 http:// 或 https:// 開頭。'; u.focus(); return null; }
     return { cat: c.value, title: t.value.trim(), body: b.value.trim(), url, pin: !!x.pin };
   };
-  return { els: [field('分類', c), field('標題', t), field('內容', b), field('連結（選填，例如雲端硬碟上的確認書）', u), err], read, reset: () => { t.value = ''; b.value = ''; u.value = ''; } };
+  return { els: [h('label', { class: 'icoin sel' }, cIc, c), icoIn('tag', t), icoIn('doc', b), icoIn('link', u),
+    h('p', { class: 'row nosecret' }, ic('lock', 15), '勿存密碼或證件號碼'), err], read, reset: () => { t.value = ''; b.value = ''; u.value = ''; } };
+}
+function addInfoSheet() {
+  const F = infoFields(null);
+  modal('新增資訊', h('div', { class: 'col' }, F.els), [{ label: '取消' }, { label: '儲存', cls: 'pri', fn: () => { const d = F.read(); if (!d) return false; T.set('info', uid(), d); toast('已儲存'); } }]);
 }
 PAGES.info = page => {
   const st = UI.info = UI.info || { cat: '全部', q: '' };
   const all = T.all('info').sort((a, b) => (!!b.pin - !!a.pin) || String(b._at || '').localeCompare(String(a._at || '')));
-  const grid = h('section', { class: 'grid infogrid', style: '--min:260px' });
+  const grid = h('section', { class: 'infogrid' });
   const card = x => {
-    const can = T.canEdit;
+    const can = T.canEdit, k = infoCi(x.cat);
     const url = safeUrl(x.url);
-    const menu = can ? h('details', { class: 'menu' }, h('summary', { 'aria-label': '更多操作', title: '更多操作' }, '⋯'),
+    const menu = can ? h('details', { class: 'menu' }, h('summary', { 'aria-label': '更多操作', title: '更多操作' }, ic('more', 18)),
       h('div', { class: 'menu-pop' },
-        h('button', { type: 'button', onclick: () => T.update('info', x.id, { pin: !x.pin }) }, x.pin ? '取消置頂' : '置頂'),
-        h('button', { type: 'button', class: 'err', onclick: () => confirmBox('刪除資訊', '刪除「' + x.title + '」？', '刪除', () => { T.del('info', x.id); toast('已刪除'); }, true) }, '刪除'))) : null;
+        h('button', { type: 'button', onclick: () => T.update('info', x.id, { pin: !x.pin }) }, ic('pinned', 16), x.pin ? '取消置頂' : '置頂'),
+        h('button', { type: 'button', class: 'err', onclick: () => confirmBox('刪除資訊', '刪除「' + x.title + '」？', '刪除', () => { T.del('info', x.id); toast('已刪除'); }, true) }, ic('trash', 16), '刪除'))) : null;
     return h('article', { class: 'card icard' + (x.pin ? ' pinned' : '') },
-      h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'pill' + (x.cat === '緊急聯絡' ? ' p' : '') }, x.cat || '其他'), x.pin ? h('span', { class: 'tiny b', style: 'color:var(--pri2)' }, '已置頂') : null, h('span', { class: 'grow' }), can ? penBtn('修改「' + x.title + '」', () => editInfo(x)) : null, menu),
-      h('h2', null, x.title),
-      x.body ? h('p', { class: 'ibody small' }, x.body) : null,
-      url ? h('a', { class: 'ilink small', href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1', 14), h('span', { class: 'ell' }, hostOf(url))) : null,
-      h('div', { class: 'tiny muted iby' }, (x._by || '') + (x._at ? '・' + agoIso(x._at) : '')));
+      tile(k[0], k[1], 36, x.cat || '其他'),
+      h('div', { class: 'grow ibx' },
+        h('h2', null, x.title, x.pin ? h('span', { class: 'pinic', role: 'img', 'aria-label': '已置頂', title: '已置頂' }, ic('pinned', 15)) : null),
+        x.body ? h('p', { class: 'ibody' }, x.body) : null,
+        url ? h('a', { class: 'ilink', href: url, target: '_blank', rel: 'noopener noreferrer', title: hostOf(url) }, ic('link', 15), '開啟連結', h('span', { class: 'sr' }, '（' + hostOf(url) + '）')) : null,
+        h('div', { class: 'row iby' }, x._by ? avatar(x._by, 20) : null, h('span', null, x._at ? agoIso(x._at) : ''), x._by ? h('span', { class: 'sr' }, '由 ' + x._by + ' 加入') : null)),
+      can ? h('div', { class: 'row iact' }, penBtn('修改「' + x.title + '」', () => editInfo(x)), menu) : null);
   };
   const draw = () => {
     const q = st.q.trim().toLowerCase();
@@ -3274,34 +3296,43 @@ PAGES.info = page => {
     add(grid, [rows.length ? rows.map(card) : h('p', { class: 'empty' }, all.length ? '沒有符合的資訊。' : '未有資訊。可加入預約確認、航班、住宿地址及緊急聯絡等資料。')]);
   };
   draw();
-  const chips = h('div', { class: 'chips', role: 'tablist', 'aria-label': '分類' }, ['全部'].concat(INFO_CATS).map(c => h('button', {
-    type: 'button', class: 'chip', role: 'tab', 'aria-selected': st.cat === c ? 'true' : 'false', onclick: () => { st.cat = c; App.render(); }
-  }, c)));
-  const search = h('label', { class: 'search' }, icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', 14), h('span', { class: 'sr' }, '搜尋資訊'),
-    h('input', { type: 'search', placeholder: '搜尋資訊', value: st.q, oninput: e => { st.q = e.target.value; draw(); } }));
+  const chips = hscroll(h('div', { class: 'chips ichips', role: 'tablist', 'aria-label': '分類' }, ['全部'].concat(INFO_CATS).map(c => {
+    const k = infoCi(c), lab = c === '全部' ? null : c;
+    return h('button', { type: 'button', class: 'chip ftab', role: 'tab', 'aria-selected': st.cat === c ? 'true' : 'false', 'aria-label': lab, title: lab, onclick: () => { st.cat = c; App.render(); } },
+      c === '全部' ? null : h('span', { class: 'tagic c-' + k[1] }, ic(k[0], 16)), c === '全部' ? '全部' : k[2]);
+  })), '分類');
+  const sIn = h('input', { type: 'search', placeholder: '搜尋', 'aria-label': '搜尋資訊', value: st.q, oninput: e => { st.q = e.target.value; draw(); } });
+  const search = h('label', { class: 'search' + (st.open || st.q ? ' open' : '') }, ic('search', 17), sIn);
+  const sBtn = h('button', { type: 'button', class: 'btn icon big mobonly sbtn', 'aria-label': '搜尋資訊', title: '搜尋資訊', 'aria-expanded': st.open || st.q ? 'true' : 'false',
+    onclick: () => { st.open = !st.open; if (!st.open) st.q = ''; App.render(); if (st.open) setTimeout(() => { const i = $('.search input'); if (i) i.focus(); }, 0); } }, ic(st.open || st.q ? 'x' : 'search', 19));
   let form = null;
   if (T.canEdit) {
     const F = infoFields(null);
-    form = h('form', { class: 'card col', onsubmit: e => {
+    form = h('form', { class: 'card col deskonly iform', onsubmit: e => {
       e.preventDefault();
       const d = F.read(); if (!d) return;
       T.set('info', uid(), d); F.reset(); toast('已儲存');
-    } }, h('h2', null, '新增資訊'), F.els, h('p', { class: 'tiny muted' }, '不設檔案上載；文件請放在雲端硬碟並貼上連結。請勿在此儲存護照號碼、密碼等敏感資料。'),
-      h('div', { class: 'row end' }, h('button', { type: 'submit', class: 'btn pri' }, '儲存')));
+    } }, h('div', { class: 'row', style: 'gap:10px' }, tile('plus', 'info', 32), h('h2', null, '新增資訊')), F.els,
+      h('div', { class: 'row end' }, h('button', { type: 'submit', class: 'btn pri big' }, '儲存')));
   }
-  const sos = all.filter(x => x.cat === '緊急聯絡');
+  /* SOS: the destination's emergency number(s) with a call button; 緊急聯絡 items stay in the list */
+  const nums = SOS_NUM[tripCountry(T.meta())] || [['112', '緊急電話']];
+  const sos = h('div', { class: 'card sosc' },
+    h('span', { class: 'tile c-red solid', style: 'width:44px;height:44px;border-radius:14px' }, ic('phone', 22)),
+    h('div', { class: 'grow', style: 'min-width:0' }, h('div', { class: 'row', style: 'gap:8px;align-items:baseline' }, h('b', { class: 'sosn' }, nums[0][0]), h('span', { class: 'sosl' }, nums[0][1])),
+      nums.length > 1 ? h('div', { class: 'row sosx' }, nums.slice(1).map(n => h('a', { href: 'tel:' + n[0] }, n[1] + ' ' + n[0]))) : null),
+    h('a', { class: 'btn big sosbtn', href: 'tel:' + nums[0][0], 'aria-label': '撥打 ' + nums[0][0] + '（' + nums[0][1] + '）' }, ic('phone', 17), '撥打'));
   add(page, [
-    pageHead('資訊', '預約確認、交通、緊急聯絡等資料集中於此，所有成員可查看及新增，離線時亦可閱讀。', search),
+    pageHead('資訊', '預約確認、交通、緊急聯絡等資料集中於此，所有成員可查看及新增，離線時亦可閱讀。不設檔案上載；文件請放在雲端硬碟並貼上連結。', search, sBtn),
     readOnlyNote(),
+    h('div', { class: 'mobonly', style: 'flex-direction:column' }, sos),
     chips,
     h('div', { class: 'split' },
       h('div', { class: 'main' }, grid),
-      h('aside', { class: 'aside' }, form,
-        h('div', { class: 'card warn' }, h('h2', null, '緊急電話'),
-          sos.length ? h('ul', { class: 'sos small' }, sos.map(x => h('li', null, h('b', null, x.title), x.body ? h('span', { class: 'ibody', style: 'display:block' }, x.body.split('\n')[0]) : null)))
-            : h('p', { class: 'small', style: 'margin-top:4px' }, '歐洲及多數國家的緊急電話為 ', h('b', null, '112'), '；請在此加入當地緊急電話及領事館資料（分類選「緊急聯絡」）。')),
-        T.canEdit ? null : h('p', { class: 'tiny muted' }, '請勿在此儲存護照號碼、密碼等敏感資料。')))
+      h('aside', { class: 'aside' }, h('div', { class: 'deskonly', style: 'display:flex;flex-direction:column' }, sos.cloneNode(true)), form,
+        T.canEdit ? null : h('p', { class: 'row nosecret' }, ic('lock', 15), '請勿在此儲存護照號碼、密碼等敏感資料。')))
   ]);
+  if (T.canEdit) page.append(h('button', { type: 'button', class: 'fab noprint', 'aria-label': '新增資訊', title: '新增資訊', onclick: addInfoSheet }, ic('plus', 24)));
 };
 function editInfo(x) {
   const F = infoFields(x);

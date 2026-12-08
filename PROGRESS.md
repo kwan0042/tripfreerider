@@ -372,6 +372,13 @@ Build order + status (update as each step lands):
        thumbnail `.rcmini`, pen on desktop only) — fixes the phone sideways scroll; 結算 transfers wrap as 2 lines on phones.
        Expense sheet: 類別 = 4-column grid of coloured icon buttons + 「新類別」; 分攤 = 全團平分 / 個人 toggle.
        e2e: the receipt test edits via `li.exprow:has-text(...)`.
+     - 5i. [x] 資訊: SOS card (solid red phone tile, big number, label, 「撥打」 tel: link) above the chips on phones and on
+       top of the aside on desktop; the number follows the trip's country (`SOS_NUM`: 911 US/CA/MX, 119+110 JP/TW, 119+112
+       KR, 120/110/119 CN, 999 HK/MO/MY, 000 AU, 111 NZ, 995+999 SG, 1669+191 TH; everything else 112). Category chips with
+       icons (short names; aria-label = full category); cards = category tile + title (+ pin icon) + body + 「開啟連結」 +
+       avatar · time, pen + ⋯ (置頂 / 刪除 with icons). Add form fields have leading icons (category icon follows the
+       select), red lock line 「勿存密碼或證件號碼」; desktop keeps the form in the aside, phones get a round ＋ (sheet).
+       Phone search = icon button that opens the field. Fixed: the chip strip must scroll (it widened the phone page).
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done
