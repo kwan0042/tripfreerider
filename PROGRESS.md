@@ -362,6 +362,16 @@ Build order + status (update as each step lands):
        cards (icon tile + colour per category: 證件及金錢 idcard amber, 衣物 shirt rasp, 電子產品 plug indigo, 盥洗及個人
        drop cyan, 藥物 pill red, 其他 box gray, custom = tag gray). 其他成員 card = avatar + lock + ring (same as 待辦).
        `avStack` moved to core.js; old othersCard / tplCard removed. Full e2e passed after 5f (108 checks).
+     - 5h. [x] 預算 (title now 預算): the 5 currency buttons → one picker (swap icon + code + chevron, native select laid
+       over it; disabled options when no rate); 新增支出 button with + (phone shows 「＋ 支出」); rate bar = swap icon + pairs
+       + ⓘ (source / date / how conversion works) + refresh icon when stale; 4 stat cards with tiles (target 總預算 + pen,
+       ring % 已支出, pie 剩餘 green / red, users 每人); 類別 card: tile + amount (/ budget) + bar in the category colour
+       (red when over; categories: 住宿 bed orange, 交通 car teal, 租車及油費 fuel teal, 餐飲 fork rasp, 活動及門票 ticket
+       violet, 購物 bag indigo, 其他 box gray, custom tag gray); 明細 / 結算 tabs with icons; the expense TABLE is now rows
+       (`li.exprow`: category tile, item = edit button, date + payer avatar + split icon, amount + original, receipt
+       thumbnail `.rcmini`, pen on desktop only) — fixes the phone sideways scroll; 結算 transfers wrap as 2 lines on phones.
+       Expense sheet: 類別 = 4-column grid of coloured icon buttons + 「新類別」; 分攤 = 全團平分 / 個人 toggle.
+       e2e: the receipt test edits via `li.exprow:has-text(...)`.
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done

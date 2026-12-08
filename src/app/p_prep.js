@@ -380,6 +380,9 @@ function settleCalc(exps, people) {
   return { names, paid, net, share, total, transfers: out };
 }
 
+/* one icon + colour per expense category (custom categories get a tag icon) */
+const EXP_CI = { '住宿': ['bed', 'orange'], '交通': ['car', 'teal'], '租車及油費': ['fuel', 'teal'], '餐飲': ['fork', 'rasp'], '活動及門票': ['ticket', 'violet'], '購物': ['bag', 'indigo'], '其他': ['box', 'gray'], '結算': ['swap', 'gray'] };
+const expCi = c => EXP_CI[c] || ['tag', 'gray'];
 PAGES.budget = page => {
   const st = UI.budget = UI.budget || { tab: 'l', more: false };
   const m = T.meta(), cur = m.cur || 'HKD', people = T.people(), n = Math.max(1, people.length);
@@ -390,72 +393,78 @@ PAGES.budget = page => {
   const f = (v, exact) => money(v * dr, dc, exact);
   const used = Array.from(new Set(exps.map(e => e.ccy).filter(c => c && CCY[c])));
 
-  /* display currency */
-  const chips = Array.from(new Set([cur, 'HKD', 'CAD', 'ISK', 'EUR', 'USD'].concat(used)));
-  const dsel = h('div', { class: 'seg ccyseg', role: 'group', 'aria-label': '顯示貨幣' }, chips.map(c => h('button', {
-    type: 'button', 'aria-pressed': c === dc ? 'true' : 'false', title: CCY[c] ? CCY[c][0] + ' ' + c : c, disabled: c !== cur && !FX.rate(fx, cur, c),
-    onclick: () => { LS.set('tfr.dccy.' + T.id, c); App.render(); }
-  }, CCY[c] ? CCY[c][0] : c)));
+  /* display currency: one picker (native select laid over a compact button) */
+  const opts = Array.from(new Set([cur, 'CAD', 'HKD', 'ISK', 'EUR', 'USD'].concat(used))).filter(c => CCY[c]);
+  const csel = h('select', { 'aria-label': '顯示貨幣', title: '顯示貨幣', onchange: e => { LS.set('tfr.dccy.' + T.id, e.target.value); App.render(); } },
+    opts.map(c => h('option', { value: c, selected: c === dc, disabled: c !== cur && !FX.rate(fx, cur, c) }, c + ' ' + CCY[c][0] + (c === cur ? '（結算貨幣）' : ''))));
+  const dsel = h('span', { class: 'ccypick' }, h('span', { class: 'btn big ccyface', 'aria-hidden': 'true' }, ic('swap', 17), h('b', null, dc), ic('chevd', 15)), csel);
 
   /* today's rates */
   const rel = Array.from(new Set([cur].concat(used, ['CAD', 'EUR']))).filter(c => c !== dc).slice(0, 4);
   const pairs = rel.map(c => { const r = FX.rate(fx, c, dc); if (!r) return null; return r >= 0.1 ? sym(c) + '1 = ' + sym(dc) + rateTxt(r) : sym(dc) + '1 = ' + sym(c) + rateTxt(1 / r); }).filter(Boolean);
+  const fxInfo = fx ? infoBtn('今日匯率・來源：' + fx.src + '・' + fx.date + (fx.stale ? '・未能更新，使用上次取得的匯率' : '・每日更新一次') + '。支出以原幣記錄，按當日匯率換算為結算貨幣（' + CCY[cur][0] + ' ' + cur + '）；每位成員可選擇自己的顯示貨幣。', '匯率說明') : null;
   const rateBar = h('div', { class: 'card ratebar' },
-    icon('M4 7h13l-3-3M20 17H7l3 3'), h('b', null, '今日匯率'),
-    fx ? pairs.map((p, i) => [i ? h('span', { class: 'sepbar', 'aria-hidden': 'true' }, '|') : null, h('span', { class: 'nowrap' }, p)]) : h('span', { class: 'err' }, '未能取得匯率（可能已離線），金額暫以結算貨幣 ' + cur + ' 顯示。'),
+    h('span', { class: 'tagic c-budget', role: 'img', 'aria-label': '今日匯率', title: '今日匯率' }, ic('swap', 18)),
+    fx ? pairs.map((p, i) => h('span', { class: 'nowrap' + (i ? '' : ' b') }, p)) : h('span', { class: 'err' }, '未能取得匯率（可能已離線），金額暫以結算貨幣 ' + cur + ' 顯示。'),
+    fx && fx.stale ? h('span', { class: 'tagic c-red', role: 'img', 'aria-label': '匯率未能更新', title: '匯率未能更新' }, ic('alert', 16)) : null,
     h('span', { class: 'grow' }),
-    fx ? h('span', { class: 'muted' + (fx.stale ? ' stale' : '') }, '來源：' + fx.src + '・' + fx.date + (fx.stale ? '・未能更新，使用上次取得的匯率' : '・每日更新一次')) : null,
-    (!fx || fx.stale) ? h('button', { type: 'button', class: 'btn link sm', onclick: () => { FXS.req = false; App.render(); } }, '重試') : null);
+    (!fx || fx.stale) ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '重新取得匯率', title: '重新取得匯率', onclick: () => { FXS.req = false; App.render(); } }, ic('refresh', 17)) : null,
+    fxInfo, fxInfo ? fxInfo._tip : null);
 
   /* totals */
   const bud = m.budget || {}, total = Number(bud.total) || 0;
   const shared = exps.filter(e => splitOf(e) === 'all'), personal = exps.filter(e => splitOf(e) === 'self');
   const spent = shared.reduce((a, e) => a + baseOf(e), 0), pers = personal.reduce((a, e) => a + baseOf(e), 0);
   const left = total - spent;
-  const stat = (k, v, s, cls, act) => h('div', { class: 'card stat' }, h('div', { class: 'row between' }, h('span', { class: 'k' }, k), act || null), h('span', { class: 'v' + (cls ? ' ' + cls : '') }, v), s ? h('span', { class: 's' }, s) : null);
-  const editB = T.canEdit ? penBtn('修改總預算', editBudget) : null;
-  const stats = h('div', { class: 'grid stats', style: '--min:160px' },
-    stat('總預算', total ? f(total) : '未設定', total ? '以' + CCY[cur][0] + '計算' : (T.canEdit ? '按 ✎ 設定總預算' : ''), '', editB),
-    stat('已支出', f(spent), (total ? '佔預算 ' + pct(spent, total) + '%' : '全團支出') + (pers ? '・另有個人支出 ' + f(pers) : '')),
-    stat('剩餘', total ? f(left) : '—', total && left < 0 ? '已超出預算' : '', total ? (left < 0 ? 'neg' : 'pos') : ''),
-    stat('每人平均', f(spent / n), n + ' 人平分全團支出'));
+  const stat = (lead, v, k, cls, act, note) => h('div', { class: 'card stat' }, lead, h('div', { class: 'sv' }, h('span', { class: 'v' + (cls ? ' ' + cls : '') }, v), h('span', { class: 'k' }, k), note ? h('span', { class: 's' }, note) : null), act || null);
+  const p = total ? pct(spent, total) : 0;
+  const stats = h('div', { class: 'stats4' },
+    stat(tile('target', 'budget', 40), total ? f(total) : '未設定', '總預算', '', T.canEdit ? penBtn('修改總預算', editBudget) : null),
+    stat(total ? h('span', { role: 'img', 'aria-label': '佔預算 ' + p + '%' }, ring(spent / total, p > 100 ? '#B42318' : '#9A6A00', 44, p + '%', 5)) : tile('wallet', 'budget', 40), f(spent), '已支出', '', null, pers ? '另有個人支出 ' + f(pers) : null),
+    stat(tile('pie', left < 0 ? 'red' : 'green', 40), total ? f(left) : '—', total && left < 0 ? '已超出預算' : '剩餘', total ? (left < 0 ? 'neg' : 'pos') : ''),
+    stat(tile('users', 'members', 40), f(spent / n), '每人', '', null, n + ' 人平分'));
 
   /* by category */
   const bc = bud.cats || {};
   const catSpent = {};
   shared.forEach(e => { const c = e.cat || '其他'; catSpent[c] = (catSpent[c] || 0) + baseOf(e); });
-  const catNames = Array.from(new Set(Object.keys(bc).concat(Object.keys(catSpent))));
+  const catNames = Array.from(new Set(Object.keys(bc).concat(Object.keys(catSpent)))).sort((a, b) => (catSpent[b] || 0) - (catSpent[a] || 0));
+  const maxS = Math.max(1, ...catNames.map(c => catSpent[c] || 0));
   const catCard = h('section', { class: 'card bcats' },
-    h('div', { class: 'row between' }, h('h2', null, '按類別'), T.canEdit ? h('button', { type: 'button', class: 'btn link sm', onclick: editBudget }, '設定類別預算') : null),
+    h('div', { class: 'row', style: 'gap:10px' }, tile('grid', 'budget', 32), h('h2', { class: 'grow' }, '類別'), T.canEdit ? penBtn('設定類別預算', editBudget) : null),
     catNames.length ? catNames.map(c => {
-      const s = catSpent[c] || 0, b = Number(bc[c]) || 0, r = b ? s / b : 0;
-      return h('div', { class: 'bcat' },
-        h('div', { class: 'row between small' }, h('b', null, c), h('span', { class: 'muted' }, f(s) + ' / ' + (b ? f(b) : '未設預算'))),
-        h('div', { class: 'prog thick' + (r > 1 ? ' red' : r > 0.9 ? ' org' : '') }, h('i', { style: 'width:' + (b && s > 0 ? Math.max(1, Math.min(100, Math.round(r * 100))) : 0) + '%' })));
+      const s = catSpent[c] || 0, b = Number(bc[c]) || 0, k = expCi(c), over = b && s > b;
+      const w = b ? Math.min(100, s / b * 100) : s / maxS * 100;
+      return h('div', { class: 'bcat c-' + (over ? 'red' : k[1]) },
+        h('div', { class: 'row', style: 'gap:10px' }, tile(k[0], k[1], 28), h('b', { class: 'grow ell' }, c), h('span', { class: 'bamt' }, h('b', null, f(s)), b ? h('span', { class: 'muted' }, ' / ' + f(b)) : null)),
+        h('div', { class: 'cbar', role: 'img', 'aria-label': c + '：' + f(s) + (b ? '，預算 ' + f(b) + (over ? '，已超出' : '') : '') }, h('i', { style: 'width:' + (s > 0 ? Math.max(2, Math.round(w)) : 0) + '%' })));
     }) : h('p', { class: 'muted small' }, '新增全團支出或設定類別預算後，會在此按類別顯示。'));
 
   /* list / settle */
-  const tabs = seg([['l', '支出明細'], ['s', '結算']], st.tab, v => { st.tab = v; App.render(); }, '檢視');
+  const tabBtn = (v, name, label) => h('button', { type: 'button', role: 'tab', 'aria-selected': st.tab === v ? 'true' : 'false', onclick: () => { st.tab = v; App.render(); } }, ic(name, 17), label);
+  const tabs = h('div', { class: 'seg bseg', role: 'tablist', 'aria-label': '檢視' }, tabBtn('l', 'receipt', '明細'), tabBtn('s', 'scale', '結算'));
   let body;
   const LIMIT = 10;
   if (st.tab === 'l') {
     const rows = st.more ? exps : exps.slice(0, LIMIT);
-    body = exps.length ? [h('div', { class: 'tscroll' }, h('table', { class: 'tbl' },
-      h('thead', null, h('tr', null, h('th', { scope: 'col' }, '日期'), h('th', { scope: 'col' }, '項目'), h('th', { scope: 'col' }, '付款人'), h('th', { scope: 'col' }, '分攤'), h('th', { scope: 'col', class: 'r' }, '金額'), h('th', { scope: 'col' }, h('span', { class: 'sr' }, '收據相')), T.canEdit ? h('th', { scope: 'col' }, h('span', { class: 'sr' }, '操作')) : null)),
-      h('tbody', null, rows.map(e => {
-        const s = splitOf(e), b = baseOf(e);
-        return h('tr', { class: s === 'settle' ? 'settle' : '' },
-          h('td', { class: 'muted nowrap' }, D.valid(e.date) ? D.short(e.date) : '—'),
-          h('td', null, h('b', { class: 'it' }, e.item || '（未命名）'), h('span', { class: 'muted', style: 'display:block' }, e.cat || '其他')),
-          h('td', null, s === 'settle' ? h('span', { class: 'row nowrap', style: 'gap:4px' }, avatar(e.payer, 20), e.payer, ' → ', e.to)
-            : h('span', { class: 'row nowrap', style: 'gap:6px' }, avatar(e.payer || '?', 20), e.payer || '—')),
-          h('td', null, s === 'all' ? h('span', { class: 'pill g' }, '全團 ' + n + ' 人') : s === 'self' ? h('span', { class: 'pill p' }, '個人') : h('span', { class: 'pill' }, '結算')),
-          h('td', { class: 'r nowrap' }, h('b', { class: 'it' }, f(b, true)), e.ccy && e.ccy !== dc ? h('span', { class: 'muted', style: 'display:block' }, money(e.amt, e.ccy, true)) : null),
-          h('td', { class: 'rc' }, e.rcpt && e.rcpt.id ? h('button', { type: 'button', class: 'rcmini', 'aria-label': '查看「' + (e.item || '') + '」收據相', title: '查看收據相', onclick: () => viewExpRcpt(e) },
-            e.rcpt.thumb ? h('img', { src: e.rcpt.thumb, alt: '' }) : icon(I_IMG, 18)) : null),
-          T.canEdit ? h('td', { class: 'r' }, moreBtn('編輯「' + (e.item || '') + '」', () => s === 'settle' ? delSettle(e) : editExp(e))) : null);
-      })))),
-    exps.length > LIMIT ? h('button', { type: 'button', class: 'btn sm', style: 'align-self:center', onclick: () => { st.more = !st.more; App.render(); } }, st.more ? '只顯示最近 ' + LIMIT + ' 筆' : '顯示全部 ' + exps.length + ' 筆') : null]
+    body = exps.length ? [h('ul', { class: 'list exps' }, rows.map(e => {
+        const s = splitOf(e), b = baseOf(e), k = expCi(s === 'settle' ? '結算' : e.cat || '其他');
+        const edit = () => s === 'settle' ? delSettle(e) : editExp(e);
+        const split = s === 'all' ? h('span', { class: 'row xs' }, ic('users', 14), n, h('span', { class: 'sr' }, ' 人平分'))
+          : s === 'self' ? h('span', { class: 'row xs' }, ic('user', 14), '個人') : null;
+        return h('li', { class: 'exprow' + (s === 'settle' ? ' settle' : '') },
+          tile(k[0], k[1], 36, s === 'settle' ? '結算' : e.cat || '其他'),
+          h('div', { class: 'grow', style: 'min-width:0' },
+            T.canEdit ? h('button', { type: 'button', class: 'txt ell eit', onclick: edit }, e.item || '（未命名）') : h('b', { class: 'ell eit' }, e.item || '（未命名）'),
+            h('div', { class: 'row esub' }, h('span', null, D.valid(e.date) ? D.short(e.date) : '—'),
+              s === 'settle' ? h('span', { class: 'row xs' }, avatar(e.payer, 20), ic('chevr', 13), avatar(e.to, 20), h('span', { class: 'sr' }, e.payer + ' 付給 ' + e.to))
+                : h('span', { class: 'row xs' }, avatar(e.payer || '?', 20), h('span', { class: 'sr' }, '付款：' + (e.payer || '—'))), split)),
+          h('div', { class: 'eamt' }, h('b', { class: 'it' }, f(b, true)), e.ccy && e.ccy !== dc ? h('span', { class: 'muted' }, money(e.amt, e.ccy, true)) : null),
+          e.rcpt && e.rcpt.id ? h('button', { type: 'button', class: 'rcmini', 'aria-label': '查看「' + (e.item || '') + '」收據相', title: '查看收據相', onclick: () => viewExpRcpt(e) },
+            e.rcpt.thumb ? h('img', { src: e.rcpt.thumb, alt: '' }) : icon(I_IMG, 18)) : h('span', { class: 'rcpad' }),
+          T.canEdit ? h('span', { class: 'deskonly' }, moreBtn('編輯「' + (e.item || '') + '」', edit)) : null);
+      })),
+      exps.length > LIMIT ? h('button', { type: 'button', class: 'btn sm', style: 'align-self:center', onclick: () => { st.more = !st.more; App.render(); } }, st.more ? '只顯示最近 ' + LIMIT + ' 筆' : '顯示全部 ' + exps.length + ' 筆') : null]
       : h('p', { class: 'empty' }, '未有支出記錄。' + (T.canEdit ? '按「＋ 新增支出」開始記錄，可用任何貨幣輸入。' : ''));
   } else {
     const sc = settleCalc(exps, people);
@@ -463,32 +472,32 @@ PAGES.budget = page => {
       h('p', { class: 'small muted' }, '只計算「全團」支出，由 ' + sc.names.length + ' 人平分（每人 ' + f(sc.share, true) + '）；個人支出不計算在內。'),
       h('div', { class: 'grid', style: '--min:130px;gap:8px' }, sc.names.map(p => {
         const v = sc.net[p];
-        return h('div', { class: 'bal' }, h('div', { class: 'row', style: 'gap:6px' }, avatar(p, 20), h('b', { class: 'ell' }, p)),
+        return h('div', { class: 'bal' }, h('div', { class: 'row', style: 'gap:6px' }, avatar(p, 24), h('b', { class: 'ell' }, p)),
           h('div', { class: 'tiny muted' }, '已付 ' + f(sc.paid[p])),
-          h('div', { class: 'b ' + (Math.abs(v) < 0.01 ? 'muted' : v > 0 ? 'pos' : 'owe') }, Math.abs(v) < 0.01 ? '已結清' : (v > 0 ? '應收 ' : '應付 ') + f(Math.abs(v), true)));
+          h('div', { class: 'b ' + (Math.abs(v) < 0.01 ? 'muted' : v > 0 ? 'pos' : 'owe') }, Math.abs(v) < 0.01 ? [ic('checkc', 15), ' 已結清'] : (v > 0 ? '應收 ' : '應付 ') + f(Math.abs(v), true)));
       })),
-      h('h3', null, '建議轉賬（最少次數）'),
+      h('h3', { class: 'row', style: 'gap:6px' }, ic('swap', 17), '建議轉賬（最少次數）'),
       sc.transfers.length ? sc.transfers.map(t => h('div', { class: 'xfer' },
-        avatar(t.from, 22), h('b', null, t.from), h('span', { role: 'img', 'aria-label': '付款予', class: 'muted' }, icon('M5 12h14M13 6l6 6-6 6', 18)), avatar(t.to, 22), h('b', { class: 'grow' }, t.to),
-        h('b', { class: 'nowrap' }, f(t.amt, true)), dc !== cur ? h('span', { class: 'tiny muted nowrap' }, '（' + money(t.amt, cur, true) + '）') : null,
+        h('span', { class: 'xwho' }, avatar(t.from, 24), h('b', null, t.from), h('span', { role: 'img', 'aria-label': '付款予', class: 'muted' }, icon('M5 12h14M13 6l6 6-6 6', 18)), avatar(t.to, 24), h('b', null, t.to)),
+        h('span', { class: 'xamt' }, h('b', { class: 'nowrap' }, f(t.amt, true)), dc !== cur ? h('span', { class: 'tiny muted nowrap' }, '（' + money(t.amt, cur, true) + '）') : null,
         T.canEdit ? h('button', { type: 'button', class: 'btn sm', onclick: () => confirmBox('標示已付', t.from + ' 已付給 ' + t.to + ' ' + money(t.amt, cur, true) + '？此結算記錄會加入支出明細，但不計入支出總額。', '確認已付', () => {
           T.set('exp', uid(), { date: D.today(), item: t.from + ' 付給 ' + t.to, cat: '結算', payer: t.from, to: t.to, amt: t.amt, ccy: cur, rate: 1, base: t.amt, split: 'settle' });
           toast('已記錄結算');
-        }) }, '標示已付') : null))
+        }) }, ic('check', 15), '標示已付') : null)))
         : h('p', { class: 'muted' }, sc.total ? '所有人已結清，毋須轉賬。' : '未有全團支出。'));
   }
 
   add(page, [
-    pageHead('預算與分帳', '支出以原幣記錄，按當日匯率換算為結算貨幣（' + CCY[cur][0] + ' ' + cur + '）；每位成員可選擇自己的顯示貨幣。',
-      dsel, T.canEdit ? h('button', { type: 'button', class: 'btn pri', onclick: () => editExp(null) }, '＋ 新增支出') : null),
+    pageHead('預算', '支出以原幣記錄，按當日匯率換算為結算貨幣（' + CCY[cur][0] + ' ' + cur + '）；每位成員可選擇自己的顯示貨幣（只影響自己看到的金額）。',
+      dsel, T.canEdit ? h('button', { type: 'button', class: 'btn pri big addexp', onclick: () => editExp(null) }, ic('plus', 19), h('span', null, h('span', { class: 'dsk' }, '新增'), '支出')) : null),
     readOnlyNote(),
     rateBar,
     !dr0 && want !== cur ? h('p', { class: 'note' }, '未能取得 ' + want + ' 匯率，暫以結算貨幣 ' + cur + ' 顯示。') : null,
     stats,
-    h('div', { class: 'split' },
+    h('div', { class: 'split budsplit' },
       catCard,
       h('section', { class: 'card col explist' },
-        h('div', { class: 'row between wrap' }, tabs, st.tab === 'l' && exps.length ? h('span', { class: 'small muted' }, '共 ' + exps.length + ' 筆' + (exps.length > LIMIT && !st.more ? '・顯示最近 ' + LIMIT + ' 筆' : '')) : null),
+        h('div', { class: 'row between' }, tabs, st.tab === 'l' && exps.length ? h('span', { class: 'small b muted' }, exps.length + ' 筆' + (exps.length > LIMIT && !st.more ? '・顯示最近 ' + LIMIT + ' 筆' : '')) : null),
         body))
   ]);
 };
@@ -549,18 +558,37 @@ function viewExpRcpt(e) {
     onRemove: T.canEdit ? () => { const id = e.rcpt.id; T.update('exp', e.id, { rcpt: null }); RCPT.del(id); toast('已移除收據相'); } : null });
 }
 
+/* expense category grid: one coloured icon button per category, plus 「新類別」 */
+function expCatGrid(cur, cats) {
+  let val = cur;
+  const nw = h('input', { class: 'in', placeholder: '新類別名稱', maxlength: 30, 'aria-label': '新類別名稱', style: 'display:none' });
+  const list = Array.from(new Set(cats.concat(cur ? [cur] : []))).filter(c => c !== '結算');
+  const btns = list.map(c => { const k = expCi(c);
+    return h('button', { type: 'button', class: 'ecat c-' + k[1], 'aria-pressed': c === val ? 'true' : 'false', onclick: () => { val = c; nw.style.display = 'none'; draw(); } }, ic(k[0], 19), h('span', null, c)); });
+  const add = h('button', { type: 'button', class: 'ecat new c-gray', 'aria-pressed': 'false', onclick: () => { val = null; nw.style.display = ''; nw.focus(); draw(); } }, ic('plus', 19), h('span', null, '新類別'));
+  const draw = () => { btns.forEach((b, i) => b.setAttribute('aria-pressed', list[i] === val ? 'true' : 'false')); add.setAttribute('aria-pressed', val === null ? 'true' : 'false'); };
+  return { el: h('div', { class: 'col', style: 'gap:6px' }, h('div', { class: 'ecats', role: 'group', 'aria-label': '類別' }, btns, add), nw),
+    get value() { return val === null ? (nw.value.trim() || '其他') : val; } };
+}
+/* 全團 / 個人 toggle for an expense */
+function splitSeg(cur) {
+  let val = cur;
+  const mk = (v, name, label) => h('button', { type: 'button', 'aria-pressed': v === val ? 'true' : 'false', onclick: () => { val = v; b1.setAttribute('aria-pressed', val === 'all' ? 'true' : 'false'); b2.setAttribute('aria-pressed', val === 'self' ? 'true' : 'false'); } }, ic(name, 18), label);
+  const b1 = mk('all', 'users', '全團平分'), b2 = mk('self', 'user', '個人（不分攤）');
+  return { el: h('div', { class: 'seg splitseg', role: 'group', 'aria-label': '分攤' }, b1, b2), get value() { return val; } };
+}
 function editExp(e) {
   const m = T.meta(), cur = m.cur || 'HKD', isNew = !e;
   e = e || {};
   const err = h('p', { class: 'err small', role: 'alert' });
   const date = h('input', { class: 'in', type: 'date', value: e.date || D.today(), 'aria-label': '日期' });
   const item = h('input', { class: 'in', value: e.item || '', maxlength: 100, placeholder: '例如：Bónus 超市' });
-  const cp = catPicker(e.cat || '餐飲', expCats());
+  const cp = expCatGrid(e.cat || '餐飲', expCats());
   const people = T.people();
   const payer = sel(people.concat(e.payer && !people.includes(e.payer) ? [e.payer] : []).map(p => [p, p]), e.payer || T.me);
   const amt = h('input', { class: 'in big', type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: e.amt != null ? e.amt : '', placeholder: '0' });
   const ccy = h('select', { class: 'in' }, ccyOptions(e.ccy || LS.get('tfr.lccy.' + T.id, tripLccy(m))));
-  const split = sel([['all', '全團平分'], ['self', '個人（不分攤）']], e.split === 'self' ? 'self' : 'all');
+  const split = splitSeg(e.split === 'self' ? 'self' : 'all');
   const prev = h('p', { class: 'small muted' });
   const manual = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: 'any' });
   const manualF = field('', manual, '未能取得今日匯率（可能已離線或沒有此貨幣的匯率），請手動輸入。');
@@ -622,7 +650,8 @@ function editExp(e) {
     prev, manualF,
     wide ? null : phBox,
     h('div', { class: 'grid', style: '--min:150px' }, field('日期', date), field('付款人', payer)),
-    h('div', { class: 'grid', style: '--min:150px' }, field('類別', cp.el), field('分攤', split)),
+    h('div', { class: 'f' }, h('span', null, '類別'), cp.el),
+    h('div', { class: 'f' }, h('span', null, '分攤'), split.el),
     err);
   const body = wide ? h('div', { class: 'rcgrid' }, phBox, form) : form;
   const dropPhoto = () => { if (ph.old) RCPT.del(ph.old.id); };

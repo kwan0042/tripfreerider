@@ -403,7 +403,7 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     ok(/too_large/.test(await rpcErr('tfr_file_put', { p_token: sB.token, p_b64: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(600 * 1024, 1)]).toString('base64'), p_mime: 'image/jpeg' })), 'photo over 600 KB refused');
     ok(/bad_data/.test(await rpcErr('tfr_file_put', { p_token: sB.token, p_b64: Buffer.alloc(500, 1).toString('base64'), p_mime: 'image/jpeg' })), 'bytes that are not an image refused');
     ok(!JSON.stringify(await rpc('tfr_public_get', { p_trip: trip }).catch(() => null)).includes(rx.id), 'public view never includes receipt photos');
-    await E.click('tr:has-text("收據測試") button[aria-label^="編輯"]');
+    await E.click('li.exprow:has-text("收據測試") button[aria-label^="編輯"]');
     await E.click('.modal .btn.danger'); await settle(E); await E.waitForTimeout(1500);
     ok(/not_found/.test(await rpcErr('tfr_file_get', { p_token: sB.token, p_id: rx.id })), 'deleting the expense deletes its photo');
 
