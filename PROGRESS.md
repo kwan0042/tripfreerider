@@ -184,6 +184,8 @@ User decisions (2026-12-07):
 - 2026-12-08: final polish (phone 待辦 rows: text on its own line), README updated, full e2e on the final build 77/77 PASS,
   security advisors unchanged (only the expected public-RPC / RLS-no-policy findings). DEPLOYED (main).
   Phone screenshots of every page were sent to the user as the preview of the built app.
+- 2026-12-08: VERIFIED live — https://tripfreerider.vercel.app/ serves app.8f65eb0428.js + app.07c9819a64.css (same as main 7712529).
+  (The Vercel MCP here only sees the CHOPSBOOK team, so the check was done by fetching the live page.)
 
 ## Next request from the user (2026-12-07, after PIN login) — APPROVED (「做哂所有野就去main deploy」), BUILT + DEPLOYED 2026-12-08
 User asked (show a preview first, then build):
@@ -215,9 +217,10 @@ Open questions asked: shared = named lists (as drawn) vs "share my list with X";
 - `route.poly` = Google encoded polyline precision 5 (lat,lon order inside the encoding), used directly in Static Images `path-...(poly)`.
 
 ## Data model (docs in tfr.docs, per trip)
-- `meta/trip`: {name, dest, start:'YYYY-MM-DD', end, cur (settle currency), transport, budget:{total, cats:{name:amount}}}
+- `meta/trip`: {name, dest (中文名), country (ISO, e.g. 'IS'), lccy (local currency), start:'YYYY-MM-DD', end, cur (settle currency), transport, budget:{total, cats:{name:amount}}}
 - `day/dNN` (d01, d02, ...): {title, start:'08:00', note, from?:{name,lon,lat,nav?}, stay:{name,lon,lat,nav?}, stops:[{id,name,lon,lat,nav?,dur,tag:''|'bk'|'need'|'opt',bkwho?,note,done}], route:{sig,km,min,legs:[[km,min]],poly}}
 - `todo/<id>`: {text, scope:'g'|'p', owner (server-set for p), who (assignee for g), due:'YYYY-MM-DD', done}
-- `pack/<id>`: {name, qty, scope, owner, who, cat, done, note}
+- `pack/<id>`: {name, qty, scope:'g'|'p'|'s', owner, who, cat, done, note, list? (plist id, scope s), members? (scope s)}
+- `plist/<id>`: {name, members:[person]} — shared packing list; non-members get only members + progress (tfr.view_doc)
 - `exp/<id>`: {date, item, cat, payer, amt, ccy, rate, base (amount in trip currency), split:'all'|'self'}
 - `info/<id>`: {cat, title, body, url, pin}
