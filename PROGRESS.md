@@ -181,8 +181,11 @@ User decisions (2026-12-07):
   doc must list its writer (not_member). Packing page: chips 全團 / 個人 / <my lists> / ＋ 共享清單; `editList()` sheet (name +
   member checkboxes, 刪除清單); others' lists show as progress in 「其他成員的個人行李」. 待辦 全團 ignores scope 's'.
   e2e: +5 checks -> 77/77 PASS.
+- 2026-12-08: final polish (phone 待辦 rows: text on its own line), README updated, full e2e on the final build 77/77 PASS,
+  security advisors unchanged (only the expected public-RPC / RLS-no-policy findings). DEPLOYED (main).
+  Phone screenshots of every page were sent to the user as the preview of the built app.
 
-## Next request from the user (2026-12-07, after PIN login) — APPROVED 2026-12-07 (「做哂所有野就去main deploy」), BUILDING
+## Next request from the user (2026-12-07, after PIN login) — APPROVED (「做哂所有野就去main deploy」), BUILT + DEPLOYED 2026-12-08
 User asked (show a preview first, then build):
 1. Below md (phone/tablet) the app must feel like an app, easy to use.
 2. Itinerary: each stop/day gets its own edit button (no single 「編輯」 that unlocks the whole page).

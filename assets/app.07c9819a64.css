@@ -463,6 +463,11 @@ input[type=checkbox].org { accent-color: var(--org); width: 16px; height: 16px; 
   .whocol { width: auto; max-width: 110px; }
   .packbar .addbar { flex-basis: 100%; }
   .ccol { width: auto; }
+  /* todo rows: text on its own line, then pill / who / due / pen underneath (aligned after the checkbox) */
+  .trow { flex-wrap: wrap; row-gap: 4px; }
+  .trow .txt { flex: 1 1 calc(100% - 40px); }
+  .trow .pill { margin-left: 27px; }
+  .trow .whocol { margin-left: auto; }
 }
 .grid.stats { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .modal p:empty { display: none; }
