@@ -287,6 +287,7 @@ Build only after the user approves; then run the full e2e (throwaway trips, tfr_
 ## Next requests (2026-12-08, while reviewing 全站・少字多彩) — PREVIEWS SENT, PENDING APPROVAL
 Same design canvas, two new pages plus one change on page 「全站・少字多彩」. Generator: session scratchpad (not committed);
 the artboards are in the artifact (`project/MyColor*.dc.html`, `project/Rcpt*.dc.html`, `project/FunItinD.dc.html`).
+Canvas: https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (pages `mycolor`, `receipt`; the arrows are on page `fun`).
 
 ### A. 「唔同user可以自己揀icon色」 → page 「每人自選顏色」 (id `mycolor`, the canvas opens here)
 - 我的顏色 screen (phone boards MyColorP1–P3 are interactive: Play to try). Opened from your own avatar (top bar / sidebar)
@@ -308,21 +309,33 @@ the artboards are in the artifact (`project/MyColor*.dc.html`, `project/Rcpt*.dc
   and both are hidden when everything fits; they scroll by ~80 % of the visible width. Phones keep swiping.
   Shown on FunItinD (day chips). In the app: one generic helper for all horizontal strips; scroll the selected chip into view.
 
-### C. 「我想用gemini ai api 讀recipt/pdf 填 支出 另外可以upload 收據相」 → page 「收據 AI 入數」 (id `receipt`)
-- 新增支出: 影收據 (camera) / 上載 (photo or PDF) at the top; manual entry unchanged. Gemini reads 日期, 項目, 金額, 貨幣,
-  類別 and fills them; AI-filled fields carry a violet sparkle (「AI 讀取，請核對」); 付款人 = me, 分攤 = 全團 by default.
-  States: empty (RcptP1), reading with skeleton fields (RcptP2), filled to check (RcptP3); if reading fails keep the
-  receipt attached and fill by hand. Expense rows show a mini receipt / PDF thumbnail that opens it (RcptP4).
-  Desktop: two-column dialog, drop zone 「拖放收據到這裡」 (RcptD1) and receipt + filled form (RcptD2).
-  Receipts never appear in the public view.
-- Plan (needs the user's OK): Supabase Edge Function (NOT a Vercel function; free tier) holds the Gemini key, checks the
-  member's session token like the RPCs, stores the file in a private Supabase Storage bucket and calls Gemini with a JSON
-  schema (date, merchant, total, currency, category); signed URLs to view receipts. Photos are resized in the browser
-  (~1600 px JPEG, ~300 KB) before upload. Expense doc gets `rcpt: {path, type: 'img'|'pdf'}`.
-  The user creates the key in Google AI Studio and adds it themselves as Supabase Edge Function secret `GEMINI_API_KEY`
-  (never in the repo or the chat). Model: a current Gemini Flash (docs list gemini-3.8-flash as of 2026-12; check at build).
-  Privacy: on the free tier Google may use uploaded content to improve its products; not with billing enabled
-  (ai.google.dev/gemini-api/terms). CSP must allow the Supabase storage URLs for images.
+### C. 收據相片 → page 「收據相片」 (id `receipt`) — REVISED, AI DROPPED
+- First ask 「我想用gemini ai api 讀recipt/pdf 填 支出 另外可以upload 收據相」 was previewed as 「收據 AI 入數」 (Gemini reads
+  the receipt). The user then said 「唔要收據 AI 入數 人手入item name同金額 同upload 圖就可以」: NO Gemini, NO PDF, NO
+  Edge Function. The canvas page was rebuilt (version 1796745766-8d6f) and is pending approval.
+- 新增支出 (RcptP1 empty, RcptP2 with photo): 項目 and 金額 typed by hand (big fields first), 貨幣 + 「≈ HK$…」, then the
+  receipt-photo row: empty = dashed button 「加收據相」 (camera or photo library); attached = thumbnail + 「收據相」 with
+  「換一張相」 and 「移除收據相」 icon buttons. One photo per expense, optional. Then 日期, 付款人, 類別 grid, 分攤 (unchanged).
+- RcptP3: tapping a thumbnail opens a dark full-screen viewer (name, date, amount; zoom; 下載相片; 移除收據相).
+- RcptP4: 預算明細 rows with a photo show a small thumbnail on the right; rows without one look as today.
+- Desktop: two-column dialog, drop zone 「拖放收據相」 or 「選擇相片」 (RcptD1); photo on the left, form on the right (RcptD2).
+- Only trip members see receipts. `tfr.public_doc` exposes only day docs (no expenses), so nothing changes there; never
+  add a public RPC for files.
+- Build plan (no Gemini, no Edge Function, no Vercel function; static files only):
+  - Browser: `<input type="file" accept="image/*">` (phones offer camera or library; `capture` not needed). Resize with a
+    canvas to ~1600 px long edge, JPEG q≈0.8 (~150 KB), plus a ~96 px thumbnail data URL (~4 KB).
+    `Permissions-Policy: camera=()` stays: it only blocks getUserMedia, not file inputs. CSP img-src already has data: blob:.
+  - DB: new table `tfr.files (id uuid pk default gen_random_uuid(), trip_id text references tfr.trips on delete cascade,
+    mime text, bytes bytea, size int, by_name text, created_at timestamptz default now())`, RLS on, no policies.
+  - RPCs (SECURITY DEFINER, search_path ''), token checked with `tfr.who()` like the others:
+    `tfr_file_put(token, b64, mime)` → id (edit role only; reject > ~600 KB decoded; per-trip cap e.g. 150 MB),
+    `tfr_file_get(token, id)` → {mime, b64} (same trip only), `tfr_file_del(token, id)` (edit role only).
+  - Expense doc gains `rcpt: {id, thumb, w, h}`; lists use `thumb`, the viewer fetches the full photo on open (cache it).
+    Replacing / removing the photo or deleting the expense calls `tfr_file_del`. Adding a photo needs a connection
+    (say so in the form when offline); the expense itself still saves offline as today.
+  - Free tier: 500 MB database ≈ 2,000+ receipts at ~150 KB; a trip normally has dozens.
+  - Tests: put/get/del with a throwaway trip (never iceland-2027), view role refused, other trip's token refused,
+    size cap, tfr_delete removes the trip's files.
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
