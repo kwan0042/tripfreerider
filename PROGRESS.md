@@ -321,6 +321,10 @@ Build order + status (update as each step lands):
        tile + h1 + ⓘ (subtitle moved into the tip). Sidebar: coloured tiles, separators instead of 規劃/準備/共享, 待辦清單 → 待辦,
        footer crown / eye + logout icon (e2e now clicks `.navfoot button[aria-label=登出]`). Phone: coloured tab icons with a tint
        pill, cloud sync icon in the top bar, prep segment icons, 更多 = 2×2 coloured tiles + 登出 + sync line.
+     - 5b. [x] 總覽: countdown hero (plane tile, 「N 天後出發」, dates + days, avatar stack; phone also 🖨 + 邀請), stat tiles
+       (km / todo ring / spent, each a link), 要處理 with scope tiles (個人 / 全團 / 預約 + day badge + 須預約), map card with
+       expand button + km / hours / places, 成員進度 bars, 天氣 with ⓘ, feed with section tiles, 每日 cards with day badges.
+       Helpers in p_plan.js: `cardHead(icon, sec, title, ...right)`, `avStack(names, size)`; `.dbadge.d1–d9` use day colours.
   6. [ ] A 每人自選顏色 (avatar colour + icon theme; needs 5)
   7. [ ] full e2e on throwaway trips, then deploy main
   Dev throwaway trip for screenshots while building: id `1fn0ibvz` (「DEV 預覽測試 mxexbdcg」); delete it when done

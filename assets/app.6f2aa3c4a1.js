@@ -1514,109 +1514,126 @@ const tripKm = days => days.reduce((a, d) => a + ((d.route && +d.route.km) || 0)
 PAGES.overview = page => {
   const m = T.meta(), days = T.days(), today = D.today(), id = T.id;
   const ppl = T.people(), nP = Math.max(1, ppl.length);
-  /* countdown */
-  let cd;
   const toGo = D.valid(m.start) ? D.diff(today, m.start) : null;
-  if (toGo == null) cd = h('div', { class: 'v' }, '未定');
-  else if (toGo > 0) cd = h('div', { class: 'v' }, toGo.toLocaleString('en-US') + ' ', h('small', null, '天'));
-  else if (D.diff(today, m.end || m.start) >= 0) cd = h('div', { class: 'v' }, '旅程進行中');
-  else cd = h('div', { class: 'v' }, '已完成');
-  /* todos */
+  /* countdown card */
+  const big = toGo == null ? ['—', '日期未定'] : toGo > 0 ? [toGo.toLocaleString('en-US'), '天後出發'] : D.diff(today, m.end || m.start) >= 0 ? ['', '旅程進行中'] : ['', '旅程已完成'];
+  const nDays = days.length || (D.valid(m.start) && D.valid(m.end) ? D.diff(m.start, m.end) + 1 : 0);
+  const share = [h('button', { type: 'button', class: 'btn ghost icon noprint', 'aria-label': '匯出 PDF', title: '匯出 PDF', onclick: () => window.print() }, ic('print', 20)),
+    h('button', { type: 'button', class: 'btn pri noprint', onclick: () => shareModal(T.id) }, ic('userplus', 18), narrow() ? '邀請' : '邀請同行者')];
+  const hero = h('section', { class: 'card c-overview ov-hero' },
+    h('div', { class: 'row', style: 'gap:14px' }, h('span', { class: 'herotile' }, ic('plane', 32)),
+      h('div', { class: 'grow' }, h('div', { class: 'row', style: 'gap:6px;align-items:baseline' }, big[0] ? h('span', { class: 'bignum' }, big[0]) : null, h('b', { class: 'bigl' }, big[1])),
+        h('div', { class: 'row herometa' }, D.valid(m.start) ? h('span', { class: 'row' }, ic('cal', 15), D.md(m.start) + ' – ' + D.md(m.end || m.start)) : null,
+          nDays ? h('span', { class: 'row' }, ic('clock', 15), nDays + ' 天') : null))),
+    h('div', { class: 'row', style: 'margin-top:14px' }, avStack(ppl, 30), h('span', { class: 'grow' }), narrow() ? share : null));
+
+  /* three stat tiles */
   const mine = myTodos().concat(T.bookings()), done = mine.filter(t => t.done).length;
-  /* budget */
   const cur = m.cur || 'HKD', spent = T.all('exp').filter(e => !e.hidden && (e.split || 'all') === 'all').reduce((a, e) => a + (+e.base || 0), 0);
-  const total = +(m.budget && m.budget.total) || 0;
-  const km = tripKm(days);
+  const km = tripKm(days), driveMin = days.reduce((a, d, i) => a + (dayPlan(days, i).min || 0), 0);
+  const nStops = days.reduce((a, d) => a + (d.stops || []).length, 0);
+  const stat = (href, lead, val, lab, aria) => h('a', { class: 'card ov-stat', href, 'aria-label': aria }, lead, h('div', null, val != null ? h('div', { class: 'v' }, val) : null, h('div', { class: 'lbl' }, lab)));
   const stats = h('div', { class: 'ov-stats' },
-    h('div', { class: 'card stat' }, h('div', { class: 'k' }, toGo > 0 ? '距離出發' : '旅程狀態'), cd,
-      D.valid(m.start) ? h('div', { class: 's' }, D.range(m.start, m.end)) : null),
-    h('div', { class: 'card stat' }, h('div', { class: 'k' }, '總車程'), h('div', { class: 'v' }, '約 ' + Math.round(km).toLocaleString('en-US') + ' ', h('small', null, '公里')),
-      h('div', { class: 's' }, days.length + ' 天・' + days.reduce((a, d) => a + (d.stops || []).length, 0) + ' 個景點')),
-    h('a', { class: 'card stat', href: '#/t/' + id + '/checklist' }, h('div', { class: 'k' }, '待辦完成'), h('div', { class: 'v' }, done + ' / ' + mine.length),
-      h('div', { class: 'prog', style: 'margin-top:4px' }, h('i', { style: 'width:' + (mine.length ? Math.round(done / mine.length * 100) : 0) + '%' }))),
-    h('a', { class: 'card stat', href: '#/t/' + id + '/budget' }, h('div', { class: 'k' }, '預算已用'), h('div', { class: 'v' }, money(spent, cur)),
-      h('div', { class: 's' }, total ? '預算 ' + money(total, cur) + '・每人 ' + money(total / nP, cur) : '未設定預算・每人約 ' + money(spent / nP, cur))));
+    narrow() ? null : hero,
+    stat('#/t/' + id + '/map', tile('car', 'itinerary', 38), Math.round(km).toLocaleString('en-US'), '公里', '總車程約 ' + Math.round(km).toLocaleString('en-US') + ' 公里'),
+    stat('#/t/' + id + '/checklist', ring(mine.length ? done / mine.length : 0, 'var(--org)', 46, h('span', null, done, h('small', null, '/' + mine.length))), null, '待辦', '待辦完成 ' + done + ' 項，共 ' + mine.length + ' 項'),
+    stat('#/t/' + id + '/budget', tile('wallet', 'budget', 38), money(spent, cur), '已用', '預算已用 ' + money(spent, cur) + (+(m.budget && m.budget.total) ? '，總預算 ' + money(+m.budget.total, cur) : '')));
+
+  /* needs attention: open todos + stops that still need booking */
+  const need = mine.filter(t => !t.done).map(t => t.book ? { kind: 'b', text: t.text, day: t.day, href: '#/t/' + id + '/itinerary/' + (t.day + 1), book: 1 }
+    : { kind: t.scope === 'p' ? 'p' : 'g', text: t.text, due: t.due || '', href: '#/t/' + id + '/checklist' });
+  need.sort((a, b) => (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0);
+  const KIND = { p: ['user', 'checklist', '個人'], g: ['users', 'overview', '全團'], b: ['ticket', 'red', '預約'] };
+  const todoCard = h('section', { class: 'card ov-need' },
+    cardHead('bell', 'checklist', '要處理', need.length ? h('span', { class: 'tag c-checklist' }, need.length) : null,
+      h('a', { class: 'btn ghost icon', href: '#/t/' + id + '/checklist', 'aria-label': '全部待辦', title: '全部待辦' }, ic('chevr', 20))),
+    need.length ? h('ul', { class: 'list lst' }, need.slice(0, 6).map(x => h('li', null,
+      tile(KIND[x.kind][0], KIND[x.kind][1], 30, KIND[x.kind][2]),
+      h('a', { class: 'grow plain ell', href: x.href }, x.text),
+      x.book ? [x.day != null ? dayBadge(x.day, 22) : null, h('span', { class: 'tag need' }, '須預約')]
+        : h('span', { class: 'row small b nowrap ' + (x.due && x.due < today ? 'err' : 'muted'), style: 'gap:4px' }, ic('cal', 15), x.due ? D.md(x.due) : '未定'))))
+      : h('p', { class: 'empty' }, mine.length ? '所有待辦已完成。' : '未有待辦事項。'));
 
   /* whole-trip static map (one image) */
-  const mapBox = h('a', { class: 'card pad0 ov-map', href: '#/t/' + id + '/map', 'aria-label': '在地圖中查看全程路線' });
+  const mapBox = h('section', { class: 'card pad0 ov-map' });
+  const pic = h('a', { class: 'mapwrap', href: '#/t/' + id + '/map', 'aria-label': '開啟地圖' });
   if (days.some(d => (d.route && d.route.poly) || (d.stops || []).some(hasXY))) {
     MB.token().then(tok => {
       const u = tok && MB.overviewUrl(tok, days, 960, 360);
-      if (u) mapBox.prepend(h('img', { class: 'mapimg', src: u, alt: '全程路線圖', loading: 'lazy', width: 960, height: 360 }));
-      else mapBox.prepend(h('p', { class: 'empty' }, '未能載入地圖。'));
+      if (u) pic.prepend(h('img', { class: 'mapimg', src: u, alt: '全程路線圖', loading: 'lazy', width: 960, height: 360 }));
+      else pic.prepend(h('p', { class: 'empty' }, '未能載入地圖。'));
     });
-  } else mapBox.append(h('p', { class: 'empty' }, '加入景點後會在這裏顯示全程路線圖。'));
-  mapBox.append(h('div', { class: 'row between small cap' }, h('span', null, '全程路線・約 ' + kmTxt(km)), h('span', { class: 'lnk' }, '開啟地圖')));
-
-  /* needs attention: open todos + stops that still need booking */
-  const need = mine.filter(t => !t.done).map(t => t.book ? { kind: 'b', text: t.text, due: t.due, href: '#/t/' + id + '/itinerary/' + (t.day + 1), book: 1 }
-    : { kind: t.scope === 'p' ? 'p' : 'g', text: t.text, due: t.due || '', href: '#/t/' + id + '/checklist' });
-  need.sort((a, b) => (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0);
-  const dueTxt = x => x.book ? '尚未預約' : x.due ? (x.due < today ? '已過期・' : '') + D.md(x.due) + '前' : '未設期限';
-  const todoCard = h('section', { class: 'card col ov-need' },
-    h('div', { class: 'row between' }, h('h2', null, '需要處理'), h('a', { class: 'small', href: '#/t/' + id + '/checklist' }, '全部待辦')),
-    need.length ? h('ul', { class: 'list' }, need.slice(0, 6).map(x => h('li', null,
-      h('span', { class: 'pill ' + (x.kind === 'p' ? 'p' : 'g') }, x.kind === 'p' ? '個人' : x.kind === 'b' ? '預約' : '全團'),
-      h('a', { class: 'grow plain', href: x.href }, x.text),
-      h('span', { class: 'small muted nowrap' + (x.due && x.due < today && !x.book ? ' err' : '') }, dueTxt(x)))))
-      : h('p', { class: 'empty' }, mine.length ? '所有待辦已完成。' : '未有待辦事項。'));
+    pic.append(h('span', { class: 'mapfab', 'aria-hidden': 'true' }, ic('expand', 18)));
+  } else pic.append(h('p', { class: 'empty' }, '加入景點後會在這裏顯示全程路線圖。'));
+  mapBox.append(pic, h('div', { class: 'row ov-mapstats c-map' },
+    h('span', { class: 'row' }, ic('route', 16), kmTxt(km)),
+    driveMin ? h('span', { class: 'row' }, ic('car', 16), Math.round(driveMin / 60) + ' 小時') : null,
+    h('span', { class: 'row' }, ic('pin', 16), nStops + ' 個地點')));
 
   /* member progress (personal todos; others' items arrive redacted with done flag only) */
   const all = T.all('todo');
-  const prog = h('div', { class: 'card' }, h('h2', null, '成員進度'),
-    h('div', { class: 'col', style: 'gap:2px;margin-top:6px' }, ppl.map(n => {
+  const prog = h('section', { class: 'card' }, cardHead('users', 'members', '成員進度'),
+    h('div', { class: 'col', style: 'gap:2px' }, ppl.map(n => {
       const its = all.filter(t => t.scope === 'p' && t.owner === n), dn = its.filter(t => t.done).length;
-      return h('div', { class: 'row mp' }, avatar(n, 24), h('span', { class: 'ell', style: 'width:64px' }, n),
-        h('span', { class: 'prog grow' }, h('i', { style: 'width:' + (its.length ? Math.round(dn / its.length * 100) : 0) + '%;background:' + colorOf(n) })),
-        h('span', { class: 'small muted nowrap', style: 'min-width:64px;text-align:right' }, its.length ? '個人 ' + dn + '/' + its.length : '未有項目'));
+      return h('div', { class: 'row mp' }, avatar(n, 28), h('span', { class: 'ell', style: 'width:64px' }, n),
+        h('span', { class: 'prog thick grow' }, h('i', { style: 'width:' + (its.length ? Math.round(dn / its.length * 100) : 0) + '%;background:var(--org)' })),
+        h('span', { class: 'small b nowrap', style: 'min-width:34px;text-align:right', 'aria-label': its.length ? '個人待辦完成 ' + dn + ' 項，共 ' + its.length + ' 項' : '未有個人待辦' }, its.length ? dn + '/' + its.length : '—'));
     })));
-  const weather = h('div', { class: 'card' }, h('h2', null, '天氣'),
-    h('p', { class: 'small muted', style: 'margin-top:4px' }, (m.dest ? m.dest + '的' : '') + '天氣預報一般只涵蓋未來約 10 天，請於出發前一星期左右查看當地氣象部門的預報，再決定衣物及行程安排。'));
+  const wx = infoBtn((m.dest ? m.dest + '的' : '') + '天氣預報一般只涵蓋未來約 10 天，請於出發前一星期左右查看當地氣象部門的預報，再決定衣物及行程安排。', '關於天氣');
+  const weather = h('section', { class: 'card' }, cardHead('sun', 'amber', '天氣', wx), h('p', { class: 'small muted' }, '出發前 10 天先有預報'), wx._tip);
 
-  /* day overview */
+  /* every day */
   const dayGrid = h('div', { class: 'ov-days' }, days.length ? days.map((d, i) => {
-    const pl = dayPlan(days, i);
-    return h('a', { class: 'card ov-day', href: '#/t/' + id + '/itinerary/' + (i + 1) },
-      h('span', { class: 'dn' }, '第 ' + (i + 1) + ' 天・' + D.short(T.dayDate(i))),
-      h('b', null, d.title || '未命名'),
-      h('span', { class: 'tiny muted' }, [pl.km ? kmTxt(pl.km) : '', pl.nStops + ' 個景點', d.stay && d.stay.name ? d.stay.name : ''].filter(Boolean).join('・')));
+    const pl = dayPlan(days, i), last = i === days.length - 1 && !(d.stay && d.stay.name);
+    return h('a', { class: 'card ov-day', href: '#/t/' + id + '/itinerary/' + (i + 1), 'aria-label': '第 ' + (i + 1) + ' 天 ' + D.short(T.dayDate(i)) + ' ' + (d.title || '') },
+      h('div', { class: 'row', style: 'gap:8px' }, dayBadge(i, 28), h('span', { class: 'small b muted' }, D.short(T.dayDate(i)))),
+      h('b', { class: 'ell' }, d.title || '未命名'),
+      h('div', { class: 'row small muted', style: 'gap:10px;min-width:0' },
+        h('span', { class: 'row', style: 'gap:4px;flex:none' }, h('span', { style: 'color:' + dayC(i), class: 'row' }, ic('pin', 14)), pl.nStops),
+        d.stay && d.stay.name ? h('span', { class: 'row ell', style: 'gap:4px;min-width:0' }, h('span', { class: 'ci c-orange row' }, ic('house', 14)), h('span', { class: 'ell' }, d.stay.name))
+          : last ? h('span', { class: 'row', style: 'gap:4px' }, h('span', { class: 'ci c-blue row' }, ic('plane', 14)), '回程') : null));
   }) : h('p', { class: 'empty' }, '未有行程日子。', T.canEdit ? h('a', { href: '#/t/' + id + '/itinerary' }, '前往行程新增') : null));
 
   add(page, [
-    pageHead('總覽', (m.name || '旅程') + (D.valid(m.start) ? '・' + D.range(m.start, m.end) : ''),
-      h('button', { type: 'button', class: 'btn noprint', onclick: () => window.print() }, '匯出 PDF'),
-      h('button', { type: 'button', class: 'btn pri noprint', onclick: () => shareModal(T.id) }, '邀請同行者')),
+    narrow() ? pageHead('總覽', '') : pageHead('總覽', '', ...share),
+    narrow() ? hero : null,
     stats,
     h('div', { class: 'split' },
       h('div', { class: 'main' }, todoCard, mapBox),
-      h('div', { class: 'aside' }, prog, weather)),
+      h('div', { class: 'aside' }, narrow() ? null : prog, narrow() ? null : weather, narrow() ? null : feedCard(days, 5))),
     h('section', { class: 'col' },
-      h('div', { class: 'row between' }, h('h2', null, '每日概覽'), h('a', { class: 'small', href: '#/t/' + id + '/itinerary' }, '查看完整行程')),
+      h('div', { class: 'row', style: 'gap:8px' }, tile('cal', 'itinerary', 28), h('h2', null, '每日'), h('span', { class: 'grow' }),
+        h('a', { class: 'btn ghost icon', href: '#/t/' + id + '/itinerary', 'aria-label': '查看完整行程', title: '查看完整行程' }, ic('chevr', 20))),
       dayGrid),
-    feedCard(days)
+    narrow() ? feedCard(days, 3) : null
   ]);
 };
+/* card title row: coloured tile + h2 + right-hand bits */
+const cardHead = (name, sec, title, ...right) => h('div', { class: 'row cardhead' }, tile(name, sec, 30), h('h2', null, title), h('span', { class: 'grow' }), right);
+/* overlapping avatars with the names for screen readers */
+const avStack = (names, size) => h('span', { class: 'avstack' }, h('span', { class: 'sr' }, names.join('、')), names.slice(0, 6).map(n => avatar(n, size)));
 
 /* latest activity across all collections */
-function feedCard(days) {
-  const rows = [];
+function feedCard(days, max) {
+  const rows = [], SECOF = { day: ['list', 'itinerary'], meta: ['home', 'overview'], todo: ['checksq', 'checklist'], pack: ['suitcase', 'packing'], exp: ['wallet', 'budget'], info: ['info', 'info'] };
   for (const k in T.docs) {
     const x = T.docs[k]; if (!x || !x.d || !x.u) continue;
     const c = k.slice(0, k.indexOf('/')), i = k.slice(c.length + 1), d = x.d;
     let what = '';
-    if (c === 'day') { const n = days.findIndex(y => y.id === i); what = '更新了第 ' + (n + 1) + ' 天' + (d.title ? '「' + d.title + '」' : ''); }
-    else if (c === 'meta') what = '更新了旅程資料';
-    else if (c === 'todo') what = d.hidden ? '更新了個人待辦' : (d.done ? '完成了待辦：' : '更新了待辦：') + (d.text || '');
-    else if (c === 'pack') what = d.hidden ? '更新了個人行李' : (d.done ? '收拾了行李：' : '更新了行李：') + (d.name || '');
-    else if (c === 'exp') what = d.hidden ? '更新了個人支出' : '記錄了支出：' + (d.item || '') + (d.amt ? ' ' + money(d.amt, d.ccy || T.meta().cur) : '');
-    else if (c === 'info') what = '更新了資訊：' + (d.title || '');
+    if (c === 'day') { const n = days.findIndex(y => y.id === i); what = '第 ' + (n + 1) + ' 天' + (d.title ? '「' + d.title + '」' : ''); }
+    else if (c === 'meta') what = '旅程資料';
+    else if (c === 'todo') what = d.hidden ? '個人待辦' : (d.text || '');
+    else if (c === 'pack') what = d.hidden ? '個人行李' : (d.name || '') + (d.qty > 1 ? ' ×' + d.qty : '');
+    else if (c === 'exp') what = d.hidden ? '個人支出' : (d.item || '') + (d.amt ? ' ' + money(d.amt, d.ccy || T.meta().cur) : '');
+    else if (c === 'info') what = d.title || '';
     else continue;
-    rows.push({ who: x.b || '成員', what, u: x.u });
+    rows.push({ who: x.b || '成員', what, u: x.u, s: SECOF[c] });
   }
   rows.sort((a, b) => a.u < b.u ? 1 : a.u > b.u ? -1 : 0);
-  return h('section', { class: 'card' }, h('h2', null, '最近動態'),
-    rows.length ? h('ul', { class: 'list feed' }, rows.slice(0, 8).map(r => h('li', null,
-      avatar(r.who, 20), h('b', null, r.who), h('span', { class: 'grow' }, r.what), h('span', { class: 'muted tiny nowrap' }, agoIso(r.u)))))
+  return h('section', { class: 'card' }, cardHead('refresh', 'gray', '最近動態'),
+    rows.length ? h('ul', { class: 'list feed' }, rows.slice(0, max || 8).map(r => h('li', null,
+      avatar(r.who, 26), tile(r.s[0], r.s[1], 26, TITLES[r.s[1]] || ''), h('span', { class: 'grow ell' }, h('span', { class: 'sr' }, r.who + '：'), r.what),
+      h('span', { class: 'muted small nowrap' }, agoIso(r.u)))))
       : h('p', { class: 'empty' }, '暫時未有動態。'));
 }
 
