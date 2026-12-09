@@ -335,15 +335,15 @@ function toast(msg, kind) {
   setTimeout(() => t.remove(), 3800);
 }
 const narrow = () => window.matchMedia('(max-width: 860px)').matches;
-function modal(title, body, actions, focusFirst) {
+function modal(title, body, actions, focusFirst, cls) {
   const prev = document.activeElement;
   const close = () => { bg.remove(); document.removeEventListener('keydown', esc); if (prev && prev.focus) prev.focus(); };
   const esc = e => { if (e.key === 'Escape' && bg === [...document.querySelectorAll('.modal-bg')].pop()) close(); };
   const tt = Array.isArray(title) ? title : null, text = tt ? tt[2] : title;     // title: text, or [icon, colour, text]
-  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': text, tabindex: '-1' },
+  const box = h('div', { class: 'modal' + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': text, tabindex: '-1' },
     h('h2', { class: tt ? 'mh' : null }, tt ? [tile(tt[0], tt[1], 34), h('span', null, text)] : text), body,
     h('div', { class: 'row end', style: 'margin-top:14px' }, (actions || []).map(a => h('button', {
-      type: 'button', class: 'btn ' + (a.cls || ''), onclick: async () => { if (a.fn && (await a.fn()) === false) return; close(); }
+      type: 'button', class: 'btn ' + (a.cls || ''), 'aria-label': a.aria || null, title: a.aria || null, onclick: async () => { if (a.fn && (await a.fn()) === false) return; close(); }
     }, a.label))),
     tt ? h('button', { type: 'button', class: 'btn ghost icon mclose', 'aria-label': '關閉', title: '關閉', onclick: () => close() }, ic('x', 20)) : null);
   const bg = h('div', { class: 'modal-bg', onclick: e => { if (e.target === bg) close(); } }, box);
@@ -351,6 +351,7 @@ function modal(title, body, actions, focusFirst) {
   document.addEventListener('keydown', esc);
   const f = focusFirst || !narrow() ? box.querySelector('input,select,textarea,button') : null;
   (f || box).focus();
+  close.box = box;
   return close;
 }
 function confirmBox(title, text, okLabel, fn, danger) {

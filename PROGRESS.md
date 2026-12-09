@@ -668,6 +668,15 @@ Build log (newest last):
   (2 on desktop, 1 on phone); cards collapsed (button.ihead aria-expanded, first line preview, link icon), open = body, link, who,
   pen, menu; 「全部展開／全部收起」 (UI.info.open); search shows matches flat and opened. New icon `chevu`.
   Dev screenshots: scratchpad `c/h.js <scenes>` (throwaway trip, deleted after).
+- 新行程表格 BUILT (p_plan.js 加入／修改行程 block, plan.css 「grouped form」 block): grouped rows (`fgrp` heading + white `fcard`,
+  `frow` icon・label・control). 行程名 (`input.npname`, typed) is separate from 地點 (`namePlace`: official name + address from the
+  search result, never typed; 「在 Google 地圖查看」 = `MB.checkUrl` → maps/search/?api=1&query=<nav>; 更改地點 opens an inline search;
+  移除地點). Each search result also has a Google check link (`a.gchk`). 加入行程 is two steps (modal cls `fwide step1` hides the footer
+  until step 2): ① search or a quick item (早餐…其他) or 「只用名稱加入」 ② name/place, 時間 (放在, 到達 自動・HH:MM／固定, 停留), and
+  要做甚麼／預約／備註 only via 「需要時才加」. 修改行程: two columns on desktop (modal width 880), one on phones; 必做／可做 are lists
+  (× per item, 「加一項」 + Enter; typed text is kept on save); 預約 = switch 需要預約 + 未預約／已預約; 可選行程 switch; 類型 only for
+  items without a place; 日子 moves the item. Footer: 刪除 (icon only on phones), 取消 (desktop), 儲存. modal() gained `cls`, action
+  `aria`, and `close.box`. e2e updated (new selectors; nav no longer editable; rename keeps the place) — ALL PASSED (146).
 
 ### a) 今日匯率 (RateP1 phone 總覽, RateD1 desktop 總覽, also in InfoP1/InfoD1)
 - 總覽 phone: one slim card under the hero: 「今日匯率・12月9日」 「CA$1 = ISK 88.31」, right 「ISK 1,000 ≈ CA$11.32」. Desktop: top

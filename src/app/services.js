@@ -112,6 +112,11 @@ const MB = {
   /* Google Maps directions. With coordinates only, Google names the destination after whatever is nearest to that point
      (another shop, a road, a plus code), so a place added from search keeps its name + address (p.nav) and Google
      opens that same place. Places without it (typed by name, older data) fall back to the coordinates. */
+  /* 「在 Google 地圖查看」: the same text 導航 sends, as a search, so the user can check Google finds the right place */
+  checkUrl(p) {
+    const q = String(p.nav || '').trim() || ((+p.lat).toFixed(5) + ',' + (+p.lon).toFixed(5));
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+  },
   navUrl(p) {
     const dest = p.nav || ((+p.lat).toFixed(5) + ',' + (+p.lon).toFixed(5));
     return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest);

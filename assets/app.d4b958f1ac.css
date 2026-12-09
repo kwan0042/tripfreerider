@@ -893,6 +893,117 @@ body.dragging-now, body.dragging-now * { user-select: none; -webkit-user-select:
   .modal:has(.itemsheet) > .row.end > .btn.pri { flex: 2 1 0; }
 }
 
+/* ---------- 加入行程 / 修改行程: grouped form (heading + white card of rows) ---------- */
+.modal.fwide { width: min(880px, 100%); }
+.modal.fwide:has(.fsheet.one) { width: min(560px, 100%); }
+.modal.fwide > .fsheet { margin: 0 -20px; padding: 14px 20px; background: var(--bg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.modal.fwide > .row.end { margin-top: 0 !important; }
+.modal.step1 > .row.end { display: none !important; }
+.fsheet { display: flex; flex-direction: column; gap: 14px !important; }
+.fcol, .fstep { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.fgrp { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fgh { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+.fgh h3 { flex: 1; font-size: 12px; font-weight: 800; color: var(--mut); letter-spacing: .02em; }
+.fghr { font-size: 12px; font-weight: 600; color: var(--mut); }
+.fcard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: clip; }
+.fcard > * + *:not(.fsub) { border-top: 1px solid #EEF0EC; }
+.frow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-height: 54px; }
+.frow.top { align-items: flex-start; }
+.frow.top > .fic, .frow.top > .flab { padding-top: 8px; }
+.fic { flex: none; display: inline-flex; color: var(--c); }
+.flab { flex: none; min-width: 64px; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.flab small { display: block; font-size: 12px; font-weight: 500; color: var(--mut); }
+.fctl { flex: 1; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.fctl > select.in { height: 40px; min-width: 0; max-width: 100%; }
+.frow.top > .fctl > textarea { width: 100%; }
+.fnote { width: 100%; height: auto; min-height: 64px; padding: 8px 10px; line-height: 1.45; resize: vertical; }
+.fpad { padding: 10px 12px; }
+.fsub { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 10px 41px; }
+.fsub.qgrid { display: grid; }
+.fcard > .atrow { padding: 0; border: 0; border-radius: 0; background: none; }
+.fcard > * + .atrow { border-top: 1px solid #EEF0EC; }
+.fcard .tstep .timeb { flex: 1; }
+.itemsheet .fctl .stepper { gap: 6px; }
+.itemsheet .fctl .stepper .btn.icon { width: 40px; height: 40px; }
+.itemsheet .fctl .stepv { justify-content: center; min-width: 84px; height: auto; padding: 0; border: 0; font-size: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.tsum { display: flex; align-items: center; gap: 6px; padding: 10px 12px; background: #F4FAF9; color: #0B5F5C; font-size: 12px; }
+.tsum > svg { flex: none; color: #0F7C78; }
+.tsum > b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.tsum > span:last-child { color: var(--mut); }
+/* small segmented control and on/off switch */
+.seg2.mseg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: #E6E9E3; }
+.mseg .segbtn { height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--ink2); white-space: nowrap; }
+.bkseg .segbtn[aria-pressed=true]:first-child { color: var(--red); }
+.bkseg .segbtn[aria-pressed=true]:last-child { color: var(--grn); }
+.swi { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 46px; height: 28px; margin: 0; border-radius: 999px; background: #A9B2AB; cursor: pointer; transition: background .15s; }
+.swi::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.swi:checked { background: var(--grn); }
+.swi:checked::after { transform: translateX(18px); }
+/* 名稱及地點 */
+.npn { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+.npl { display: flex; flex-direction: column; gap: 4px; }
+.nplab { font-size: 12px; font-weight: 700; color: var(--mut); }
+.npin { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 5px; border: 1.5px solid var(--line2); border-radius: 12px; background: var(--card); cursor: text; }
+.npin:focus-within { border-color: var(--pri); box-shadow: 0 0 0 3px var(--priL); }
+.npname { flex: 1; min-width: 0; height: 36px; border: 0; outline: 0; background: transparent; font-size: 17px; font-weight: 800; }
+.npen { display: inline-flex; color: var(--mut); }
+.npn > small { font-size: 12px; color: var(--mut); }
+.npplace { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; background: #F7F9FB; }
+.nph { gap: 6px; font-size: 12px; font-weight: 700; color: var(--mut); }
+.npp { align-items: flex-start; gap: 10px; }
+.npp > svg { flex: none; margin-top: 2px; color: var(--pri); }
+.npp b { display: block; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.npp .grow > span { display: block; font-size: 13px; color: var(--ink2); overflow-wrap: anywhere; }
+.npb { flex-wrap: wrap; gap: 8px; }
+.npb .btn { height: 38px; }
+.npb .btn svg { color: var(--pri); }
+.nphint { gap: 6px; font-size: 12px; color: var(--mut); }
+.nphint svg { flex: none; }
+.npnone { gap: 10px; font-size: 14px; color: var(--mut); }
+.npnone .btn { height: 38px; }
+.nppick { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; background: #F7F9FB; }
+.nppick .btn.link { align-self: flex-start; }
+.resrow { display: flex; align-items: stretch; gap: 6px; }
+.resrow > .resbtn { flex: 1; min-width: 0; }
+.resbtn .ell { display: block; }
+.btn.gchk { flex: none; width: 46px; height: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--pri); }
+.gchkhint { gap: 4px; }
+.gchkhint svg { flex: none; }
+/* 必做／可做 lists */
+.fdo { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.dofl { border-radius: 12px; background: #FDF3EA; overflow: clip; }
+.dofl.may { background: #F4F5F2; }
+.dofl .dofh { align-items: center; padding: 8px 10px 6px; }
+.dofl .dofh > b { font-size: 13px; }
+.dofl.must .dofh > b { color: #8A4B08; } .dofl.must .dofh > svg { color: #B4530A; }
+.dofl.may .dofh > b { color: #3F4A52; } .dofl.may .dofh > svg { color: #59646D; }
+.dol { margin: 0; padding: 0; list-style: none; }
+.dol > li { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 4px 0 10px; border-top: 1px solid rgba(0,0,0,.06); font-size: 14px; }
+.dol > li > i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #B4530A; }
+.dofl.may .dol > li > i { background: #59646D; }
+.dol .btn.icon { width: 36px; height: 36px; color: var(--mut); }
+.dol > .doadd > svg { flex: none; color: #B4530A; }
+.dofl.may .dol > .doadd > svg { color: #59646D; }
+.doadd input { flex: 1; min-width: 0; height: 38px; border: 0; outline: 0; background: transparent; font-size: 14px; }
+/* 加入行程 step 1 / 「需要時才加」 */
+.byname { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.fmore { flex-wrap: wrap; gap: 8px; }
+.chip.fmc { display: inline-flex; align-items: center; gap: 5px; height: 38px; border-style: dashed; color: var(--ink2); font-size: 14px; }
+/* footer: 刪除 left, 取消, 儲存 */
+.modal.fwide > .row.end > .fdel { margin-right: auto; }
+@media (min-width: 861px) {
+  .fsheet:not(.one) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px !important; align-items: start; }
+  .modal.fwide { padding-bottom: 0; }
+  .modal.fwide > .row.end { position: sticky; bottom: 0; z-index: 2; background: var(--card); padding: 12px 0 16px; }
+}
+@media (max-width: 860px) {
+  .modal.fwide > .fsheet { margin: 0 -16px; padding: 12px; }
+  .modal.fwide > .row.end > .fcancel, .fdel .dlab { display: none; }
+  .modal.fwide > .row.end > .fdel { flex: none !important; width: 52px; min-width: 0; padding: 0; }
+  .fsub { padding-left: 12px; }
+  .fsub.qgrid.dur { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
 /* tripfreerider v2 — preparation & sharing pages (checklist, packing, budget, info, members). Uses the tokens from app.css. */
 
 /* shared */

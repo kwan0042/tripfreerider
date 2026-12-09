@@ -336,15 +336,15 @@ function toast(msg, kind) {
   setTimeout(() => t.remove(), 3800);
 }
 const narrow = () => window.matchMedia('(max-width: 860px)').matches;
-function modal(title, body, actions, focusFirst) {
+function modal(title, body, actions, focusFirst, cls) {
   const prev = document.activeElement;
   const close = () => { bg.remove(); document.removeEventListener('keydown', esc); if (prev && prev.focus) prev.focus(); };
   const esc = e => { if (e.key === 'Escape' && bg === [...document.querySelectorAll('.modal-bg')].pop()) close(); };
   const tt = Array.isArray(title) ? title : null, text = tt ? tt[2] : title;     // title: text, or [icon, colour, text]
-  const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': text, tabindex: '-1' },
+  const box = h('div', { class: 'modal' + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': text, tabindex: '-1' },
     h('h2', { class: tt ? 'mh' : null }, tt ? [tile(tt[0], tt[1], 34), h('span', null, text)] : text), body,
     h('div', { class: 'row end', style: 'margin-top:14px' }, (actions || []).map(a => h('button', {
-      type: 'button', class: 'btn ' + (a.cls || ''), onclick: async () => { if (a.fn && (await a.fn()) === false) return; close(); }
+      type: 'button', class: 'btn ' + (a.cls || ''), 'aria-label': a.aria || null, title: a.aria || null, onclick: async () => { if (a.fn && (await a.fn()) === false) return; close(); }
     }, a.label))),
     tt ? h('button', { type: 'button', class: 'btn ghost icon mclose', 'aria-label': '關閉', title: '關閉', onclick: () => close() }, ic('x', 20)) : null);
   const bg = h('div', { class: 'modal-bg', onclick: e => { if (e.target === bg) close(); } }, box);
@@ -352,6 +352,7 @@ function modal(title, body, actions, focusFirst) {
   document.addEventListener('keydown', esc);
   const f = focusFirst || !narrow() ? box.querySelector('input,select,textarea,button') : null;
   (f || box).focus();
+  close.box = box;
   return close;
 }
 function confirmBox(title, text, okLabel, fn, danger) {
@@ -1210,6 +1211,11 @@ const MB = {
   /* Google Maps directions. With coordinates only, Google names the destination after whatever is nearest to that point
      (another shop, a road, a plus code), so a place added from search keeps its name + address (p.nav) and Google
      opens that same place. Places without it (typed by name, older data) fall back to the coordinates. */
+  /* 「在 Google 地圖查看」: the same text 導航 sends, as a search, so the user can check Google finds the right place */
+  checkUrl(p) {
+    const q = String(p.nav || '').trim() || ((+p.lat).toFixed(5) + ',' + (+p.lon).toFixed(5));
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+  },
   navUrl(p) {
     const dest = p.nav || ((+p.lat).toFixed(5) + ',' + (+p.lon).toFixed(5));
     return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest);
@@ -2504,44 +2510,22 @@ function dragSort(ol, dayDocId) {
   });
 }
 
-/* one row of the item sheets: an icon instead of a label (the label is the group's name) */
+/* ---------- 加入／修改行程: grouped rows (heading + white card); 行程名 separate from its 地點 ---------- */
 const irow = (icn, label, ...kids) => h('div', { class: 'irow', role: 'group', 'aria-label': label }, h('span', { class: 'iic', title: label, 'aria-hidden': 'true' }, ic(icn, 20)), h('div', { class: 'ibody' }, kids));
-const BOOKI = { need: ['ticket', 'red'], bk: ['checkc', 'green'], opt: ['q', 'gray'] };
-/* the questions every item gets, when adding and when editing: stay length, booking, note */
-function itemFields(s) {
-  let du = clamp(Math.round(+s.dur || 0), 0, 1440), tag = s.tag || '';
-  const QUICK = [[30, '30分'], [45, '45分'], [60, '1小時'], [90, '1.5小時'], [120, '2小時']];
-  const duV = h('b', { class: 'stepv', 'aria-live': 'polite' });
-  const qb = QUICK.map(([v, l]) => h('button', { type: 'button', class: 'chip', onclick: () => { du = v; draw(); } }, l));
-  const tb = BOOK.map(([v, l]) => h('button', { type: 'button', class: 'chip' + (BOOKI[v] ? ' c-' + BOOKI[v][1] : ''), onclick: () => { tag = v; draw(); } }, BOOKI[v] ? ic(BOOKI[v][0], 16) : null, v === 'opt' ? '可選' : l));
-  const draw = () => {
-    duV.textContent = dur(du);
-    qb.forEach((b, j) => { const on = QUICK[j][0] === du; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
-    tb.forEach((b, j) => { const on = BOOK[j][0] === tag; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
-  };
-  const step = n => h('button', { type: 'button', class: 'btn icon', 'aria-label': (n < 0 ? '減少' : '增加') + ' 15 分鐘', onclick: () => { du = clamp(du + n, 0, 1440); draw(); } }, ic(n < 0 ? 'minus' : 'plus', 20));
-  const no = h('textarea', { class: 'in', rows: 2, maxlength: 500, placeholder: '備註（例如集合地點、要帶的物品）', 'aria-label': '備註' }, s.note || '');
-  /* 必做／可做: one item per line */
-  const mu = h('textarea', { class: 'in', rows: 3, maxlength: 1000, placeholder: '例如：浸溫泉', 'aria-label': '必做（每行一項）' }, s.must || '');
-  const ma = h('textarea', { class: 'in', rows: 2, maxlength: 1000, placeholder: '例如：拍照', 'aria-label': '可做（每行一項）' }, s.may || '');
-  const dof = (cls, icn, label, hint, ta) => h('div', { class: 'dof ' + cls }, h('span', { class: 'iic', 'aria-hidden': 'true' }, ic(icn, 20)),
-    h('label', { class: 'ibody' }, h('span', { class: 'dofh' }, h('b', null, label), h('span', null, hint)), ta));
-  draw();
-  return {
-    durEl: irow('watch', '停留時間', h('div', { class: 'row stepper' }, step(-15), duV, step(15)), h('div', { class: 'chips qgrid dur' }, qb)),
-    tagEl: irow('ticket', '是否需要預約', h('div', { class: 'chips qgrid book' }, tb)),
-    noteEl: irow('doc', '備註', no),
-    doEl: h('div', { class: 'dogroup', role: 'group', 'aria-label': '要做甚麼' }, dof('must', 'target', '必做', '一定要做，每行一項', mu), dof('may', 'sparkle', '可做', '有時間先做，每行一項', ma),
-      h('small', { class: 'muted' }, '行程卡只顯示必做一行；按卡打開看全部。')),
-    setDur: v => { du = clamp(v, 0, 1440); draw(); },
-    val: () => ({ dur: du, tag, note: no.value.trim(), must: doClean(mu.value), may: doClean(ma.value) })
-  };
+const fgrp = (title, right, ...rows) => h('section', { class: 'fgrp' }, h('div', { class: 'fgh' }, h('h3', null, title), right || null), h('div', { class: 'fcard' }, rows));
+const frow = (icn, col, label, sub, ...ctl) => h('div', { class: 'frow' }, h('span', { class: 'fic c-' + col, 'aria-hidden': 'true' }, ic(icn, 19)),
+  h('span', { class: 'flab' }, label, sub ? h('small', null, sub) : null), h('span', { class: 'fctl' }, ctl));
+const swi = (on, label, fn) => { const c = h('input', { type: 'checkbox', class: 'swi', role: 'switch', 'aria-label': label }); c.checked = !!on; c.addEventListener('change', () => fn(c.checked)); return c; };
+/* small segmented control: items [[value, text]]; set(v) marks the chosen one */
+function mseg(items, label, fn) {
+  const bs = items.map(([v, t]) => h('button', { type: 'button', class: 'segbtn', onclick: () => fn(v) }, t));
+  return { el: h('div', { class: 'seg2 mseg', role: 'group', 'aria-label': label }, bs), set: v => bs.forEach((b, j) => b.setAttribute('aria-pressed', items[j][0] === v ? 'true' : 'false')) };
 }
 
-/* place search (Mapbox Search Box, only when 搜尋地點 is pressed); tapping a result calls onPick(result) */
+/* place search (Mapbox Search Box, only when 搜尋 is pressed); each result can be checked on Google Maps first; tapping it calls onPick */
 function placePicker(i, onPick, ph) {
   const q = h('input', { class: 'in grow', type: 'search', placeholder: ph || '例如 Gullfoss、餐廳名稱', 'aria-label': '搜尋地點', enterkeyhint: 'search' });
-  const btn = h('button', { type: 'submit', class: 'btn pri' }, '搜尋地點');
+  const btn = h('button', { type: 'submit', class: 'btn pri' }, '搜尋');
   const out = h('div', { class: 'col', style: 'gap:6px' });
   let busy = false;
   const go = async e => {
@@ -2552,7 +2536,7 @@ function placePicker(i, onPick, ph) {
     busy = true; btn.disabled = true; btn.textContent = '搜尋中…';
     let res = [], err = '';
     try { res = await MB.search(v, dayNear(T.days(), i)); } catch (x) { err = '搜尋失敗，請檢查網絡連線。'; }
-    busy = false; btn.disabled = false; btn.textContent = '搜尋地點';
+    busy = false; btn.disabled = false; btn.textContent = '搜尋';
     out.textContent = '';
     if (err) { out.append(h('p', { class: 'err small' }, err)); return; }
     if (!res.length) { out.append(h('p', { class: 'small muted' }, '找不到地點，可改用其他關鍵字。')); return; }
@@ -2563,155 +2547,227 @@ function placePicker(i, onPick, ph) {
         onPick(r);
       } }, h('i', { class: 'ring', 'aria-hidden': 'true' }),
         h('span', { class: 'grow' }, h('b', null, r.name), h('span', { class: 'tiny muted ell' }, r.addr || r.kind || '')));
-      box.append(b);
+      box.append(h('div', { class: 'resrow' }, b, h('a', { class: 'btn ghost icon gchk', href: MB.checkUrl(r), target: '_blank', rel: 'noopener',
+        'aria-label': '在 Google 地圖查看「' + r.name + '」', title: '在 Google 地圖查看' }, ic('ext', 17))));
     }
-    out.append(box);
+    out.append(box, h('p', { class: 'row tiny muted gchkhint' }, ic('ext', 14), '未確定是否這個地點？按右邊圖示在 Google 地圖查看'));
   };
   return { el: h('div', { class: 'col addbox' }, h('form', { class: 'row', onsubmit: go }, q, btn), out), q };
 }
 
-/* 導航地址: the text Google Maps searches for; 「在 Google 地圖試開」 opens exactly what 導航 will open */
-function navField(get) {
-  const inp = h('input', { class: 'in', maxlength: 200, placeholder: '例如 Hallgrímskirkja, Reykjavík', 'aria-label': '導航地址', enterkeyhint: 'done' });
-  const a = h('a', { class: 'small b noprint', target: '_blank', rel: 'noopener' }, '在 Google 地圖試開');
-  const sync = () => { const p = Object.assign({}, get() || {}, { nav: inp.value.trim() }); a.hidden = !canNav(p); if (!a.hidden) a.href = MB.navUrl(p); };
-  inp.addEventListener('input', sync);
-  sync();
-  return { inp, sync, el: h('div', { class: 'f navf' }, h('div', { class: 'row between' }, h('span', null, '導航地址（Google 地圖用）'), a), inp,
-    h('small', { class: 'muted' }, '按「導航」時 Google 會搜尋這個地址；留空則用座標。')) };
+/* 地點 = the search result's official name + address (what 導航 sends to Google); old places without one show their coordinates */
+const placeParts = p => {
+  if (!p || !hasXY(p)) return null;
+  const nv = String(p.nav || '').trim(), k = nv.indexOf(', ');
+  if (nv) return k > 0 ? [nv.slice(0, k), nv.slice(k + 2)] : [nv, ''];
+  return ['已定位（只有座標）', (+p.lat).toFixed(5) + ', ' + (+p.lon).toFixed(5)];
+};
+/* 名稱及地點: the name is typed (only what the itinerary shows); the place comes from a search result and is never typed.
+   o: { name, loc, label, hint, right, icon, keepName (editing: a new place keeps the name), repick (adding: back to the search) } */
+function namePlace(i, o) {
+  let loc = o.loc && hasXY(o.loc) ? { lon: +o.loc.lon, lat: +o.loc.lat, nav: o.loc.nav || '' } : null, touched = !!o.keepName;
+  const nm = h('input', { class: 'npname', value: o.name || '', maxlength: 80, 'aria-label': o.label, placeholder: o.label });
+  nm.addEventListener('input', () => { touched = true; });
+  const place = h('div', { class: 'npplace' });
+  const pick = h('div', { class: 'nppick', hidden: true });
+  let pp = null;
+  const rm = h('button', { type: 'button', class: 'btn link sm', onclick: () => setLoc(null) }, '移除地點（改為不計車程）');
+  const setLoc = r => { loc = r ? { lon: r.lon, lat: r.lat, nav: r.nav || '' } : null; if (r && !touched) nm.value = r.name; pick.hidden = true; draw(); };
+  const toggle = () => {
+    if (o.repick) { o.repick(); return; }
+    if (!pp) { pp = placePicker(i, setLoc, o.searchPh); pick.append(pp.el, rm); }
+    pick.hidden = !pick.hidden; rm.hidden = !loc;
+    if (!pick.hidden) pp.q.focus();
+  };
+  const draw = () => {
+    const pr = placeParts(loc);
+    const hasNav = !!(loc && String(loc.nav || '').trim());
+    place.replaceChildren(...(pr ? [
+      h('div', { class: 'row nph' }, h('span', null, '地點'), hasNav ? h('span', { class: 'tag c-blue' }, ic('search', 11), '由搜尋自動填入') : null),
+      h('div', { class: 'row npp' }, ic('pin', 20), h('span', { class: 'grow' }, h('b', null, pr[0]), pr[1] ? h('span', null, pr[1]) : null)),
+      h('div', { class: 'row npb' }, h('a', { class: 'btn', href: MB.checkUrl(loc), target: '_blank', rel: 'noopener' }, ic('ext', 16), '在 Google 地圖查看'),
+        h('button', { type: 'button', class: 'btn', onclick: toggle }, ic('search', 16), o.repick ? '重新選擇' : '更改地點')),
+      h('p', { class: 'row nphint' }, ic('nav', 14), hasNav ? '「導航」會用這個名稱及地址開啟 Google 地圖' : '「導航」會用座標開啟 Google 地圖；按「更改地點」可重新搜尋取得地址')
+    ] : [h('div', { class: 'row npnone' }, ic('pin', 20), h('span', { class: 'grow' }, '未選擇地點（不計車程、不能導航）'),
+      h('button', { type: 'button', class: 'btn', onclick: toggle }, ic('search', 16), '選擇地點'))]));
+  };
+  draw();
+  const el = fgrp('名稱及地點', o.right,
+    h('div', { class: 'npn' }, h('label', { class: 'npl' }, h('span', { class: 'nplab' }, o.label),
+      h('span', { class: 'npin' }, tile(o.icon || 'pin', o.sec || 'itinerary', 30), nm, h('span', { class: 'npen', 'aria-hidden': 'true' }, ic('pen', 16)))),
+      o.hint ? h('small', null, o.hint) : null),
+    h('div', { class: 'npbox' }, place, pick));
+  return { el, nm, val: () => ({ name: nm.value.trim(), loc }) };
 }
 
-/* 加入行程: 搜尋地點 (a place: drive time + 導航) or 純加行程 (meals, rest...: no place), then the same questions as ✎.
+/* 必做／可做 as lists: × on each item, 「加一項」 at the bottom (Enter adds); saved as one item per line */
+function doEditor(kind, text) {
+  const must = kind === 'must', word = must ? '必做' : '可做';
+  const items = doList(text);
+  const ul = h('ul', { class: 'dol' });
+  const inp = h('input', { maxlength: 200, placeholder: '加一項' + word, 'aria-label': '加一項' + word, enterkeyhint: 'done' });
+  const addIt = () => { const v = inp.value.trim(); if (!v) return; items.push(v); inp.value = ''; draw(); inp.focus(); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addIt(); } });
+  const draw = () => ul.replaceChildren(...items.map((x, k) => h('li', null, h('i', { 'aria-hidden': 'true' }), h('span', { class: 'grow' }, x),
+    h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '刪除「' + x + '」', title: '刪除', onclick: () => { items.splice(k, 1); draw(); } }, ic('x', 16)))),
+    h('li', { class: 'doadd' }, ic('plus', 16), inp, h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '加入' + word, title: '加入', onclick: addIt }, ic('check', 16))));
+  draw();
+  return { el: h('div', { class: 'dofl ' + kind }, h('div', { class: 'row dofh' }, ic(must ? 'target' : 'sparkle', 16), h('b', null, word), h('span', null, must ? '一定要做' : '有時間才做')), ul),
+    val: () => doClean(items.concat(inp.value.trim() ? [inp.value.trim()] : []).join('\n')) };
+}
+
+/* 到達 (自動 = by the drive / 固定 = your own time) and 停留 (− ＋, quick lengths), with a live 「11:16 – 14:16」 line.
+   o: { eta (minutes; null when adding), at, dur } */
+function timeRows(o) {
+  const eta = o.eta;
+  let fixed = !!(o.at && (eta == null || fixedMin(o.at, eta) != null));
+  let atM = o.at ? toMin(o.at) : eta != null ? Math.round(eta / 5) * 5 % 1440 : toMin(o.def || '09:00');
+  let du = clamp(Math.round(+o.dur || 0), 0, 1440);
+  const QUICK = [[30, '30分'], [45, '45分'], [60, '1小時'], [90, '1.5小時'], [120, '2小時']];
+  const seg = mseg([[false, eta != null ? '自動・' + hm(eta) : '自動'], [true, '固定']], '到達時間', v => { fixed = v; draw(); });
+  const tbtn = h('button', { type: 'button', class: 'btn timeb', 'aria-label': '到達時間', onclick: () => timeSheet('到達時間', hm(atM), v => { atM = toMin(v); fixed = true; draw(); }) });
+  const tstep = n => h('button', { type: 'button', class: 'btn icon', 'aria-label': (n < 0 ? '提早' : '延遲') + ' 15 分鐘', onclick: () => { atM = (atM + n + 1440) % 1440; draw(); } }, ic(n < 0 ? 'minus' : 'plus', 20));
+  const tRow = h('div', { class: 'row stepper tstep' }, tstep(-15), tbtn, tstep(15));
+  const hint = h('div', { class: 'athint', 'aria-live': 'polite' });
+  const duV = h('b', { class: 'stepv', 'aria-live': 'polite' });
+  const dstep = n => h('button', { type: 'button', class: 'btn icon', 'aria-label': (n < 0 ? '減少' : '增加') + ' 15 分鐘', onclick: () => { du = clamp(du + n, 0, 1440); draw(); } }, ic(n < 0 ? 'minus' : 'plus', 20));
+  const qb = QUICK.map(([v, l]) => h('button', { type: 'button', class: 'chip', onclick: () => { du = v; draw(); } }, l));
+  const sum = h('div', { class: 'tsum' });
+  const sub = h('div', { class: 'fsub' }, tRow, hint);
+  const draw = () => {
+    seg.set(fixed);
+    sub.hidden = !fixed;
+    tbtn.textContent = hm(atM);
+    duV.textContent = dur(du);
+    qb.forEach((b, j) => b.setAttribute('aria-pressed', QUICK[j][0] === du ? 'true' : 'false'));
+    hint.hidden = eta == null;
+    if (eta != null) {
+      const f = fixedMin(hm(atM), eta);
+      hint.className = 'athint' + (f === eta ? '' : f > eta ? ' ok' : ' bad');
+      hint.replaceChildren(ic('car', 15), h('span', null, '按車程 ' + hm(eta) + ' 到'),
+        ...(f !== eta ? [h('span', { class: 'sep', 'aria-hidden': 'true' }, '｜'), ic(f > eta ? 'sun' : 'alert', 15), h('span', null, f > eta ? '空白時間 ' + durS(f - eta) : '遲 ' + durS(eta - f))] : []));
+    }
+    const a = fixed ? atM : eta;
+    sum.hidden = a == null;
+    if (a != null) sum.replaceChildren(ic('clock', 15), h('b', null, hm(a) + ' – ' + hm(a + du)), h('span', { class: 'grow' }), h('span', null, fixed ? '固定到達時間' : '按上一站車程自動計算'));
+  };
+  draw();
+  return {
+    rows: [h('div', { class: 'atrow' }, frow('clock', 'itinerary', '到達', null, seg.el), sub),
+      frow('watch', 'itinerary', '停留', null, h('div', { class: 'row stepper' }, dstep(-15), duV, dstep(15))), h('div', { class: 'fsub qgrid dur' }, qb), sum],
+    val: () => ({ dur: du, at: fixed ? hm(atM) : null })
+  };
+}
+
+/* 預約: 需要預約 → 未預約／已預約. 可選行程 is the same field (tag), so the two switches exclude each other */
+function bookRows(tag) {
+  let t = tag || '';
+  const st = mseg([['need', '未預約'], ['bk', '已預約']], '預約狀態', v => { t = v; draw(); });
+  st.el.classList.add('bkseg');
+  const sw = swi(false, '需要預約', on => { t = on ? (t === 'bk' ? 'bk' : 'need') : ''; draw(); });
+  const stRow = frow('checkc', 'green', '狀態', null, st.el);
+  const opt = swi(false, '可選行程', on => { t = on ? 'opt' : ''; draw(); });
+  const draw = () => { sw.checked = t === 'need' || t === 'bk'; opt.checked = t === 'opt'; stRow.hidden = !sw.checked; st.set(t); };
+  draw();
+  return { rows: [frow('ticket', 'red', '需要預約', null, sw), stRow], optRow: frow('q', 'gray', '可選行程', '時間不夠可略過', opt), val: () => t };
+}
+const noteBox = v => h('textarea', { class: 'in fnote', rows: 2, maxlength: 500, placeholder: '例如集合地點、要帶的物品', 'aria-label': '備註' }, v || '');
+const KINDSEL = [['', '景點／地點'], ['meal', '用餐'], ['rest', '休息'], ['shop', '購物'], ['other', '其他']];
+const FREEC = { 早餐: ['coffee', 'amber'], 午餐: ['fork', 'rasp'], 晚餐: ['bowl', 'violet'], 休息: ['sofa', 'blue'], 購物: ['bag', 'orange'], 其他: ['box', 'gray'] };
+/* footer: 刪除 (icon only on phones), 取消 (desktop), 儲存 */
+const sheetActs = (del, save, saveLabel) => [del ? { label: [ic('trash', 19), h('span', { class: 'dlab' }, '刪除')], aria: '刪除', cls: 'danger fdel', fn: del } : null,
+  { label: '取消', cls: 'fcancel' }, { label: saveLabel || [ic('check', 18), '儲存'], cls: 'pri fsave', fn: save }].filter(Boolean);
+
+/* 加入行程 in two steps: ① search a place (or a quick item without one) ② name, time, and the rest only when wanted.
    From a 空白時間 card: o = { after: the stop before it ('' = first), from, to } puts the item there and fits its length */
 function addSheet(i, o) {
   const d = T.days()[i]; if (!d) return;
-  const st = UI.itin = UI.itin || {};
   o = o || null;
-  let mode = st.addMode === 'free' ? 'free' : 'search', pick = null, kind = '';
   const gapM = o ? o.to - o.from : 0;
-  const F = itemFields({ dur: o ? clamp(Math.floor(gapM / 15) * 15, 15, 60) : 60 });
-  const nav = navField(() => pick);
-  const navBox = h('div', { hidden: true }, nav.el);
-  const pp = placePicker(i, r => { pick = r; nav.inp.value = r.nav || ''; nav.sync(); navBox.hidden = false; });
-  const nm = h('input', { class: 'in', maxlength: 80, placeholder: '例如「午餐」', 'aria-label': '名稱' });
-  const FREEC = { 早餐: ['coffee', 'amber'], 午餐: ['fork', 'rasp'], 晚餐: ['bowl', 'violet'], 休息: ['sofa', 'blue'], 購物: ['bag', 'orange'], 其他: ['box', 'gray'] };
-  const cb = FREE.map(([l, k, m]) => h('button', { type: 'button', class: 'chip catc c-' + secOf((FREEC[l] || FREEC.其他)[1]), onclick: () => {
-    kind = k;
-    const v = nm.value.trim();
-    if (!v || FREE.some(f => f[0] === v)) nm.value = k === 'other' ? '' : l;
-    F.setDur(m); drawCat(l);
-    if (k === 'other') nm.focus();
-  } }, tile((FREEC[l] || FREEC.其他)[0], (FREEC[l] || FREEC.其他)[1], 30), h('span', null, l)));
-  const drawCat = l => cb.forEach((b, j) => { const on = FREE[j][0] === l; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
-  drawCat('');
-  const freeBox = h('div', { class: 'col', style: 'gap:12px' },
-    h('div', { class: 'chips qgrid cat', role: 'group', 'aria-label': '類別' }, cb),
-    irow('tag', '名稱', nm, h('small', { class: 'muted' }, '未設地點：不計車程，亦沒有導航；之後可按 ✎ 加地點。')));
-  const searchBox = h('div', { class: 'col', style: 'gap:12px' }, irow('pin', '地點', pp.el), navBox);
+  let pick = null, kind = '', qlab = '', kdur = 60, step = 1, X = null;
+  const gaphint = () => o ? h('div', { class: 'gaphint' }, ic('sun', 16), h('span', null, '空白時間 ' + hm(o.from) + '–' + hm(o.to) + '（' + durS(gapM) + '）')) : null;
+  const pp = placePicker(i, r => { pick = r; kind = ''; kdur = 60; goStep2(r.name); });
+  const byName = h('button', { type: 'button', class: 'btn link sm byname', hidden: true, onclick: () => { const v = pp.q.value.trim(); if (!v) { pp.q.focus(); return; } pick = null; kind = ''; kdur = 60; goStep2(v); } });
+  pp.q.addEventListener('input', () => { const v = pp.q.value.trim(); byName.hidden = !v; byName.replaceChildren(ic('plus', 15), '只用名稱加入「' + v + '」（不計車程）'); });
+  const quick = FREE.map(([l, k, m]) => h('button', { type: 'button', class: 'chip catc c-' + secOf((FREEC[l] || FREEC.其他)[1]), onclick: () => { pick = null; kind = k; qlab = l; kdur = m; goStep2(k === 'other' ? '' : l); } },
+    tile((FREEC[l] || FREEC.其他)[0], (FREEC[l] || FREEC.其他)[1], 28), h('span', null, l)));
+  const s1 = h('div', { class: 'col fstep' }, gaphint(), pp.el,
+    h('section', { class: 'fgrp' }, h('div', { class: 'fgh' }, h('h3', null, '沒有特定地點？直接加入')), h('div', { class: 'chips qgrid cat' }, quick)), byName);
+  const s2 = h('div', { class: 'col fstep', hidden: true });
   const stops = d.stops || [];
-  const pos = h('select', { class: 'in', 'aria-label': '放在' }, h('option', { value: '' }, '最前（出發後）'),
-    stops.map((y, k) => h('option', { value: y.id, selected: o ? y.id === o.after : k === stops.length - 1 }, (k === stops.length - 1 ? '最後：' : '') + '「' + y.name + '」之後')));
-  if (o && !o.after) pos.value = '';
-  const MODES = [['search', '搜尋地點'], ['free', '純加行程']];
-  const seg = MODES.map(([v, l]) => h('button', { type: 'button', class: 'segbtn', onclick: () => { mode = v; st.addMode = v; drawMode(); (v === 'free' ? nm : pp.q).focus(); } },
-    ic(v === 'free' ? 'list' : 'search', 16), l));
-  const drawMode = () => {
-    seg.forEach((b, j) => b.setAttribute('aria-pressed', MODES[j][0] === mode ? 'true' : 'false'));
-    searchBox.hidden = mode !== 'search'; freeBox.hidden = mode !== 'free';
+  const back = () => { step = 1; s1.hidden = false; s2.hidden = true; box().classList.add('step1'); pp.q.focus(); };
+  const goStep2 = name => {
+    const fcc = pick || !kind ? null : FREEC[qlab] || FREEC.其他;
+    const NP = namePlace(i, { name, loc: pick, label: '行程名', repick: back, icon: fcc ? fcc[0] : 'pin', sec: fcc ? fcc[1] : 'itinerary',
+      hint: pick ? '已按地點自動填入，可改成你想要的名稱' : '沒有特定地點的項目，可改名（例如「市中心散步」）' });
+    const TR = timeRows({ eta: null, at: null, dur: o ? clamp(Math.floor(gapM / 15) * 15, 15, kdur) : kdur });
+    const MU = doEditor('must', ''), MA = doEditor('may', ''), BK = bookRows(''), no = noteBox('');
+    const pos = h('select', { class: 'in', 'aria-label': '放在' }, h('option', { value: '' }, '最前（出發後）'),
+      stops.map((y, k) => h('option', { value: y.id, selected: o ? y.id === o.after : k === stops.length - 1 }, (k === stops.length - 1 ? '最後：' : '') + '「' + y.name + '」之後')));
+    if (o && !o.after) pos.value = '';
+    const gDo = fgrp('要做甚麼', null, h('div', { class: 'fdo' }, MU.el, MA.el)), gBk = fgrp('預約', null, ...BK.rows, BK.optRow), gNo = fgrp('備註', null, h('div', { class: 'fpad' }, no));
+    [gDo, gBk, gNo].forEach(g => { g.hidden = true; });
+    const more = h('div', { class: 'row fmore' });
+    const addc = (icn, col, l, g, f) => { const b = h('button', { type: 'button', class: 'chip fmc', onclick: () => { g.hidden = false; b.remove(); if (!more.children.length) moreBox.hidden = true; const x = f(); if (x) x.focus(); } },
+      ic('plus', 15), h('span', { class: 'c-' + col, style: 'display:inline-flex;color:var(--c)' }, ic(icn, 15)), l); return b; };
+    more.append(addc('target', 'orange', '必做／可做', gDo, () => gDo.querySelector('input')), addc('ticket', 'red', '預約', gBk, () => null), addc('doc', 'gray', '備註', gNo, () => no));
+    const moreBox = h('section', { class: 'fgrp' }, h('div', { class: 'fgh' }, h('h3', null, '需要時才加')), more);
+    s2.replaceChildren(...[gaphint(), NP.el, fgrp('時間', null, stops.length ? frow('list', 'itinerary', '放在', null, pos) : null, ...TR.rows), gDo, gBk, gNo, moreBox].filter(Boolean));
+    X = { NP, TR, MU, MA, BK, no, pos };
+    step = 2; s1.hidden = true; s2.hidden = false; box().classList.remove('step1');
+    s2.scrollIntoView && box().scrollTo(0, 0);
   };
-  drawMode();
-  modal(['plus', 'itinerary', '加入行程・第 ' + (i + 1) + ' 天'], h('div', { class: 'col itemsheet' },
-    o ? h('div', { class: 'gaphint' }, ic('sun', 16), h('span', null, '空白時間 ' + hm(o.from) + '–' + hm(o.to) + '（' + durS(gapM) + '）')) : null,
-    h('div', { class: 'seg2', role: 'group', 'aria-label': '加入方式' }, seg),
-    searchBox, freeBox, F.doEl, F.durEl, F.tagEl, stops.length ? irow('list', '放在', pos) : null, F.noteEl),
-  [{ label: '取消' }, { label: [ic('plus', 18), '加入行程'], cls: 'pri', fn: () => {
-    const v = F.val();
-    if (!v.must) delete v.must;
-    if (!v.may) delete v.may;
-    let s;
-    if (mode === 'search') {
-      if (!pick) { toast('請先搜尋並揀選地點，或改用「純加行程」', 'err'); pp.q.focus(); return false; }
-      s = Object.assign({ id: uid(), name: pick.name, lon: pick.lon, lat: pick.lat }, v, { done: false });
-      const nv = nav.inp.value.trim(); if (nv) s.nav = nv;
-    } else {
-      const n = nm.value.trim();
-      if (!n) { toast('請輸入名稱', 'err'); nm.focus(); return false; }
-      s = Object.assign({ id: uid(), name: n }, kind ? { kind } : {}, v, { done: false });
-    }
-    const cur = T.doc('day', d.id); if (!cur) return;
-    const list = (cur.stops || []).slice();
-    let at = list.length;
-    if (stops.length) { if (!pos.value) at = 0; else { const k = list.findIndex(y => y.id === pos.value); if (k >= 0) at = k + 1; } }
-    list.splice(at, 0, s);
-    T.update('day', d.id, { stops: list });
-    toast('已加入「' + s.name + '」');
-  } }]);
-  if (!narrow()) (mode === 'free' ? nm : pp.q).focus();
+  const close = modal(['plus', 'itinerary', '加入行程・第 ' + (i + 1) + ' 天'], h('div', { class: 'itemsheet fsheet one' }, s1, s2),
+    [{ label: [ic('plus', 18), '加入第 ' + (i + 1) + ' 天'], cls: 'pri fsave', fn: () => {
+      if (step !== 2 || !X) return false;
+      const v = X.NP.val();
+      if (!v.name) { toast('請輸入行程名', 'err'); X.NP.nm.focus(); return false; }
+      const t = X.TR.val(), mu = X.MU.val(), ma = X.MA.val();
+      const s = Object.assign({ id: uid(), name: v.name }, v.loc ? { lon: v.loc.lon, lat: v.loc.lat } : {}, v.loc && v.loc.nav ? { nav: v.loc.nav } : {},
+        !v.loc && kind ? { kind } : {}, { dur: t.dur, tag: X.BK.val(), note: X.no.value.trim() }, mu ? { must: mu } : {}, ma ? { may: ma } : {}, t.at ? { at: t.at } : {}, { done: false });
+      const cur = T.doc('day', d.id); if (!cur) return;
+      const list = (cur.stops || []).slice();
+      let at = list.length;
+      if (stops.length) { if (!X.pos.value) at = 0; else { const k = list.findIndex(y => y.id === X.pos.value); if (k >= 0) at = k + 1; } }
+      list.splice(at, 0, s);
+      T.update('day', d.id, { stops: list });
+      toast('已加入「' + s.name + '」');
+    } }], false, 'fwide step1');
+  const box = () => close.box;
+  if (!narrow()) pp.q.focus();
 }
 
-/* ✎ one item: the same questions as 加入行程, plus its place / 導航地址, the day, delete */
+/* ✎ one item: 名稱及地點, 時間, 要做甚麼, 預約, 其他 (備註, 可選行程, 類型, 日子) */
 function editStop(i, sid) {
   const days = T.days(), d = days[i]; if (!d) return;
   const s = (d.stops || []).find(y => y.id === sid); if (!s) return;
-  let loc = hasXY(s) ? { lon: s.lon, lat: s.lat } : null;
-  const F = itemFields(s);
-  const nm = h('input', { class: 'in', value: s.name || '', maxlength: 80, 'aria-label': '名稱' });
-  const nav = navField(() => loc);
-  nav.inp.value = s.nav || ''; nav.sync();
-  const where = h('div', { class: 'small grow' });
-  const pickBox = h('div', { hidden: true });
-  const pp = placePicker(i, r => { loc = { lon: r.lon, lat: r.lat }; nav.inp.value = r.nav || ''; nav.sync(); drawLoc(); });
-  pickBox.append(pp.el);
-  const findB = h('button', { type: 'button', class: 'btn sm', onclick: () => { pickBox.hidden = !pickBox.hidden; if (!pickBox.hidden) pp.q.focus(); } });
-  const unsetB = h('button', { type: 'button', class: 'btn sm', onclick: () => { loc = null; nav.sync(); drawLoc(); } }, '移除地點');
-  const drawLoc = () => {
-    where.textContent = '';
-    where.append(loc ? h('span', null, h('b', null, '已定位'), '・' + (+loc.lat).toFixed(4) + ', ' + (+loc.lon).toFixed(4)) : h('span', { class: 'muted' }, '未設地點：不計車程'));
-    findB.textContent = loc ? '更改地點' : '搜尋地點'; unsetB.hidden = !loc;
-  };
-  drawLoc();
-  /* 到達時間: 自動 (by the drive) or 固定 (your own time; arriving earlier leaves 空白時間, later is late) */
+  const k0 = (d.stops || []).indexOf(s);
+  const NP = namePlace(i, { name: s.name, loc: hasXY(s) ? s : null, label: '行程名', keepName: true, icon: hasXY(s) ? 'pin' : (KINDC[s.kind] || KINDC.other)[0], sec: hasXY(s) ? 'itinerary' : (KINDC[s.kind] || KINDC.other)[1],
+    hint: '只影響行程上顯示的名稱，可隨時修改', right: h('span', { class: 'fghr' }, '第 ' + (i + 1) + ' 天・第 ' + (k0 + 1) + ' 項') });
   const sx = dayPlan(days, i).seq.find(x => x.type === 'stop' && x.p.id === sid) || {};
-  const eta = sx.eta != null ? sx.eta : toMin(d.start || '09:00');
-  let fixed = fixedMin(s.at, eta) != null, atM = fixed ? toMin(s.at) : Math.round(eta / 5) * 5 % 1440;
-  const tbtn = h('button', { type: 'button', class: 'btn timeb', 'aria-label': '到達時間', onclick: () => timeSheet('到達時間', hm(atM), v => { atM = toMin(v); fixed = true; drawAt(); }) });
-  const tstep = n => h('button', { type: 'button', class: 'btn icon', 'aria-label': (n < 0 ? '提早' : '延遲') + ' 15 分鐘', onclick: () => { atM = (atM + n + 1440) % 1440; drawAt(); } }, ic(n < 0 ? 'minus' : 'plus', 20));
-  const AT = [[false, '自動', 'car'], [true, '固定', 'pinned']];
-  const atSeg = AT.map(([v, l, icn]) => h('button', { type: 'button', class: 'segbtn', onclick: () => { fixed = v; drawAt(); } }, ic(icn, 16), l));
-  const tRow = h('div', { class: 'row stepper tstep' }, tstep(-15), tbtn, tstep(15));
-  const hint = h('div', { class: 'athint', 'aria-live': 'polite' });
-  const drawAt = () => {
-    atSeg.forEach((b, j) => b.setAttribute('aria-pressed', AT[j][0] === fixed ? 'true' : 'false'));
-    tRow.hidden = !fixed;
-    tbtn.textContent = hm(atM);
-    const f = fixed ? fixedMin(hm(atM), eta) : null;
-    hint.className = 'athint' + (f == null || f === eta ? '' : f > eta ? ' ok' : ' bad');
-    hint.textContent = '';
-    hint.append(ic('car', 15), h('span', null, '按車程 ' + hm(eta) + ' 到'));
-    if (f != null && f !== eta) hint.append(h('span', { class: 'sep', 'aria-hidden': 'true' }, '｜'), ic(f > eta ? 'sun' : 'alert', 15),
-      h('span', null, f > eta ? '空白時間 ' + durS(f - eta) : '遲 ' + durS(eta - f)));
-  };
-  drawAt();
-  const atRow = irow('clock', '到達時間', h('div', { class: 'seg2' }, atSeg), tRow, hint);
-  atRow.classList.add('atrow');
+  const TR = timeRows({ eta: sx.eta != null ? sx.eta : toMin(d.start || '09:00'), at: s.at, dur: s.dur });
+  const MU = doEditor('must', s.must), MA = doEditor('may', s.may), BK = bookRows(s.tag), no = noteBox(s.note);
+  const ksel = h('select', { class: 'in', 'aria-label': '類型' }, KINDSEL.map(([v, l]) => h('option', { value: v, selected: (s.kind || '') === v }, l)));
   const dsel = h('select', { class: 'in', 'aria-label': '日子' },
     days.map((x, j) => h('option', { value: j, selected: j === i }, '第 ' + (j + 1) + ' 天・' + D.short(T.dayDate(j)) + (x.title ? '・' + x.title : ''))));
-  modal(['pen', 'itinerary', '修改行程'], h('div', { class: 'col itemsheet' },
-    irow('tag', '名稱', nm),
-    irow('pin', '地點', h('div', { class: 'row locrow' }, where, findB, unsetB), pickBox),
-    nav.el, F.doEl, atRow, F.durEl, F.tagEl, F.noteEl, irow('cal', '日子', dsel)),
-  [{ label: '刪除', cls: 'danger', fn: () => confirmBox('刪除行程', '確定刪除「' + s.name + '」？', '刪除', () => {
+  const body = h('div', { class: 'itemsheet fsheet' },
+    h('div', { class: 'fcol' }, NP.el, fgrp('時間', null, ...TR.rows)),
+    h('div', { class: 'fcol' }, fgrp('要做甚麼', null, h('div', { class: 'fdo' }, MU.el, MA.el)), fgrp('預約', null, ...BK.rows),
+      fgrp('其他', null, h('div', { class: 'frow top' }, h('span', { class: 'fic c-gray', 'aria-hidden': 'true' }, ic('doc', 19)), h('span', { class: 'flab' }, '備註'), h('span', { class: 'fctl' }, no)),
+        BK.optRow, hasXY(s) ? null : frow('tag', 'gray', '類型', null, ksel), frow('cal', 'calendar', '日子', null, dsel))));
+  modal(['pen', 'itinerary', '修改行程'], body, sheetActs(() => confirmBox('刪除行程', '確定刪除「' + s.name + '」？', '刪除', () => {
     const cur = T.doc('day', d.id); if (cur) T.update('day', d.id, { stops: (cur.stops || []).filter(y => y.id !== sid) });
-  }, true) },
-  { label: '取消' }, { label: '儲存', cls: 'pri', fn: () => {
-    if (!nm.value.trim()) { nm.focus(); return false; }
+  }, true), () => {
+    const v = NP.val();
+    if (!v.name) { toast('請輸入行程名', 'err'); NP.nm.focus(); return false; }
     const cur = T.doc('day', d.id); if (!cur) return;
     const list = (cur.stops || []).slice(), at = list.findIndex(y => y.id === sid); if (at < 0) return;
-    const ns = Object.assign({}, list[at], { name: nm.value.trim() }, F.val());
+    const t = TR.val();
+    const ns = Object.assign({}, list[at], { name: v.name, dur: t.dur, tag: BK.val(), note: no.value.trim(), must: MU.val(), may: MA.val() });
     delete ns.lon; delete ns.lat; delete ns.nav;
-    if (loc) Object.assign(ns, loc);
-    const nv = nav.inp.value.trim(); if (nv) ns.nav = nv;
-    if (fixed) ns.at = hm(atM); else delete ns.at;
+    if (v.loc) { ns.lon = v.loc.lon; ns.lat = v.loc.lat; if (v.loc.nav) ns.nav = v.loc.nav; }
+    else if (!hasXY(s)) { if (ksel.value) ns.kind = ksel.value; else delete ns.kind; }
+    if (t.at) ns.at = t.at; else delete ns.at;
     if (!ns.must) delete ns.must;
     if (!ns.may) delete ns.may;
     const to = +dsel.value, td = T.days()[to];
@@ -2720,7 +2776,18 @@ function editStop(i, sid) {
     T.update('day', d.id, { stops: list });
     T.update('day', td.id, { stops: (td.stops || []).concat([ns]) });
     toast('已移至第 ' + (to + 1) + ' 天');
-  } }]);
+  }), false, 'fwide');
+}
+
+/* 導航地址 (住宿 / 出發地點 sheet, until it gets the 名稱及地點 block too) */
+function navField(get) {
+  const inp = h('input', { class: 'in', maxlength: 200, placeholder: '例如 Hallgrímskirkja, Reykjavík', 'aria-label': '導航地址', enterkeyhint: 'done' });
+  const a = h('a', { class: 'small b noprint', target: '_blank', rel: 'noopener' }, '在 Google 地圖試開');
+  const sync = () => { const p = Object.assign({}, get() || {}, { nav: inp.value.trim() }); a.hidden = !canNav(p); if (!a.hidden) a.href = MB.navUrl(p); };
+  inp.addEventListener('input', sync);
+  sync();
+  return { inp, sync, el: h('div', { class: 'f navf' }, h('div', { class: 'row between' }, h('span', null, '導航地址（Google 地圖用）'), a), inp,
+    h('small', { class: 'muted' }, '按「導航」時 Google 會搜尋這個地址；留空則用座標。')) };
 }
 
 /* 住宿 / 終點 / 出發地點: search a place, or keep the current one and fix its 導航地址 */

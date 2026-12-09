@@ -125,17 +125,25 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await A.click('.allbtn');
     ok(await A.locator('.tl2 .ibd:visible').count() === 0 && (await A.locator('.allbtn').innerText()).includes('全部展開'), '全部收合 closes them again');
     await A.click('.addstop');
-    ok(await A.locator('.modal .segbtn[aria-pressed=true]').innerText() === '搜尋地點' && await A.locator('.modal .addbox button[type=submit]').innerText() === '搜尋地點',
-      '加入行程 sheet opens on 搜尋地點 (button reads 搜尋地點)');
-    await A.click('.modal > .row.end button:has-text("加入行程")');
-    ok(await A.locator('.modal').count() === 1, '加入行程 without a picked place keeps the sheet open');
+    ok(await A.locator('.modal.step1').count() === 1 && await A.locator('.modal .addbox button[type=submit]').innerText() === '搜尋' && !(await A.locator('.modal .fsave').isVisible())
+      && await A.locator('.modal .qgrid.cat .chip').count() === 6, '加入行程 opens on step 1: search a place or a quick item without one (no 加入 button yet)');
     await A.fill('.modal .addbox input[type=search]', 'Bónus Selfoss'); await A.click('.modal .addbox button[type=submit]');
+    await A.waitForSelector('.modal .results .resbtn');
+    const gq = new URL(await A.locator('.modal .results .gchk').first().getAttribute('href'));
+    ok(gq.pathname === '/maps/search/' && gq.searchParams.get('api') === '1' && (gq.searchParams.get('query') || '').startsWith('Bónus'), 'each search result has a 「在 Google 地圖查看」 link to check it first');
     await A.click('.modal .results .resbtn >> nth=0');
-    ok(await A.locator('.modal .resbtn[aria-checked=true]').count() === 1 && await A.locator('.modal .navf input').inputValue() === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland',
-      'picking a result shows its 導航地址 (editable)');
-    await A.click('.modal .chip:has-text("45分")'); await A.click('.modal .chip:has-text("已預約")');
-    await A.fill('.modal textarea[aria-label^="必做"]', '浸溫泉\n\n  拍照  '); await A.fill('.modal textarea[aria-label^="可做"]', '買手信');
-    await A.click('.modal > .row.end button:has-text("加入行程")'); await settle(A);
+    const npHref = new URL(await A.locator('.modal .npplace a').getAttribute('href'));
+    ok(await A.locator('.modal.step1').count() === 0 && await A.locator('.modal input.npname').inputValue() === 'Bónus'
+      && (await A.locator('.modal .npplace').innerText()).includes('Larsenstræti 5, 800 Selfoss, Iceland') && await A.locator('.modal .npplace input').count() === 0
+      && npHref.searchParams.get('query') === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland',
+      'picking a result opens step 2: 行程名 filled from it, 地點 = its official name + address (not typed) with a Google 地圖 check link');
+    ok(await A.locator('.modal .fgrp:has-text("要做甚麼")').isHidden() && await A.locator('.modal .fmc').count() === 3, 'step 2 hides 要做甚麼／預約／備註 until 「需要時才加」');
+    await A.click('.modal .chip:has-text("45分")');
+    await A.click('.modal .fmc:has-text("預約")'); await A.check('.modal input[aria-label="需要預約"]'); await A.click('.modal .bkseg .segbtn:has-text("已預約")');
+    await A.click('.modal .fmc:has-text("必做")');
+    for (const v of ['浸溫泉', '   ', '  拍照  ']) { await A.fill('.modal input[aria-label="加一項必做"]', v); await A.press('.modal input[aria-label="加一項必做"]', 'Enter'); }
+    await A.fill('.modal input[aria-label="加一項可做"]', '買手信');              // typed but not added with Enter: still saved
+    await A.click('.modal .fsave'); await settle(A);
     const bon = await A.evaluate(() => TFR.T.days()[0].stops.find(s => s.name === 'Bónus'));
     ok(bon && bon.nav === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland' && bon.dur === 45 && bon.tag === 'bk', 'a place added from search keeps its name + address for navigation, stay 45 min, 已預約');
     ok(bon && bon.must === '浸溫泉\n拍照' && bon.may === '買手信', '必做／可做 saved one item per line (blank lines and spaces dropped)');
@@ -147,12 +155,13 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     const navRows = await A.evaluate(() => [...document.querySelectorAll('.tl2 .it-card')].map(r => ({ nav: !!r.querySelector('.ich a.navbtn[href^="https://www.google.com/maps/dir/"]'),
       full: !!r.querySelector('.ibd a.navfull[href^="https://www.google.com/maps/dir/"]') })));
     ok(navRows.length >= 4 && navRows.every(r => r.nav && r.full), 'every card with a place (start, stops, stay) has a small 導航 button, and 導航 in its details');
-    /* 純加行程: meals / rest without a place */
-    await A.click('.addstop'); await A.click('.modal .segbtn:has-text("純加行程")');
+    /* 沒有特定地點: meals / rest without a place */
+    await A.click('.addstop');
     await A.click('.modal .qgrid.cat .chip:has-text("午餐")');
-    ok(await A.locator('.modal input[aria-label="名稱"]').inputValue() === '午餐' && await A.locator('.modal .stepv').innerText() === '1 小時', '純加行程: 午餐 fills the name and 1 hour');
+    ok(await A.locator('.modal input.npname').inputValue() === '午餐' && await A.locator('.modal .stepv').innerText() === '1 小時'
+      && (await A.locator('.modal .npnone').innerText()).includes('未選擇地點'), 'quick item 午餐: step 2 with the name, 1 hour and no place');
     await A.selectOption('.modal select[aria-label="放在"]', '');
-    await A.click('.modal > .row.end button:has-text("加入行程")'); await settle(A);
+    await A.click('.modal .fsave'); await settle(A);
     const lunch = await A.evaluate(() => TFR.T.days()[0].stops[0]);
     ok(lunch && lunch.name === '午餐' && lunch.kind === 'meal' && lunch.dur === 60 && lunch.lon == null, '純加行程 adds 午餐 first, kind meal, no place');
     const lunchRow = A.locator('li.it-item[data-sid="' + lunch.id + '"]');
@@ -213,15 +222,17 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     ok(await A.evaluate(() => TFR.T.days()[0].start) === '07:45', 'time picker sheet sets the day start (07:45)');
     await A.locator('li.it-item[data-sid="' + bon.id + '"] .ibt').click();
     ok(await bli.locator('.dobox.must li').count() === 2 && await bli.locator('.dobox.may li').count() === 1, 'the open card lists 必做 (2 items) and 可做 (1 item)');
-    await A.click('.editb[aria-label="修改「Bónus」"]'); await A.click('.modal .stepper button[aria-label^="增加"]');
-    await A.click('.modal .chip:has-text("可選")'); await A.fill('.modal .navf input', 'Bónus Selfoss, Iceland');
-    ok(await A.locator('.modal textarea[aria-label^="必做"]').inputValue() === '浸溫泉\n拍照', 'the edit sheet shows the saved 必做');
-    await A.fill('.modal textarea[aria-label^="必做"]', '  ');
-    ok(new URL(await A.locator('.modal .navf a').getAttribute('href')).searchParams.get('destination') === 'Bónus Selfoss, Iceland', '「在 Google 地圖試開」 follows the typed 導航地址');
-    await A.selectOption('.modal select[aria-label="日子"]', '1'); await A.click('.modal button:has-text("儲存")'); await settle(A);
-    const moved = await A.evaluate(() => { const ds = TFR.T.days(); return { gone: !ds[0].stops.some(s => s.name === 'Bónus'), s: ds[1].stops.find(s => s.name === 'Bónus') }; });
-    ok(moved.gone && moved.s && moved.s.dur === 60 && moved.s.tag === 'opt' && moved.s.nav === 'Bónus Selfoss, Iceland' && moved.s.lon != null,
-      'edit sheet: +15 min, tag 可選, new 導航地址 and move to day 2 in one save (place kept)');
+    await A.click('.editb[aria-label="修改「Bónus」"]');
+    ok(JSON.stringify(await A.locator('.modal .dofl.must .dol li:not(.doadd) .grow').allInnerTexts()) === '["浸溫泉","拍照"]', 'the edit sheet lists the saved 必做');
+    ok(await A.locator('.modal .npplace input').count() === 0 && (await A.locator('.modal .npplace').innerText()).includes('Larsenstræti 5'), '修改行程: the 地點 is shown, not typed');
+    await A.click('.modal .stepper button[aria-label^="增加"]');
+    await A.check('.modal input[aria-label="可選行程"]');
+    await A.fill('.modal input.npname', 'Bónus 超市');
+    await A.click('.modal button[aria-label="刪除「浸溫泉」"]'); await A.click('.modal button[aria-label="刪除「拍照」"]');
+    await A.selectOption('.modal select[aria-label="日子"]', '1'); await A.click('.modal .fsave'); await settle(A);
+    const moved = await A.evaluate(() => { const ds = TFR.T.days(); return { gone: !ds[0].stops.some(s => /^Bónus/.test(s.name)), s: ds[1].stops.find(s => s.name === 'Bónus 超市') }; });
+    ok(moved.gone && moved.s && moved.s.dur === 60 && moved.s.tag === 'opt' && moved.s.nav === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland' && moved.s.lon != null,
+      'edit sheet: new 行程名 (place and its address kept), +15 min, 可選 and move to day 2 in one save');
     ok(moved.s && !('must' in moved.s) && moved.s.may === '買手信', 'clearing 必做 removes it; 可做 stays');
     /* 固定時間: arriving earlier leaves 空白時間, later is late (day 1, drives mocked away: arrival = end of the item before) */
     const hmS = m => String(Math.floor(((m % 1440) + 1440) % 1440 / 60)).padStart(2, '0') + ':' + String(((m % 60) + 60) % 60).padStart(2, '0');
@@ -231,9 +242,11 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     const fxName = await A.evaluate(id => TFR.T.days()[0].stops.find(s => s.id === id).name, fxId);
     const openEdit = async () => { if (await fxLi().locator('.ibt[aria-expanded=false]').count()) await fxLi().locator('.ibt').click(); await fxLi().locator('.editb').click(); };
     await openEdit();
-    ok(await A.locator('.modal .atrow .segbtn[aria-pressed=true]').innerText() === '自動' && !(await A.locator('.modal .atrow .timeb').isVisible()), '修改行程: 到達時間 starts on 自動');
-    const eta = toM(/按車程 (\d\d:\d\d) 到/.exec(await A.locator('.modal .athint').innerText())[1]);
+    const autoT = await A.locator('.modal .atrow .segbtn[aria-pressed=true]').innerText();
+    ok(/^自動・\d\d:\d\d$/.test(autoT) && !(await A.locator('.modal .atrow .timeb').isVisible()), '修改行程: 到達時間 starts on 自動 (with the time from the drive)');
+    const eta = toM(autoT.slice(-5));
     await A.click('.modal .atrow .segbtn:has-text("固定")');
+    ok((await A.locator('.modal .athint').innerText()).includes('按車程 ' + hmS(eta) + ' 到'), '固定 shows the drive arrival as a hint');
     const t0v = toM(await A.locator('.modal .timeb').innerText());
     for (let k = 0; k < 4; k++) await A.click('.modal .atrow button[aria-label="延遲 15 分鐘"]');
     const fixAt = hmS(t0v + 60), gapM = t0v + 60 - eta;
@@ -252,7 +265,9 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
       && /空白時間/.test(await A.locator('.daybar .dbtrack').getAttribute('aria-label')), 'the day bar shows the 空白時間 (tag, green part, label)');
     await gap.locator('.gapadd').click();
     const prevId = (await order()).slice(-2)[0];
-    ok((await A.locator('.modal .gaphint').innerText()).includes(hmS(eta) + '–' + fixAt) && await A.locator('.modal select[aria-label="放在"]').inputValue() === (prevId === fxId ? '' : prevId),
+    const gapTxt = await A.locator('.modal .gaphint').first().innerText();
+    await A.click('.modal .qgrid.cat .chip:has-text("其他")');
+    ok(gapTxt.includes(hmS(eta) + '–' + fixAt) && await A.locator('.modal select[aria-label="放在"]').inputValue() === (prevId === fxId ? '' : prevId),
       '＋ on 空白時間 opens 加入行程 with that time and puts the item before the fixed one');
     await A.keyboard.press('Escape');
     /* late: fixed 30 minutes before the arrival */
