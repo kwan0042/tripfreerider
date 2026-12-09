@@ -1963,6 +1963,34 @@ function dayBar(pl, i) {
 /* Timeline of day i: start -> stops -> stay, with drive legs and clock times.
    Legs: points = dayPoints(days, i) = [start?] + [stops with coords] + [stay?]; route.legs[k] joins points k and k+1,
    so a leg is attached to every point with coords except the first one, counting only points with coords. */
+/* 住宿 / 機場 times against the plan: early check-in, late check-out, early / late for the airport */
+const okT = t => /^\d{1,2}:\d{2}$/.test(String(t || ''));
+function placeHints(days, i, pl) {
+  const d = days[i] || {}, out = { start: null, end: null };
+  const sx = pl.seq.find(x => x.type === 'start'), ex = pl.seq.find(x => x.type === 'stay');
+  if (sx) {
+    const f = d.from && d.from.name ? d.from : null, p = f || (i > 0 && days[i - 1].stay) || {}, o = { air: '', co: '', late: 0 };
+    if (f && f.kind === 'air') o.air = [f.flight, okT(f.arr) ? f.arr + ' 抵達' : '', okT(f.out) ? f.out + ' 離開機場' : ''].filter(Boolean).join('・');
+    if ((p.kind || 'stay') === 'stay' && okT(p.co)) { o.co = p.co; o.late = Math.max(0, sx.arr - toMin(p.co)); }
+    out.start = o;
+  }
+  if (ex) {
+    const p = ex.p, o = { air: '', arr: ex.arr };
+    if (p.kind === 'air') {
+      o.air = [p.flight, okT(p.dep) ? p.dep + ' 起飛' : '', okT(p.ckFirst) ? p.ckFirst + ' 起可辦理登機' : ''].filter(Boolean).join('・');
+      if (okT(p.ckLast) && ex.arr > toMin(p.ckLast)) o.late = p.ckLast;
+      else if (okT(p.ckFirst) && ex.arr < toMin(p.ckFirst)) o.early = p.ckFirst;
+      else if (okT(p.ckLast)) o.inTime = true;
+      if (okT(p.ckFirst) || okT(p.ckLast)) o.ck = '辦理登機 ' + (okT(p.ckFirst) ? p.ckFirst : '') + '–' + (okT(p.ckLast) ? p.ckLast : '');
+    } else if ((p.kind || 'stay') === 'stay') {
+      if (okT(p.ci) && ex.arr < toMin(p.ci)) o.early = p.ci;
+      if (okT(p.ci) || okT(p.co)) o.inout = [okT(p.ci) ? p.ci + ' 起入住' : '', okT(p.co) ? '翌日 ' + p.co + ' 前退房' : ''].filter(Boolean).join('・');
+    }
+    out.end = o;
+  }
+  return out;
+}
+
 function dayPlan(days, i) {
   const d = days[i] || {}, start = dayStart(days, i), pts = dayPoints(days, i), sig = routeSig(pts);
   const r = d.route || null, fresh = !!(r && r.sig === sig && !r.err), legs = fresh ? (r.legs || []) : [];
@@ -2199,9 +2227,11 @@ PAGES.itinerary = (page, args) => {
     : ed ? h('button', { type: 'button', class: 'btn link sm noprint addnote', style: 'align-self:flex-start', onclick: editNote }, ic('doc', 15), '加入當日備註') : null;
 
   /* 空白時間 / 趕不及: a stop with its own arrival time (固定時間) */
-  const lates = pl.seq.filter(x => x.late);
-  const lateNote = lates.length ? h('div', { class: 'latenote' }, ic('alert', 18),
-    h('span', { class: 'grow' }, lates.map(x => '「' + x.p.name + '」趕不及 ' + hm(x.fixed) + '（遲 ' + durS(x.late) + '）').join('；'))) : null;
+  const PH = placeHints(days, i, pl), SH = PH.start || {}, EH = (d.stay && d.stay.name && PH.end) || {};
+  const lateMsg = pl.seq.filter(x => x.late).map(x => '「' + x.p.name + '」趕不及 ' + hm(x.fixed) + '（遲 ' + durS(x.late) + '）')
+    .concat(SH.late ? ['出發時間遲過最晚退房 ' + SH.co + '（遲 ' + durS(SH.late) + '）'] : [],
+      EH.late ? [hm(EH.arr) + ' 到機場，遲過最遲辦理登機 ' + EH.late + '，可縮短行程或提早出發'] : []);
+  const lateNote = lateMsg.length ? h('div', { class: 'latenote' }, ic('alert', 18), h('span', { class: 'grow' }, lateMsg.join('；'))) : null;
 
   /* the day's cards: one per item, all the same height; tap to see the details */
   const nums = stopNums(stops);
@@ -2259,9 +2289,14 @@ PAGES.itinerary = (page, args) => {
   if (startX) {
     const p = startX.p, lbl = i === 0 || d.from ? '出發地點' : '由前一晚住宿出發';
     tl.append(h('li', { class: 'it-item it-start' }, itCard({
-      key: 'start:' + d.id, cls: 'startc', tm: tmEl(hm(startX.arr)), name: p.name || '出發地點', dl: placeLine(p, canNav(p) ? '' : '未定位'), kl: h('span', null, lbl),
+      key: 'start:' + d.id, cls: 'startc' + (SH.late ? ' islate' : ''), tm: tmEl(hm(startX.arr)), name: p.name || '出發地點',
+      dl: SH.air ? dlEl('plane', 'air', SH.air) : placeLine(p, canNav(p) ? '' : '未定位'),
+      kl: [SH.co ? SH.late ? h('span', { class: 'tag late', title: '出發時間遲過最晚退房 ' + SH.co }, ic('alert', 12), '遲過退房 ' + SH.co)
+        : h('span', { class: 'tag okt', title: '最晚退房 ' + SH.co }, ic('checkc', 12), SH.co + ' 前退房') : null, h('span', null, lbl)],
       dot: h('span', { class: 'dot s', role: 'img', 'aria-label': '出發', title: '出發' }, ic('flag', 15)), nav: navBtn(p),
-      rows: [drow('clock', '', hm(startX.arr) + ' 出發'), p.nav ? drow('pin', 'addr', p.nav) : null, !canNav(p) ? drow('pin', 'muted', '未定位') : null],
+      rows: [drow('clock', '', hm(startX.arr) + ' 出發'), SH.air ? drow('plane', '', SH.air) : null,
+        SH.co ? drow('bed', SH.late ? 'bad' : '', '最晚退房 ' + SH.co + (SH.late ? '・出發時間遲 ' + durS(SH.late) : '')) : null,
+        d.from && d.from.note ? drow('doc', 'memo', d.from.note) : null, p.nav ? drow('pin', 'addr', p.nav) : null, !canNav(p) ? drow('pin', 'muted', '未定位') : null],
       acts: [fullNav(p), ed ? h('span', { class: 'grow' }) : null, ed ? h('button', { type: 'button', class: 'btn editb', 'aria-label': '修改出發地點', onclick: () => placeSheet(i, 'from') }, ic('pen', 15), '修改') : null]
     })));
   }
@@ -2310,10 +2345,19 @@ PAGES.itinerary = (page, args) => {
   const stayX = pl.seq.find(x => x.type === 'stay'), isEnd = i === days.length - 1, hasStay = !!(d.stay && d.stay.name);
   const sl = isEnd ? '終點' : '住宿';
   tl.append(h('li', { class: 'it-item it-stay' }, stayX ? legEl(stayX.leg) : null, itCard({
-    key: 'stay:' + d.id, cls: 'stayc' + (hasStay ? '' : ' unset'), tm: tmEl(stayX ? hm(stayX.arr) : '—', stayX ? '抵達' : ''), name: hasStay ? d.stay.name : '未設定' + sl,
-    dl: placeLine(hasStay ? d.stay : null, hasStay ? '' : '按 ✎ 設定' + sl), kl: h('span', null, sl + (hasStay && !canNav(d.stay) ? '（未定位）' : '')),
-    dot: h('span', { class: 'dot stay', role: 'img', 'aria-label': sl, title: sl }, ic('house', 15)), nav: hasStay ? navBtn(d.stay) : null,
-    rows: [drow('clock', '', stayX ? hm(stayX.arr) + ' 抵達' : '未設定' + sl), hasStay && d.stay.nav ? drow('pin', 'addr', d.stay.nav) : null],
+    key: 'stay:' + d.id, cls: 'stayc' + (hasStay ? '' : ' unset') + (EH.late ? ' islate' : ''), tm: tmEl(stayX ? hm(stayX.arr) : '—', stayX ? '抵達' : ''), name: hasStay ? d.stay.name : '未設定' + sl,
+    dl: EH.air ? dlEl('plane', 'air', EH.air) : placeLine(hasStay ? d.stay : null, hasStay ? '' : '按 ✎ 設定' + sl),
+    kl: [EH.late ? h('span', { class: 'tag late', title: '遲過最遲辦理登機 ' + EH.late }, ic('alert', 12), '遲過辦理登機')
+        : EH.early ? h('span', { class: 'tag amb', title: '早到：' + EH.early + (d.stay.kind === 'air' ? ' 起可辦理登機' : ' 起可入住') }, ic('alert', 12),
+          '早到・' + EH.early + (d.stay.kind === 'air' ? ' 登機' : ' 入住'))
+          : EH.inTime ? h('span', { class: 'tag okt' }, ic('checkc', 12), '登機時間內') : null,
+      h('span', null, sl + (hasStay && !canNav(d.stay) ? '（未定位）' : ''))],
+    dot: h('span', { class: 'dot stay', role: 'img', 'aria-label': sl, title: sl }, ic(hasStay && d.stay.kind === 'air' ? 'plane' : 'house', 15)), nav: hasStay ? navBtn(d.stay) : null,
+    rows: [drow('clock', '', stayX ? hm(stayX.arr) + ' 抵達' : '未設定' + sl), EH.air ? drow('plane', '', EH.air) : null,
+      EH.ck ? drow('clock', EH.late ? 'bad' : '', EH.ck + (EH.late ? '・遲 ' + durS(EH.arr - toMin(EH.late)) : '')) : null,
+      EH.inout ? drow('bed', '', EH.inout) : null,
+      EH.early && d.stay.kind !== 'air' ? drow('alert', 'amb', '早到：' + EH.early + ' 起可入住，可先寄存行李') : null,
+      hasStay && d.stay.note ? drow('doc', 'memo', d.stay.note) : null, hasStay && d.stay.nav ? drow('pin', 'addr', d.stay.nav) : null],
     acts: [hasStay ? fullNav(d.stay) : null, ed ? h('span', { class: 'grow' }) : null,
       ed ? h('button', { type: 'button', class: 'btn editb', 'aria-label': isEnd ? '修改終點' : '修改住宿', onclick: () => placeSheet(i, 'stay') }, ic('pen', 15), '修改') : null]
   })));
@@ -2592,6 +2636,7 @@ function namePlace(i, o) {
       h('button', { type: 'button', class: 'btn', onclick: toggle }, ic('search', 16), '選擇地點'))]));
   };
   draw();
+  if (o.open) setTimeout(() => { if (!pp) toggle(); }, 0);
   const el = fgrp('名稱及地點', o.right,
     h('div', { class: 'npn' }, h('label', { class: 'npl' }, h('span', { class: 'nplab' }, o.label),
       h('span', { class: 'npin' }, tile(o.icon || 'pin', o.sec || 'itinerary', 30), nm, h('span', { class: 'npen', 'aria-hidden': 'true' }, ic('pen', 16)))),
@@ -2779,49 +2824,86 @@ function editStop(i, sid) {
   }), false, 'fwide');
 }
 
-/* 導航地址 (住宿 / 出發地點 sheet, until it gets the 名稱及地點 block too) */
-function navField(get) {
-  const inp = h('input', { class: 'in', maxlength: 200, placeholder: '例如 Hallgrímskirkja, Reykjavík', 'aria-label': '導航地址', enterkeyhint: 'done' });
-  const a = h('a', { class: 'small b noprint', target: '_blank', rel: 'noopener' }, '在 Google 地圖試開');
-  const sync = () => { const p = Object.assign({}, get() || {}, { nav: inp.value.trim() }); a.hidden = !canNav(p); if (!a.hidden) a.href = MB.navUrl(p); };
-  inp.addEventListener('input', sync);
-  sync();
-  return { inp, sync, el: h('div', { class: 'f navf' }, h('div', { class: 'row between' }, h('span', null, '導航地址（Google 地圖用）'), a), inp,
-    h('small', { class: 'muted' }, '按「導航」時 Google 會搜尋這個地址；留空則用座標。')) };
+/* a time row: 「未設定」 or HH:MM (opens the time sheet), × clears it */
+function timeField(icn, col, label, sub, val, title) {
+  let v = /^\d{1,2}:\d{2}$/.test(String(val || '')) ? val : '';
+  const b = h('button', { type: 'button', class: 'btn timeb tf', 'aria-label': label, onclick: () => timeSheet(title || label, v || '12:00', x => { v = x; draw(); }) });
+  const clr = h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '清除' + label, title: '清除', onclick: () => { v = ''; draw(); } }, ic('x', 16));
+  const draw = () => { b.textContent = v || '未設定'; b.classList.toggle('unset', !v); clr.hidden = !v; };
+  draw();
+  return { el: frow(icn, col, label, sub, clr, b), val: () => v };
 }
+const infoRow = t => h('div', { class: 'row finfo' }, ic('info', 15), h('span', null, t));
+const PKIND = { stay: ['bed', 'orange', '住宿'], air: ['plane', 'blue', '機場'], other: ['pin', 'gray', '其他'] };
+/* which fields a 住宿 / 出發地點 keeps for each type */
+const PFIELDS = { stay: ['ci', 'co'], air: ['flight', 'arr', 'out', 'dep', 'ckFirst', 'ckLast', 'startOut'], other: [] };
 
-/* 住宿 / 終點 / 出發地點: search a place, or keep the current one and fix its 導航地址 */
+/* 住宿 / 終點 / 出發地點: type (住宿・機場・其他), 名稱及地點, then the times that type needs */
 function placeSheet(i, mode) {
-  const d = T.days()[i]; if (!d) return;
+  const days = T.days(), d = days[i]; if (!d) return;
   if (mode === 'stop') { addSheet(i); return; }
-  const TT = { stay: i === T.days().length - 1 ? '設定終點' : '設定住宿', from: '設定出發地點' };
+  const isEnd = mode === 'stay' && i === days.length - 1;
   const cur0 = d[mode] && d[mode].name ? d[mode] : null;
-  let close = () => { };
-  const put = p => {
-    const cur = T.doc('day', d.id); if (!cur) return;
-    const loc = hasXY(p) ? Object.assign({ lon: p.lon, lat: p.lat }, p.nav ? { nav: p.nav } : {}) : {};
-    T.update('day', d.id, { [mode]: Object.assign({ name: p.name }, loc) });
-    toast('已更新');
-    close();
+  const looksAir = p => /機場|airport|flugv[öo]llur/i.test((p.name || '') + ' ' + (p.nav || ''));
+  let kind = cur0 ? (PKIND[cur0.kind] ? cur0.kind : looksAir(cur0) ? 'air' : mode === 'from' ? 'other' : 'stay')
+    : mode === 'from' ? (i === 0 ? 'air' : 'other') : isEnd && i > 0 ? 'air' : 'stay';
+  const word = mode === 'from' ? '出發地點' : isEnd ? '終點' : '住宿';
+  const NP = namePlace(i, { name: cur0 ? cur0.name : '', loc: cur0 && hasXY(cur0) ? cur0 : null, label: '名稱', keepName: !!cur0, open: !cur0,
+    icon: 'house', sec: 'checklist', searchPh: '搜尋酒店、機場或地點名稱', hint: '只影響行程上顯示的名稱，可隨時修改',
+    right: h('span', { class: 'fghr' }, '第 ' + (i + 1) + ' 天' + word) });
+  const c = cur0 || {};
+  const nextDate = D.short(T.dayDate(i + 1)), thisDate = D.short(T.dayDate(i));
+  /* 住宿 */
+  const CI = timeField('clock', 'orange', '最早入住', '第 ' + (i + 1) + ' 天・' + thisDate, c.ci, '最早入住時間');
+  const CO = timeField('clock', 'orange', '最晚退房', mode === 'from' ? '這天出發前' : '翌日・第 ' + (i + 2) + ' 天 ' + nextDate, c.co, '最晚退房時間');
+  const gStay = mode === 'from'
+    ? fgrp('退房', null, CO.el, infoRow('行程會提示：出發時間遲過最晚退房時間。'))
+    : fgrp('入住及退房', null, CI.el, CO.el, infoRow('行程會提示：早過入住時間到達，或翌日出發遲過退房時間。'));
+  /* 機場 */
+  const fl = h('input', { class: 'in fflight', value: c.flight || '', maxlength: 20, placeholder: '例如 FI 602', 'aria-label': '航班編號', autocapitalize: 'characters' });
+  const flRow = frow('hash', 'blue', '航班編號', null, fl);
+  let gAir;
+  const AR = timeField('clock', 'blue', '抵達時間', thisDate, c.arr, '航班抵達時間');
+  const OU = timeField('clock', 'itinerary', '離開機場', '出閘、取行李及取車後', c.out, '預計離開機場時間');
+  const so = swi(c.startOut !== false, '第 ' + (i + 1) + ' 天行程由離開機場時間開始', () => { });
+  const DP = timeField('plane', 'blue', '起飛時間', thisDate, c.dep, '起飛時間');
+  const K1 = timeField('clock', 'orange', '最早辦理登機', '櫃位開放', c.ckFirst, '最早辦理登機時間');
+  const K2 = timeField('clock', 'red', '最遲辦理登機', '到達機場的限期', c.ckLast, '最遲辦理登機時間');
+  if (mode === 'from') gAir = fgrp('航班（抵達）', null, flRow, AR.el, OU.el, frow('timeline', 'itinerary', '行程由此開始', '這天由離開機場時間開始計算', so));
+  else gAir = fgrp('航班（離開）', null, flRow, DP.el, K1.el, K2.el, infoRow('行程會提示：到達機場遲過最遲辦理登機時間。'));
+  const no = noteBox(c.note);
+  no.placeholder = '例如含早餐、泊車資料';
+  const gNote = fgrp('備註', null, h('div', { class: 'fpad' }, no));
+  const seg = mseg(['stay', 'air', 'other'].map(k => [k, [h('span', { class: 'c-' + PKIND[k][1], style: 'display:inline-flex;color:var(--c)' }, ic(PKIND[k][0], 16)), PKIND[k][2]]]), '地點類型', k => { kind = k; draw(); });
+  seg.el.classList.add('fkind');
+  const draw = () => {
+    seg.set(kind); gStay.hidden = kind !== 'stay'; gAir.hidden = kind !== 'air';
+    const t = NP.el.querySelector('.npin .tile'); if (t) t.replaceWith(tile(PKIND[kind][0], PKIND[kind][1], 30));
   };
-  const pp = placePicker(i, put, '搜尋酒店或地點名稱');
-  let nowBox = null;
-  if (cur0) {
-    const nav = navField(() => cur0);
-    nav.inp.value = cur0.nav || ''; nav.sync();
-    nowBox = h('div', { class: 'col nowbox', style: 'gap:8px' }, h('p', { class: 'small', style: 'margin:0' }, '目前：', h('b', null, cur0.name)), nav.el,
-      h('button', { type: 'button', class: 'btn sm', style: 'align-self:flex-start', onclick: () => {
-        const v = nav.inp.value.trim(), c = T.doc('day', d.id); if (!c || !c[mode]) return;
-        const o = Object.assign({}, c[mode]); if (v) o.nav = v; else delete o.nav;
-        T.update('day', d.id, { [mode]: o }); toast('已儲存導航地址'); close();
-      } }, '儲存導航地址'));
-  }
-  const acts = [{ label: '關閉' }];
-  if (d[mode]) acts.unshift({ label: mode === 'from' ? '移除（改為由前一晚住宿出發）' : '移除', cls: 'danger', fn: () => { T.update('day', d.id, { [mode]: null }); } });
-  close = modal(TT[mode] + '・第 ' + (i + 1) + ' 天', h('div', { class: 'col itemsheet' }, nowBox,
-    h('div', { class: 'f' }, h('span', null, cur0 ? '改為其他地點' : '地點'), pp.el),
-    h('button', { type: 'button', class: 'btn link sm', style: 'align-self:flex-start', onclick: () => { const v = pp.q.value.trim(); if (!v) { pp.q.focus(); toast('請先輸入名稱'); return; } put({ name: v }); } }, '只以名稱設定（不定位）'),
-    h('p', { class: 'tiny muted', style: 'margin:0' }, '搜尋只在按下「搜尋地點」時進行。未定位的地點不會計算車程。')), acts, true);
+  draw();
+  const body = h('div', { class: 'itemsheet fsheet' }, h('div', { class: 'fcol' }, seg.el, NP.el), h('div', { class: 'fcol' }, gStay, gAir, gNote));
+  const del = cur0 || d[mode] ? () => { T.update('day', d.id, { [mode]: null }); toast(mode === 'from' ? '已移除，改為由前一晚住宿出發' : '已移除' + word); } : null;
+  modal([mode === 'from' ? 'flag' : 'house', mode === 'from' ? 'itinerary' : 'checklist', (cur0 ? '修改' : '設定') + word + '・第 ' + (i + 1) + ' 天'], body, sheetActs(del, () => {
+    const v = NP.val();
+    if (!v.name) { toast('請輸入名稱或搜尋地點', 'err'); NP.nm.focus(); return false; }
+    const cur = T.doc('day', d.id); if (!cur) return;
+    const o = Object.assign({}, cur[mode] || {}, { name: v.name, kind });
+    delete o.lon; delete o.lat; delete o.nav;
+    if (v.loc) { o.lon = v.loc.lon; o.lat = v.loc.lat; if (v.loc.nav) o.nav = v.loc.nav; }
+    for (const k of [].concat(PFIELDS.stay, PFIELDS.air)) delete o[k];
+    const put = (k, x) => { if (x) o[k] = x; };
+    if (kind === 'stay') { if (mode !== 'from') put('ci', CI.val()); put('co', CO.val()); }
+    if (kind === 'air') {
+      put('flight', fl.value.trim().toUpperCase().replace(/\s+/g, ' '));
+      if (mode === 'from') { put('arr', AR.val()); put('out', OU.val()); o.startOut = so.checked; }
+      else { put('dep', DP.val()); put('ckFirst', K1.val()); put('ckLast', K2.val()); }
+    }
+    const nt = no.value.trim(); if (nt) o.note = nt; else delete o.note;
+    const patch = { [mode]: o };
+    if (mode === 'from' && kind === 'air' && o.startOut && o.out && o.out !== cur.start) patch.start = o.out;
+    T.update('day', d.id, patch);
+    toast(patch.start ? '已更新，第 ' + (i + 1) + ' 天由 ' + o.out + ' 開始' : '已更新');
+  }, null), false, 'fwide');
 }
 
 /* day operations: move, delete (keep ids d01..dNN contiguous), add at the end */

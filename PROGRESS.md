@@ -677,6 +677,13 @@ Build log (newest last):
   (× per item, 「加一項」 + Enter; typed text is kept on save); 預約 = switch 需要預約 + 未預約／已預約; 可選行程 switch; 類型 only for
   items without a place; 日子 moves the item. Footer: 刪除 (icon only on phones), 取消 (desktop), 儲存. modal() gained `cls`, action
   `aria`, and `close.box`. e2e updated (new selectors; nav no longer editable; rename keeps the place) — ALL PASSED (146).
+- 入住／退房 BUILT: `placeSheet` redone with the same grouped form: type 住宿／機場／其他 (`kind` on day.stay / day.from; old places
+  default by name: 機場/airport/flugvöllur → 機場), 名稱及地點 (`namePlace`, search opens straight away for a new place), then
+  住宿: 最早入住 `ci` + 最晚退房 `co` (出發地點: 退房 only); 機場 as 出發地點: `flight`, `arr`, `out`, `startOut` (on save the day's start
+  = `out`); 機場 as 終點/住宿: `flight`, `dep`, `ckFirst`, `ckLast`; 備註 `note`. `placeHints(days,i,pl)` → start card: flight line,
+  「11:00 前退房」 green / 「遲過退房」 red; stay card: 「早到・15:00 入住」 amber (+ detail row 可先寄存行李), airport 「遲過辦理登機」 red
+  (+ red banner with the other 趕不及 notes) / 「早到・登機」 / 「登機時間內」. Public view still shows only the stay name.
+  e2e: 5 new checks — ALL PASSED (151).
 
 ### a) 今日匯率 (RateP1 phone 總覽, RateD1 desktop 總覽, also in InfoP1/InfoD1)
 - 總覽 phone: one slim card under the hero: 「今日匯率・12月9日」 「CA$1 = ISK 88.31」, right 「ISK 1,000 ≈ CA$11.32」. Desktop: top

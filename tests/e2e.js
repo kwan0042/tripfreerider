@@ -286,6 +286,30 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await openEdit(); await A.click('.modal .atrow .segbtn:has-text("自動")');
     await A.click('.modal > .row.end button:has-text("儲存")'); await settle(A);
     ok(await A.evaluate(id => TFR.T.days()[0].stops.find(s => s.id === id).at, fxId) === undefined && await A.locator('.latenote, .tl2 .it-gap, .tm .fx').count() === 0, '自動 removes the fixed time');
+    /* 住宿 / 機場 times: arriving before 最早入住 shows 早到; the last day's airport with a 最遲辦理登機 deadline */
+    const openCard = async c => { if (await c.locator('.ibt[aria-expanded=false]').count()) await c.locator('.ibt').click(); };
+    const pickT = async (hh, mm) => { const ts = A.locator('.modal').last();
+      await ts.locator('.tgrid.h .tcell', { hasText: hh }).click(); await ts.locator('.tgrid.m .tcell', { hasText: ':' + mm }).click(); await ts.locator('button:has-text("儲存")').click(); };
+    await openCard(A.locator('.it-stay')); await A.locator('.it-stay .editb').click();
+    ok(await A.locator('.modal .fkind .segbtn[aria-pressed=true]').innerText() === '住宿' && await A.locator('.modal input.npname').inputValue() === await A.evaluate(() => TFR.T.days()[0].stay.name)
+      && await A.locator('.modal .npplace input').count() === 0, '修改住宿: type 住宿, its name editable, its place not typed');
+    await A.click('.modal button[aria-label="最早入住"]'); await pickT('23', '55');
+    await A.click('.modal .fsave'); await settle(A);
+    const st1 = await A.evaluate(() => TFR.T.days()[0].stay);
+    ok(st1.kind === 'stay' && st1.ci === '23:55' && !('co' in st1) && (await A.locator('.it-stay .kl').innerText()).includes('早到・23:55 入住'),
+      '最早入住 23:55 saved; arriving before it shows 「早到」 on the 住宿 card');
+    await A.goto(BASE + '#/t/' + trip + '/itinerary/3'); await settle(A);
+    await openCard(A.locator('.it-stay')); await A.click('.it-stay .editb[aria-label="修改終點"]');
+    await A.click('.modal .fkind .segbtn:has-text("機場")');
+    ok(await A.locator('.modal .fgrp:has-text("航班（離開）")').isVisible() && await A.locator('.modal .fgrp:has-text("入住及退房")').isHidden(), '機場 shows the flight times instead of 入住及退房');
+    await A.fill('.modal input[aria-label="航班編號"]', 'fi  603');
+    await A.click('.modal button[aria-label="最遲辦理登機"]'); await pickT('00', '05');
+    await A.click('.modal .fsave'); await settle(A);
+    const st3 = await A.evaluate(() => TFR.T.days()[2].stay);
+    ok(st3.kind === 'air' && st3.flight === 'FI 603' && st3.ckLast === '00:05' && !('ci' in st3), '終點 saved as 機場 with the flight (upper case) and 最遲辦理登機');
+    ok((await A.locator('.latenote').innerText()).includes('遲過最遲辦理登機 00:05') && (await A.locator('.it-stay .kl').innerText()).includes('遲過辦理登機')
+      && (await A.locator('.it-stay .dl').innerText()).includes('FI 603'), 'arriving after the latest check-in: red note at the top, 「遲過辦理登機」 and the flight on the 終點 card');
+    await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
     /* phones: same cards, touch drag on the handle, floating 加入行程 */
     await A.setViewportSize({ width: 390, height: 844 }); await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
     ok(aligned(await cols(A)), 'phone: time, dot and name columns line up on every card');

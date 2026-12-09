@@ -567,3 +567,18 @@ body.dragging-now, body.dragging-now * { user-select: none; -webkit-user-select:
   .fsub { padding-left: 12px; }
   .fsub.qgrid.dur { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+
+/* ---------- 住宿 / 機場 times: sheet + itinerary hints ---------- */
+.seg2.mseg.fkind { display: flex; width: 100%; }
+.fkind .segbtn { flex: 1; height: 40px; gap: 6px; font-size: 14px; }
+.btn.timeb.tf { flex: none; width: 96px; height: 40px; font-size: 16px; font-weight: 700; }
+.btn.timeb.tf.unset { color: var(--mut); font-size: 14px; font-weight: 500; }
+.in.fflight { width: 132px; height: 40px; font-weight: 700; text-transform: uppercase; }
+.finfo { align-items: flex-start; gap: 8px; padding: 9px 12px; background: #FAFBF9; color: var(--ink2); font-size: 12px; }
+.finfo svg { flex: none; margin-top: 1px; color: var(--mut); }
+.tag.amb, .tag.okt { display: inline-flex; align-items: center; gap: 3px; border-radius: 999px; font-weight: 700; }
+.tag.amb { background: #FFF4D6; color: #6E4B00; } .tag.amb svg { flex: none; color: #9A6A00; }
+.tag.okt { background: #E2F3E8; color: #24613D; } .tag.okt svg { flex: none; color: #2F7D4F; }
+.it-card.islate { border-color: #F1C3BE; }
+.dl .di.air svg { color: var(--pri); }
+.drow.amb { color: #6E4B00; font-weight: 700; } .drow.amb > .di { color: #9A6A00; }
