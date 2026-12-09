@@ -528,6 +528,17 @@ Canvas page `cards` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVU
   - Calendar 時間軸: pinned mark on fixed times (red when late). Print shows the details, hides chevrons/handles.
   - core: `shrink` icon; Esc closes only the top sheet (time sheet over 修改行程).
 
+## Next request (2026-12-09) — 卡片加「要做甚麼」一行 — PREVIEW, PENDING APPROVAL (build nothing yet)
+User: 「每張card想加一行個個地點係做D咩 多過一行就... 按下卡打開就睇到哂 做D咩可能會好多行」
+Canvas page `activity` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma — ActP1 (collapsed), ActP2 (Blue Lagoon
+open), ActP3 (修改行程 with 要做甚麼), ActP4 (360 wide, text 130%), ActD1 (desktop). Generator: scratchpad `fun/pages_i.py`.
+- Collapsed card: name / 要做甚麼 (one line; several lines joined with ・, … when longer) / key line (tags + 停留). Same height for
+  every card (~84px instead of 64). No 要做甚麼 -> the 備註 in grey; neither -> faint 「未寫要做甚麼」. Start / stay: the address.
+- Open card: 要做甚麼 first, one item per line (bulleted, tinted box), then time, 須預約, 備註, address, buttons.
+- 修改行程 / 加入行程: a 要做甚麼 textarea (several lines, one item per line) under the place.
+- Question for the user: A (recommended) a new optional stop field (e.g. `act`), 備註 stays for practical details; or
+  B reuse the existing 備註 as that line (no new field). No DB change either way (stops live in the day doc).
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
