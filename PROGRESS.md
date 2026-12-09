@@ -539,7 +539,7 @@ open), ActP3 (修改行程 with 要做甚麼), ActP4 (360 wide, text 130%), ActD
 - Question for the user: A (recommended) a new optional stop field (e.g. `act`), 備註 stays for practical details; or
   B reuse the existing 備註 as that line (no new field). No DB change either way (stops live in the day doc).
 
-## Next request (2026-12-09) — 必做／可做 + 離線使用 — ALL APPROVED 2026-12-09 (「全批 遲改嘅贏 做完哂就deploy」), BUILT + TESTED, DEPLOYING
+## Next request (2026-12-09) — 必做／可做 + 離線使用 — ALL APPROVED 2026-12-09 (「全批 遲改嘅贏 做完哂就deploy」), DEPLOYED 2026-12-09 (main 32a55f0, live app.0db3dc38a4.js)
 Decisions: icons/colours as previewed; card shows 必做 + 「可做 N 項」; same field changed by both -> later edit wins + 「改用我的」.
 Deploy to main once everything is built and the e2e passes.
 User: 「A 分必做同可做 比edit/add preview我睇下張form / 另外可唔可以加一個btn係 nav/頂 按下就可以離線冇上網都可以用到所有該個旅程所有頁?
@@ -605,7 +605,8 @@ Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e6
     edits still in the queue.
   - That test is now `tests/offline.js` (port 8796, own temp trip, deleted at the end). Before a deploy run BOTH:
     `NODE_PATH=$(npm root -g) node tests/e2e.js` and `NODE_PATH=$(npm root -g) node tests/offline.js`.
-  - 2026-12-09: e2e ALL PASSED (143 checks) and tests/offline.js ALL PASSED (23 checks), temp trips deleted. Deploying to main.
+  - 2026-12-09: e2e ALL PASSED (143 checks) and tests/offline.js ALL PASSED (23 checks), temp trips deleted. DEPLOYED: live site serves app.0db3dc38a4.js, smoke test no errors.
+  Users: reopen the app once to get the new version; press the header 「離線」 button before the trip (iPhone: Safari 加至主畫面).
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
