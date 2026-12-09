@@ -599,6 +599,10 @@ Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e6
   - build.py exports `window.TFR` (T, App, OFF, RCPT, mergeDoc, …) for tests.
   - Tested with scratchpad `offtest.js` (two members on a temp trip, both edit while one is offline, photo taken offline): 20 checks
     pass, temp trip deleted. Fixed: header pill showed 「null」 (native `append(null)`).
+  - Fixes after the first e2e run: (a) 同步完成 sheet only after a real offline spell (offline >= 60 s, `T.offAt`, `T.wentOff()` /
+    `T.back()`) or a same-field clash; a short network blip / 5xx only shows in the status pill (it had popped the sheet in e2e and
+    blocked clicks). (b) `T.sync` never replaces a newer local copy with an older reply (`cur.r > x.r`), and a full reload keeps
+    edits still in the queue.
   - That test is now `tests/offline.js` (port 8796, own temp trip, deleted at the end). Before a deploy run BOTH:
     `NODE_PATH=$(npm root -g) node tests/e2e.js` and `NODE_PATH=$(npm root -g) node tests/offline.js`.
 

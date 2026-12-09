@@ -514,7 +514,7 @@ const T = {
     const q = [], seen = new Set();                    // the queue holds which items wait to be sent (older versions kept each write)
     for (const w of LS.get('tfr.q.' + id, [])) { const k = w.c + '/' + w.i; if (!seen.has(k)) { seen.add(k); q.push({ c: w.c, i: w.i }); } }
     Object.assign(this, { id, token: s.token, me: s.name, role: s.role, rev: c.rev || 0, docs: c.docs || {}, members: c.members || [], pub: c.pub || null, owner: c.owner || s.owner || '', join: c.join !== false, q, status: 'ok', syncedAt: c.at || 0, theme: c.theme || null,
-      rep: null, wasOff: q.length > 0 });
+      rep: null, wasOff: q.length > 0, offAt: 0 });
     setMemColors(this.members);
     return true;
   },
@@ -572,6 +572,13 @@ const T = {
   del(c, i) { this.write(c, i, null, 'delete'); },
   /* send the waiting items one by one, each with the rev it was changed from; if someone changed it meanwhile,
      merge (mergeDoc) and send again. this.rep collects what happened for the 同步完成 sheet. */
+  /* offline for a minute or more = a real offline spell: the 同步完成 sheet is shown when back.
+     A short network blip only shows in the status pill (the sheet still opens if two people changed the same field). */
+  wentOff() { this.status = 'offline'; if (!this.offAt) this.offAt = Date.now(); },
+  back() {
+    if (this.offAt) { if (Date.now() - this.offAt >= 60000) this.wasOff = true; this.offAt = 0; }
+    this.status = 'ok';
+  },
   async flush() {
     if (this.flushing || !this.q.length) return;
     this.flushing = true; const id = this.id;
@@ -602,9 +609,9 @@ const T = {
             if (now.d === sent) { this.docs[k] = { d: sent, r: res.r, b: this.me, u: now.u }; this.q.shift(); }
             else { now.r = res.r; now.o = clone(sent); }   // changed again while it was being sent: the newer copy goes next
           }
-          this.status = 'ok';
+          this.back();
         } catch (e) {
-          if (e.offline) { this.status = 'offline'; this.wasOff = true; break; }
+          if (e.offline) { this.wentOff(); break; }
           this.q.shift();
           toast(errText(e), 'err');
           if (e.message === 'bad_session') { this.expired(); break; }
@@ -628,16 +635,22 @@ const T = {
       if (this.id !== id) return;
       let changed = false;
       const rep = this.rep && this.rep.due ? this.rep : null;
-      if (since === 0) { this.docs = {}; changed = true; }
+      if (since === 0) {                            // full reload: keep only edits still waiting in the queue
+        const keep = {};
+        for (const w of this.q) { const k = w.c + '/' + w.i; if (this.docs[k] && this.docs[k].p) keep[k] = this.docs[k]; }
+        this.docs = keep; changed = true;
+      }
       for (const x of r.docs) {
         const k = x.c + '/' + x.i, cur = this.docs[k];
         if (cur && cur.p) continue;                 // our newer local write is still queued (merged when it is sent)
+        if (cur && since && (cur.r || 0) > x.r) continue;   // a reply older than our own write that came back first
         if (rep && since && x.b && x.b !== r.name && (!cur || cur.r !== x.r)) rep.recv.push({ who: x.b, t: changeText(x.c, x.i, cur && cur.d, x.d) });
         this.docs[k] = { d: x.d, r: x.r, b: x.b, u: x.u };
         changed = true;
       }
       if (JSON.stringify(r.members) !== JSON.stringify(this.members) || JSON.stringify(r.pub) !== JSON.stringify(this.pub) || r.role !== this.role || r.owner !== this.owner || r.join !== this.join
         || JSON.stringify(r.theme || null) !== JSON.stringify(this.theme || null)) changed = true;
+      this.back();
       Object.assign(this, { rev: r.rev, members: r.members, pub: r.pub, owner: r.owner || '', join: r.join !== false, role: r.role, me: r.name, status: 'ok', syncedAt: Date.now(), theme: r.theme || null });
       setMemColors(this.members); applyTheme(this.theme);
       MY.setSession(id, { token: this.token, name: r.name, role: r.role, owner: r.owner });
@@ -649,7 +662,7 @@ const T = {
       OFF.after();
     } catch (e) {
       if (e.message === 'bad_session') this.expired();
-      else this.status = 'offline';
+      else this.wentOff();
     } finally { this.busy = false; App.sidebarStatus(); }
   },
   expired() {

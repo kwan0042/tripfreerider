@@ -97,13 +97,24 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     });
     await A.waitForTimeout(500);
     ok(/^L/.test(await A.evaluate(() => TFR.T.doc('exp', 'e1').rcpt.id)), 'offline photo kept on the device with a local id');
+    await A.evaluate(() => { TFR.T.offAt = Date.now() - 120000; });   // pretend this offline spell lasted 2 minutes
     await cA.setOffline(false); await A.evaluate(() => window.dispatchEvent(new Event('online'))); await A.waitForTimeout(4000);
+    const rep2 = await A.locator('.modal[aria-label="同步完成"]').innerText().catch(() => '');
+    ok(/已重新上線並同步/.test(rep2) && /已上載你的改動/.test(rep2) && !/同一欄同時被改/.test(rep2), 'after a long offline spell: 同步完成 lists the upload, no clash');
     S = await srvDocs();
     const rid = S['exp/e1'].rcpt && S['exp/e1'].rcpt.id;
     ok(rid && !/^L/.test(rid), 'back online: photo uploaded first, expense points to it');
     const f = rid ? await rpc('tfr_file_get', { p_token: tokB, p_id: rid }).catch(() => null) : null;
     ok(f && f.b64 && f.b64.length > 100, '陳太 can open the uploaded photo');
     if (await A.locator('.modal[aria-label="同步完成"]').count()) await A.click('.modal button:has-text("知道了")');
+    /* a short network blip with no clash: no sheet, the edit just goes up */
+    await cA.setOffline(true);
+    await A.evaluate(() => TFR.T.update('todo', 't1', { due: '2027-06-30' })); await A.waitForTimeout(600);
+    ok(await A.locator('#topsync.off').count() === 1, 'short blip: header shows offline');
+    await cA.setOffline(false); await A.evaluate(() => window.dispatchEvent(new Event('online'))); await A.waitForTimeout(3000);
+    S = await srvDocs();
+    ok(S['todo/t1'].due === '2027-06-30' && await A.locator('.modal').count() === 0 && await A.locator('#topsync.off').count() === 0,
+      'short blip: the edit is uploaded, no 同步完成 sheet, header back to normal');
     /* offline sheet when downloaded; 更多 page line; desktop sidebar */
     await A.goto('http://localhost:8796/#/t/' + trip + '/more'); await A.waitForTimeout(800);
     ok(await A.locator('#syncst2.ready').count() === 1, '更多 page: 已可離線使用 line');
