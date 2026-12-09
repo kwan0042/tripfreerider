@@ -51,6 +51,7 @@ const IC = {
   checkc: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM8 12.5l2.5 2.5L16 9.5',
   checksq: 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11',
   chevd: 'M6 9l6 6 6-6',
+  chevu: 'M6 15l6-6 6 6',
   chevl: 'M15 5l-7 7 7 7',
   chevr: 'M9 5l7 7-7 7',
   clip: 'M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8',
@@ -2075,10 +2076,11 @@ PAGES.overview = page => {
   add(page, [
     narrow() ? pageHead('總覽', '') : pageHead('總覽', '', ...share),
     narrow() ? hero : null,
+    narrow() ? rateCard(false) : null,
     stats,
     h('div', { class: 'split' },
       h('div', { class: 'main' }, todoCard, mapBox),
-      h('div', { class: 'aside' }, narrow() ? null : prog, narrow() ? null : weather, narrow() ? null : feedCard(days, 5))),
+      h('div', { class: 'aside' }, narrow() ? null : rateCard(false), narrow() ? null : prog, narrow() ? null : weather, narrow() ? null : feedCard(days, 5))),
     h('section', { class: 'col' },
       h('div', { class: 'row', style: 'gap:8px' }, tile('cal', 'itinerary', 28), h('h2', null, '每日'), h('span', { class: 'grow' }),
         h('a', { class: 'btn ghost icon', href: '#/t/' + id + '/itinerary', 'aria-label': '查看完整行程', title: '查看完整行程' }, ic('chevr', 20))),
@@ -3472,9 +3474,51 @@ function fxGet() {
   if (FXS.fx === undefined) { const c = LS.get('tfr.fx'); FXS.fx = c && c.rates ? Object.assign({}, c, c.day === D.today() ? {} : { stale: true }) : null; }
   if (!FXS.req) {
     FXS.req = true;
-    FX.load().then(v => { FXS.fx = v || FXS.fx || null; if (App.route.trip && App.route.name === 'budget') App.changed(true); });
+    FX.load().then(v => { FXS.fx = v || FXS.fx || null; if (App.route.trip && ['budget', 'overview', 'info'].includes(App.route.name)) App.changed(true); });
   }
   return FXS.fx;
+}
+/* 今日匯率 (總覽, 資訊): one unit of the member's display currency (else the settle currency) in the trip's local currency.
+   conv = add a two-way converter. null when both currencies are the same. */
+function rateCard(conv) {
+  const m = T.meta(), cur = m.cur || 'HKD', loc = tripLccy(m), fx = fxGet();
+  const want = LS.get('tfr.dccy.' + T.id, cur);
+  const home = FX.rate(fx, cur, want) ? want : cur;
+  if (!CCY[home] || !CCY[loc] || home === loc) return null;
+  const r = FX.rate(fx, home, loc);
+  const num = v => Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2);
+  const card = h('section', { class: 'card ratec' + (conv ? ' conv' : ''), 'aria-label': '今日匯率' });
+  const when = fx ? (D.valid(fx.date) ? D.md(fx.date) : fx.date || '') : '';
+  const kick = h('div', { class: 'rk' }, fx && fx.stale ? '上次取得的匯率' : '今日匯率', when ? h('span', null, '・' + when + (conv && fx && /央行/.test(fx.src || '') ? '・歐洲央行' : '')) : null);
+  if (!r) {
+    card.append(tile('swap', 'budget', 40), h('div', { class: 'grow' }, h('div', { class: 'rk' }, '今日匯率'), h('p', { class: 'small muted', style: 'margin:2px 0 0' }, '未能取得匯率（可能已離線）。')),
+      h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '重新取得匯率', title: '重新取得匯率', onclick: () => { FXS.req = false; App.render(); } }, ic('refresh', 17)));
+    return card;
+  }
+  /* home unit: 1 (or 10/100… when one unit is worth very little); reverse line in a round local amount */
+  const hu = r < 0.1 ? Math.pow(10, Math.ceil(-Math.log10(r))) : 1;
+  const lu = r >= 10 ? Math.pow(10, Math.ceil(Math.log10(r)) + 1) : Math.pow(10, Math.max(0, Math.ceil(Math.log10(r))));
+  const main = sym(home) + hu.toLocaleString('en-US') + ' = ' + sym(loc) + num(r * hu);
+  const back = sym(loc) + lu.toLocaleString('en-US') + ' ≈ ' + sym(home) + num(lu / r);
+  const stale = fx.stale ? h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '匯率未能更新，重新取得', title: '匯率未能更新，重新取得', onclick: () => { FXS.req = false; App.render(); } }, ic('refresh', 17)) : null;
+  if (!conv) {
+    card.append(tile('swap', 'budget', 40), h('div', { class: 'grow', style: 'min-width:0' }, kick, h('div', { class: 'rv' }, main)),
+      stale || h('div', { class: 'rr' }, sym(loc) + lu.toLocaleString('en-US'), h('br'), h('b', null, '≈ ' + sym(home) + num(lu / r))));
+    return card;
+  }
+  const st = UI.rate = UI.rate || { a: 50 };
+  const parse = v => Number(String(v).replace(/[^0-9.]/g, ''));
+  const fmt = (v, c) => v ? (NODEC.has(c) || v >= 1000 ? Math.round(v).toLocaleString('en-US') : String(Math.round(v * 100) / 100)) : '';
+  const box = (c, lab) => { const i = h('input', { class: 'num', inputmode: 'decimal', autocomplete: 'off', 'aria-label': lab }); return [h('label', { class: 'in rin' }, h('b', null, sym(c).trim()), i), i]; };
+  const [bA, iA] = box(home, CCY[home][0] + '金額'), [bB, iB] = box(loc, CCY[loc][0] + '金額');
+  iA.value = fmt(st.a, home); iB.value = fmt(st.a * r, loc);
+  iA.addEventListener('input', () => { st.a = parse(iA.value); iB.value = fmt(st.a * r, loc); });
+  iB.addEventListener('input', () => { st.a = parse(iB.value) / r; iA.value = fmt(st.a, home); });
+  card.append(h('div', { class: 'row', style: 'gap:10px;align-items:center' }, tile('swap', 'budget', 40),
+    h('div', { class: 'grow', style: 'min-width:0' }, kick, h('div', { class: 'rv' }, main), h('div', { class: 'rs' }, back)), stale),
+    h('div', { class: 'row rconv' }, bA, h('span', { class: 'muted', 'aria-hidden': 'true', style: 'display:inline-flex' }, ic('swap', 18)), bB),
+    h('p', { class: 'small muted', style: 'margin:6px 0 0' }, '輸入任何一邊，另一邊即時換算'));
+  return card;
 }
 function expCats() {
   const b = (T.meta().budget || {}).cats || {};
@@ -3887,37 +3931,65 @@ function addInfoSheet() {
   modal('新增資訊', h('div', { class: 'col' }, F.els), [{ label: '取消' }, { label: '儲存', cls: 'pri', fn: () => { const d = F.read(); if (!d) return false; T.set('info', uid(), d); toast('已儲存'); } }]);
 }
 PAGES.info = page => {
-  const st = UI.info = UI.info || { cat: '全部', q: '' };
+  const st = UI.info = UI.info || { cat: '全部', q: '', open: {} };
+  st.open = st.open || {};
   const all = T.all('info').sort((a, b) => (!!b.pin - !!a.pin) || String(b._at || '').localeCompare(String(a._at || '')));
   const grid = h('section', { class: 'infogrid' });
-  const card = x => {
-    const can = T.canEdit, k = infoCi(x.cat);
-    const url = safeUrl(x.url);
+  const cnt = {}; all.forEach(x => { const c = INFO_CATS.includes(x.cat) ? x.cat : '其他'; cnt[c] = (cnt[c] || 0) + 1; });
+  const cats = INFO_CATS.concat(['其他']).filter(c => cnt[c]);
+  if (st.cat !== '全部' && !cnt[st.cat]) st.cat = '全部';
+  /* one card: collapsed = icon, title, first line, link icon; open = full text, link, who/when, edit */
+  const card = (x, force) => {
+    const can = T.canEdit, k = infoCi(x.cat), url = safeUrl(x.url), open = force || !!st.open[x.id];
+    const first = String(x.body || '').split('\n').map(l => l.trim()).find(Boolean) || '';
+    const bid = 'ib-' + x.id;
+    const head = h('button', { type: 'button', class: 'ihead', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': bid,
+      onclick: force ? null : () => { st.open[x.id] = !st.open[x.id]; draw(); } },
+      tile(k[0], k[1], 34, x.cat || '其他'),
+      h('span', { class: 'grow ihx' }, h('b', { class: 'ell' }, x.title, x.pin ? h('span', { class: 'pinic', role: 'img', 'aria-label': '已置頂', title: '已置頂' }, ic('pinned', 14)) : null),
+        open || !first ? null : h('span', { class: 'ell iprev' }, first)),
+      !open && url ? h('span', { class: 'ilnk', role: 'img', 'aria-label': '有連結', title: '有連結' }, ic('link', 15)) : null,
+      force ? null : h('span', { class: 'chev', 'aria-hidden': 'true' }, ic('chevd', 20)));
+    if (!open) return h('article', { class: 'card icard' + (x.pin ? ' pinned' : '') }, head);
     const menu = can ? h('details', { class: 'menu' }, h('summary', { 'aria-label': '更多操作', title: '更多操作' }, ic('more', 18)),
       h('div', { class: 'menu-pop' },
         h('button', { type: 'button', onclick: () => T.update('info', x.id, { pin: !x.pin }) }, ic('pinned', 16), x.pin ? '取消置頂' : '置頂'),
         h('button', { type: 'button', class: 'err', onclick: () => confirmBox('刪除資訊', '刪除「' + x.title + '」？', '刪除', () => { T.del('info', x.id); toast('已刪除'); }, true) }, ic('trash', 16), '刪除'))) : null;
-    return h('article', { class: 'card icard' + (x.pin ? ' pinned' : '') },
-      tile(k[0], k[1], 36, x.cat || '其他'),
-      h('div', { class: 'grow ibx' },
-        h('h2', null, x.title, x.pin ? h('span', { class: 'pinic', role: 'img', 'aria-label': '已置頂', title: '已置頂' }, ic('pinned', 15)) : null),
+    return h('article', { class: 'card icard open' + (x.pin ? ' pinned' : '') + ' c-' + k[1] }, head,
+      h('div', { class: 'ibx', id: bid },
         x.body ? h('p', { class: 'ibody' }, x.body) : null,
-        url ? h('a', { class: 'ilink', href: url, target: '_blank', rel: 'noopener noreferrer', title: hostOf(url) }, ic('link', 15), '開啟連結', h('span', { class: 'sr' }, '（' + hostOf(url) + '）')) : null,
-        h('div', { class: 'row iby' }, x._by ? avatar(x._by, 20) : null, h('span', null, x._at ? agoIso(x._at) : ''), x._by ? h('span', { class: 'sr' }, '由 ' + x._by + ' 加入') : null)),
-      can ? h('div', { class: 'row iact' }, penBtn('修改「' + x.title + '」', () => editInfo(x)), menu) : null);
+        url ? h('a', { class: 'ilink', href: url, target: '_blank', rel: 'noopener noreferrer', title: hostOf(url) }, ic('link', 15), '開啟連結', h('span', { class: 'ihost' }, '（' + hostOf(url) + '）')) : null,
+        h('div', { class: 'row iby' }, x._by ? avatar(x._by, 20) : null, h('span', { class: 'grow' }, (x._by ? x._by + '・' : '') + (x._at ? agoIso(x._at) : '')),
+          can ? penBtn('修改「' + x.title + '」', () => editInfo(x)) : null, menu)));
   };
+  const allBtn = h('button', { type: 'button', class: 'btn ghost iall' });
   const draw = () => {
     const q = st.q.trim().toLowerCase();
-    const rows = all.filter(x => (st.cat === '全部' || x.cat === st.cat) && (!q || [x.title, x.body, x.url, x.cat].join(' ').toLowerCase().includes(q)));
+    const rows = all.filter(x => (st.cat === '全部' || x.cat === st.cat || (st.cat === '其他' && !INFO_CATS.includes(x.cat))) && (!q || [x.title, x.body, x.url, x.cat].join(' ').toLowerCase().includes(q)));
+    const anyClosed = rows.some(x => !st.open[x.id]);
+    allBtn.replaceChildren(ic(anyClosed ? 'chevd' : 'chevu', 16), anyClosed ? '全部展開' : '全部收起');
+    allBtn.onclick = () => { rows.forEach(x => { if (anyClosed) st.open[x.id] = true; else delete st.open[x.id]; }); draw(); };
+    allBtn.hidden = !!q || !rows.length;
+    cntEl.textContent = rows.length ? rows.length + ' 項' : '';
     grid.textContent = '';
-    add(grid, [rows.length ? rows.map(card) : h('p', { class: 'empty' }, all.length ? '沒有符合的資訊。' : '未有資訊。可加入預約確認、航班、住宿地址及緊急聯絡等資料。')]);
+    if (!rows.length) { grid.append(h('p', { class: 'empty' }, all.length ? '沒有符合的資訊。' : '未有資訊。可加入航班、住宿地址、交通及緊急聯絡等資料。')); return; }
+    if (q) { add(grid, rows.map(x => card(x, true))); return; }   // search: flat, opened
+    if (st.cat !== '全部') { add(grid, rows.map(x => card(x))); return; }
+    const groups = [];
+    const pins = rows.filter(x => x.pin);
+    if (pins.length) groups.push(['已置頂', 'orange', pins]);
+    cats.forEach(c => { const xs = rows.filter(x => !x.pin && (INFO_CATS.includes(x.cat) ? x.cat : '其他') === c); if (xs.length) groups.push([c, infoCi(c)[1], xs]); });
+    add(grid, groups.map(([t, col, xs]) => h('section', { class: 'igrp' },
+      h('h2', { class: 'igh c-' + col }, t, h('span', null, cnt[t] != null && t !== '已置頂' ? cnt[t] : xs.length)), xs.map(x => card(x)))));
   };
-  draw();
-  const chips = hscroll(h('div', { class: 'chips ichips', role: 'tablist', 'aria-label': '分類' }, ['全部'].concat(INFO_CATS).map(c => {
-    const k = infoCi(c), lab = c === '全部' ? null : c;
-    return h('button', { type: 'button', class: 'chip ftab', role: 'tab', 'aria-selected': st.cat === c ? 'true' : 'false', 'aria-label': lab, title: lab, onclick: () => { st.cat = c; App.render(); } },
-      c === '全部' ? null : h('span', { class: 'tagic c-' + k[1] }, ic(k[0], 16)), c === '全部' ? '全部' : k[2]);
+  const cntEl = h('span', { class: 'small muted' });
+  const chips = hscroll(h('div', { class: 'chips ichips', role: 'tablist', 'aria-label': '分類' }, ['全部'].concat(cats).map(c => {
+    const k = infoCi(c), lab = c === '全部' ? null : c, n = c === '全部' ? all.length : cnt[c];
+    return h('button', { type: 'button', class: 'chip ftab', role: 'tab', 'aria-selected': st.cat === c ? 'true' : 'false', 'aria-label': (lab || '全部') + '（' + n + ' 項）', title: lab, onclick: () => { st.cat = c; App.render(); } },
+      c === '全部' ? null : h('span', { class: 'tagic c-' + k[1] }, ic(k[0], 16)), c === '全部' ? '全部' : k[2], h('span', { class: 'ccount', 'aria-hidden': 'true' }, n));
   })), '分類');
+  const listBar = h('div', { class: 'row ibar' }, cntEl, h('span', { class: 'grow' }), allBtn);
+  draw();
   const sIn = h('input', { type: 'search', placeholder: '搜尋', 'aria-label': '搜尋資訊', value: st.q, oninput: e => { st.q = e.target.value; draw(); } });
   const search = h('label', { class: 'search' + (st.open || st.q ? ' open' : '') }, ic('search', 17), sIn);
   const sBtn = h('button', { type: 'button', class: 'btn icon big mobonly sbtn', 'aria-label': '搜尋資訊', title: '搜尋資訊', 'aria-expanded': st.open || st.q ? 'true' : 'false',
@@ -3940,13 +4012,14 @@ PAGES.info = page => {
       nums.length > 1 ? h('div', { class: 'row sosx' }, nums.slice(1).map(n => h('a', { href: 'tel:' + n[0] }, n[1] + ' ' + n[0]))) : null),
     h('a', { class: 'btn big sosbtn', href: 'tel:' + nums[0][0], 'aria-label': '撥打 ' + nums[0][0] + '（' + nums[0][1] + '）' }, ic('phone', 17), '撥打'));
   add(page, [
-    pageHead('資訊', '預約確認、交通、緊急聯絡等資料集中於此，所有成員可查看及新增，離線時亦可閱讀。不設檔案上載；文件請放在雲端硬碟並貼上連結。', search, sBtn),
+    pageHead('資訊', '交通、實用資訊、文件及緊急聯絡等資料集中於此，所有成員可查看及新增，離線時亦可閱讀。卡片預設收起，按一下查看全部內容。', search, sBtn),
     readOnlyNote(),
-    h('div', { class: 'mobonly', style: 'flex-direction:column' }, sos),
-    chips,
+    h('div', { class: 'mobonly', style: 'flex-direction:column;gap:12px' }, sos, rateCard(true)),
+    all.length ? chips : null,
+    all.length ? listBar : null,
     h('div', { class: 'split' },
       h('div', { class: 'main' }, grid),
-      h('aside', { class: 'aside' }, h('div', { class: 'deskonly', style: 'display:flex;flex-direction:column' }, sos.cloneNode(true)), form,
+      h('aside', { class: 'aside' }, h('div', { class: 'deskonly', style: 'display:flex;flex-direction:column;gap:12px' }, sos.cloneNode(true), rateCard(true)), form,
         T.canEdit ? null : h('p', { class: 'row nosecret' }, ic('lock', 15), '請勿在此儲存護照號碼、密碼等敏感資料。')))
   ]);
   if (T.canEdit) page.append(h('button', { type: 'button', class: 'fab noprint', 'aria-label': '新增資訊', title: '新增資訊', onclick: addInfoSheet }, ic('plus', 24)));

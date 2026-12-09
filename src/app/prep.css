@@ -294,11 +294,29 @@ input[type=checkbox].org { accent-color: var(--org); width: 16px; height: 16px; 
 .seg.splitseg button svg { color: #4250A8; }
 
 /* ---------- 資訊 (colour redesign) ---------- */
-.infogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
-.icard { display: flex; gap: 12px; align-items: flex-start; padding: 14px; }
+.infogrid { display: block; columns: 2 300px; column-gap: 14px; }
+.infogrid > .icard { break-inside: avoid; margin-bottom: 8px; }
+.infogrid > .empty { column-span: all; }
+.igrp { break-inside: avoid; display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.igh { font-size: 13px; font-weight: 800; color: var(--x, var(--ink2)); display: flex; align-items: baseline; gap: 6px; padding: 0 4px; margin: 0; }
+.igh span { font-size: 12px; font-weight: 700; color: #8C968F; font-variant-numeric: tabular-nums; }
+.icard { display: block; padding: 0; overflow: hidden; }
 .icard.pinned { border-color: #F2B98A; }
-.ibx { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.icard h2 { font-size: 15px; overflow-wrap: anywhere; display: flex; align-items: center; gap: 4px; }
+.icard.open { border-color: color-mix(in srgb, var(--c, #59646D) 40%, var(--line)); box-shadow: 0 2px 8px rgba(26,31,35,.06); }
+.ihead { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 10px 10px 12px; min-height: 56px; }
+.ihead:focus-visible { outline: 3px solid var(--pri); outline-offset: -3px; border-radius: 14px; }
+.ihead[aria-expanded] .chev { flex: none; display: inline-flex; color: var(--mut); transition: transform .15s; }
+.ihead[aria-expanded=true] .chev { transform: rotate(180deg); }
+.ihx { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.ihx b { font-size: 15px; display: flex; align-items: center; gap: 4px; }
+.iprev { font-size: 13px; color: var(--mut); }
+.ilnk { flex: none; display: inline-flex; color: var(--pri2); }
+.ibx { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 0 12px 10px 56px; }
+.ihost { font-weight: 500; color: var(--mut); }
+.ccount { font-size: 12px; font-weight: 800; opacity: .6; font-variant-numeric: tabular-nums; }
+.chip[aria-selected=true] .ccount { opacity: .85; }
+.ibar { gap: 8px; padding: 0 2px; min-height: 34px; }
+.iall { height: 34px; font-size: 13px; gap: 4px; padding: 0 8px; color: #0E6F8E; }
 .pinic { display: inline-flex; color: #B4530A; }
 .ibody { font-size: 14px; color: var(--ink2); }
 .ilink { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--pri2); text-decoration: none; align-self: flex-start; padding: 2px 0; }
@@ -331,7 +349,7 @@ input[type=checkbox].org { accent-color: var(--org); width: 16px; height: 16px; 
   .page-info .search { display: none; }
   .page-info .search.open { display: flex; position: absolute; left: 14px; right: 14px; margin-top: 52px; z-index: 5; min-width: 0; box-shadow: 0 6px 18px rgba(26,31,35,.14); }
   .page-info .ph { position: relative; }
-  .infogrid { grid-template-columns: 1fr; }
+  .infogrid { columns: 1; }
 }
 
 /* ---------- 成員與設定 (colour redesign) ---------- */
@@ -423,3 +441,18 @@ input.swi:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
 .mclink { display: flex; align-items: center; gap: 10px; min-height: 48px; padding-top: 8px; border-top: 1px solid var(--soft); color: var(--ink); text-decoration: none; }
 .swdot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
 .mycc .swb { width: 36px; height: 36px; }
+
+/* 今日匯率 (總覽, 資訊) */
+.ratec { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.ratec.conv { display: block; padding: 12px 14px; }
+.ratec .rk { font-size: 12px; font-weight: 700; color: var(--mut); }
+.ratec .rk span { font-weight: 500; }
+.ratec .rv { font-size: 20px; font-weight: 900; color: #7A5600; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ratec.conv .rv { font-size: 22px; }
+.ratec .rs { font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.ratec .rr { flex: none; text-align: right; font-size: 12px; line-height: 1.4; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.ratec .rconv { gap: 6px; margin-top: 12px; align-items: center; }
+.ratec .rin { flex: 1; min-width: 0; height: 46px; display: flex; align-items: center; gap: 6px; padding: 0 10px; }
+.ratec .rin b { font-size: 13px; color: var(--mut); flex: none; }
+.ratec .rin input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 17px; font-weight: 800; text-align: right; color: var(--ink); }
+.ratec .rin:focus-within { border-color: var(--pri); box-shadow: 0 0 0 3px rgba(29, 111, 176, .18); }

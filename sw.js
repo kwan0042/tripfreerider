@@ -1,6 +1,6 @@
 /* offline support: app shell + hashed assets cached; API / map / rate requests always go to the network. */
-const V = 'tfr-0db3dc38a43032b230ef';
-const SHELL = ['/', '/assets/app.3032b230ef.css', '/assets/app.0db3dc38a4.js', '/icon.svg', '/manifest.webmanifest'];
+const V = 'tfr-2861d9f1ffdea5fe7534';
+const SHELL = ['/', '/assets/app.dea5fe7534.css', '/assets/app.2861d9f1ff.js', '/icon.svg', '/manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

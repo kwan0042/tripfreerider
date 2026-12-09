@@ -660,6 +660,15 @@ Canvas version 1796851193-202a: new page `rateinfo` 「匯率・資訊」 (opens
 redone (FormP1–P4, FormD1); `staytime` StayP1–P3 use the same 名稱及地點 block. Generator: scratchpad `fun/pages_k.py` (section
 "request C"), not committed.
 
+Build log (newest last):
+- 今日匯率 BUILT: `rateCard(conv)` in p_prep.js (next to fxGet; fxGet now re-renders 總覽/資訊/預算 when rates arrive). 總覽 phone under
+  the hero, desktop top of the aside; 資訊 phone under SOS + desktop aside, with the converter (UI.rate.a, two inputs). Rate shown
+  with 2 decimals (CA$1 = ISK 88.31); reverse in a round local amount (ISK 1,000 ≈ CA$11.32); stale → 「上次取得的匯率」 + refresh.
+- 資訊收合 BUILT: chips only for categories with items + counts; 全部 = groups (已置頂 first, then INFO_CATS order) in CSS columns
+  (2 on desktop, 1 on phone); cards collapsed (button.ihead aria-expanded, first line preview, link icon), open = body, link, who,
+  pen, menu; 「全部展開／全部收起」 (UI.info.open); search shows matches flat and opened. New icon `chevu`.
+  Dev screenshots: scratchpad `c/h.js <scenes>` (throwaway trip, deleted after).
+
 ### a) 今日匯率 (RateP1 phone 總覽, RateD1 desktop 總覽, also in InfoP1/InfoD1)
 - 總覽 phone: one slim card under the hero: 「今日匯率・12月9日」 「CA$1 = ISK 88.31」, right 「ISK 1,000 ≈ CA$11.32」. Desktop: top
   of the right column. 資訊: same card + a two-way converter (type CA$ or ISK, the other side updates).

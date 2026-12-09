@@ -187,10 +187,11 @@ PAGES.overview = page => {
   add(page, [
     narrow() ? pageHead('總覽', '') : pageHead('總覽', '', ...share),
     narrow() ? hero : null,
+    narrow() ? rateCard(false) : null,
     stats,
     h('div', { class: 'split' },
       h('div', { class: 'main' }, todoCard, mapBox),
-      h('div', { class: 'aside' }, narrow() ? null : prog, narrow() ? null : weather, narrow() ? null : feedCard(days, 5))),
+      h('div', { class: 'aside' }, narrow() ? null : rateCard(false), narrow() ? null : prog, narrow() ? null : weather, narrow() ? null : feedCard(days, 5))),
     h('section', { class: 'col' },
       h('div', { class: 'row', style: 'gap:8px' }, tile('cal', 'itinerary', 28), h('h2', null, '每日'), h('span', { class: 'grow' }),
         h('a', { class: 'btn ghost icon', href: '#/t/' + id + '/itinerary', 'aria-label': '查看完整行程', title: '查看完整行程' }, ic('chevr', 20))),
