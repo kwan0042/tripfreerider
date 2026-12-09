@@ -528,7 +528,7 @@ Canvas page `cards` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVU
   - Calendar 時間軸: pinned mark on fixed times (red when late). Print shows the details, hides chevrons/handles.
   - core: `shrink` icon; Esc closes only the top sheet (time sheet over 修改行程).
 
-## Next request (2026-12-09) — 卡片加「要做甚麼」一行 — PREVIEW, PENDING APPROVAL (build nothing yet)
+## Next request (2026-12-09) — 卡片加「要做甚麼」一行 — user picked A (new field), split into 必做／可做 (see next section)
 User: 「每張card想加一行個個地點係做D咩 多過一行就... 按下卡打開就睇到哂 做D咩可能會好多行」
 Canvas page `activity` (opens there): https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma — ActP1 (collapsed), ActP2 (Blue Lagoon
 open), ActP3 (修改行程 with 要做甚麼), ActP4 (360 wide, text 130%), ActD1 (desktop). Generator: scratchpad `fun/pages_i.py`.
@@ -538,6 +538,41 @@ open), ActP3 (修改行程 with 要做甚麼), ActP4 (360 wide, text 130%), ActD
 - 修改行程 / 加入行程: a 要做甚麼 textarea (several lines, one item per line) under the place.
 - Question for the user: A (recommended) a new optional stop field (e.g. `act`), 備註 stays for practical details; or
   B reuse the existing 備註 as that line (no new field). No DB change either way (stops live in the day doc).
+
+## Next request (2026-12-09) — 必做／可做 + 離線使用 — PREVIEW, PENDING APPROVAL (build nothing yet)
+User: 「A 分必做同可做 比edit/add preview我睇下張form / 另外可唔可以加一個btn係 nav/頂 按下就可以離線冇上網都可以用到所有該個旅程所有頁?
+做左更改再上線就同步 其他user都改動都唔好撞?」
+Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e62), generator scratchpad `fun/pages_j.py`.
+
+### 1) 必做／可做 (canvas page `mustdo`, opens there: MustP1–P4, MustD1)
+- Two new optional stop fields, plain text, one item per line: `must` (必做) and `may` (可做). 備註 stays for practical details.
+  Existing 備註 on iceland-2027 is not touched. No DB change (stops live in the day doc). The existing `tag:'opt'` 可選 (the whole
+  stop is optional) stays; 可做 = optional things inside a stop.
+- Collapsed card line 2: 必做 items joined with ・ (orange target icon, … when long). Line 3 (key line) ends with 「可做 N 項」 (grey
+  sparkle). Only 可做: line 2 grey 「可做：…」. Neither: 備註 in grey, else faint 「未寫要做甚麼」. Start / stay: the address.
+  Card height stays 84.
+- Open card: orange 必做 list, grey 可做 list (desktop: side by side), then time, 須預約, 備註, address, buttons.
+- 修改行程 and 加入行程: an orange box under the place (修改) / under the search result (加入) with two textareas 必做 (3 rows) and
+  可做 (2 rows), hint 「一定要做／有時間先做，每行一項」 and 「行程卡只顯示必做一行；按卡打開看全部。」
+- Questions: icons/colours OK? Card shows only 必做 + 「可做 N 項」 (alternative: both on one line)?
+
+### 2) 離線使用 (canvas page `offline`: OffP1–P4, OffD1)
+- Header button (phone top bar, replaces the sync cloud; desktop: sidebar foot): blue 「離線」 (not downloaded) -> green cloud + ✓
+  (saved) -> amber 「離線・N」 (offline, N edits waiting). Sheet: what is saved (all pages and data, receipt photos ~3 MB) and what
+  needs the internet (map tiles / route images, Google nav), 「下載此旅程」, iPhone tip (Safari 加至主畫面 or storage may be cleared
+  after 7 days). After download: 有網絡時自動更新 switch, 立即更新, 移除離線資料.
+- Offline: amber banner, edited cards show 「未上載」. Back online: 「同步完成」 sheet (uploaded, received from whom, auto-merged,
+  same-field conflict row with 「改用我的」).
+- What already works today: app shell via sw.js, docs cached in LS `tfr.c.<id>`, write queue `tfr.q.<id>`, status offline.
+  Gaps: no explicit download (receipt photos not cached, only thumbs), and a day's whole `stops` array is written as one doc with no
+  version check, so an offline edit can overwrite another member's stop changes on the same day.
+- Plan: new RPC `tfr_write2(token, coll, id, data, mode, p_base bigint)` = compare-and-swap on the doc rev (returns new rev, or the
+  current doc `{d,r,b,u}` on conflict); keep `tfr_write` for old clients. Client keeps the base copy of each pending doc and does a
+  three-way merge (base / mine / server): stops by id (add, delete, order, field by field), other docs field by field. Same field
+  changed by both: the later edit wins, listed in 同步完成 with 「改用我的」. Receipt photos fetched once into Cache Storage.
+  Map stays online only (Mapbox terms/cost). Login, PIN, members, public page need the internet. No serverless, no extra
+  Vercel/Mapbox cost.
+- Question: same field changed by both -> 「較遲的贏＋可改用我的」 OK? (alternative: always ask which one).
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
