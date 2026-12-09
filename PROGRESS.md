@@ -580,6 +580,9 @@ Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e6
   Map stays online only (Mapbox terms/cost). Login, PIN, members, public page need the internet. No serverless, no extra
   Vercel/Mapbox cost.
 - Question: same field changed by both -> 「較遲的贏＋可改用我的」 OK? (alternative: always ask which one).
+- BUILD LOG: migration `20261213000000_tfr_write2.sql` APPLIED to Supabase 2026-12-09 (tfr_write2 with p_base; tfr_write now wraps
+  it with p_base null, same behaviour for old clients). Checked with a temp trip: stale base -> {conflict,d,r,b,u}; ok base -> {r}.
+  Next: client (core.js T.write/flush/sync merge, OFF module + header button + sheets, RCPT cache + offline upload), e2e.
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
