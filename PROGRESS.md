@@ -608,7 +608,7 @@ Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e6
   - 2026-12-09: e2e ALL PASSED (143 checks) and tests/offline.js ALL PASSED (23 checks), temp trips deleted. DEPLOYED: live site serves app.0db3dc38a4.js, smoke test no errors.
   Users: reopen the app once to get the new version; press the header 「離線」 button before the trip (iPhone: Safari 加至主畫面).
 
-## Next request (2026-12-09, after the offline deploy) — 入住／退房時間 + 預訂頁 + 新行程表格 — PREVIEW, PENDING APPROVAL
+## Next request (2026-12-09, after the offline deploy) — 入住／退房時間 + 預訂頁 + 新行程表格 — APPROVED 2026-12-09 (「做得」, all defaults), BUILDING
 User: 「我想酒店/機埸 可以手動加最早checkin同最晚checkout時間 / 另外加多一個booking頁 link去行程 每個book 可以加upload confirm圖/pdf
 錢link去budget ,要加一欄入link比activites link/酒店link/book車個D link / 要改加/改行程modal form 太亂 簡單易用又齊func / 比preview我先改」
 and 「另外預訂頁都有唔同type 要加fitler 可能要搬資訊頁D booking去預訂頁」.
@@ -649,7 +649,11 @@ Generator: session scratchpad `fun/pages_k.py` + `fun/build_k.py` (not committed
   ② place card + 時間 (放在, 到達, 停留 + quick chips) and 「＋ 必做／可做」「＋ 預約」「＋ 備註」 chips that open those groups.
 - Question: grouped style OK? two-step add OK?
 
-## Next request (2026-12-09, while viewing the stopform FormD1 board) — 今日匯率 + 資訊收合 + 行程名／地點分開 — PREVIEW, PENDING APPROVAL
+## Next request (2026-12-09, while viewing the stopform FormD1 board) — 今日匯率 + 資訊收合 + 行程名／地點分開 — APPROVED 2026-12-09 (「做得」), BUILDING
+Approval 「做得」 (while viewing the stopform page) is read as: all of both previews, every question answered with the proposed default:
+airport = flight arrival/leave + departure/check-in window; navy 預訂 colour; 到場付 counted in 預算 (amber); move all 11 預約確認 to 預訂
+(show the mapping in the reply); grouped form + two-step add; 首頁 = 總覽; converter only on 資訊; 資訊 starts collapsed; no 座標導航
+option for now. Build order: 今日匯率 → 資訊收合 → stop form → 入住／退房 → 預訂頁 → tests → deploy (only if all tests pass).
 User: 「首頁同資訊都要有當日$1 deflaut貨幣=幾多當地貨幣 / 資訊 要有filter 同閉合card唔係show哂出黎太多 / 行程表格 加行程同改行為應該要分
 行程名同address(自動fill address 同名 唔比人手改 但要確保google搵岩), edit可以改行程名」.
 Canvas version 1796851193-202a: new page `rateinfo` 「匯率・資訊」 (opens there: RateP1, RateD1, InfoP1, InfoP2, InfoD1); `stopform`
