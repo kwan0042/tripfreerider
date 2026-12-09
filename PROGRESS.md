@@ -688,6 +688,21 @@ Build log (newest last):
   tfr_file_put accepts PDFs ≤ 5 MB (magic `%PDF-`, b64 ≤ 7,000,000) and keeps photos ≤ 600 KB; its clean-up also keeps files named in
   `book.files[].id`. Checked on a throwaway trip (PDF in, fake PDF refused, 3 MB PDF in, book write, tfr_file_get), trip deleted.
   Client (page, sheet, itinerary box, budget link, offline, 預約確認 move) is next.
+- 預訂 client BUILT: new `src/app/p_book.js` + `src/app/book.css` (build ORDER/CSS updated). `bookItems()` is DERIVED + stored:
+  airports (`bf-<day>` arrival, `by-<day>` leaving), 須預約/已預約 stops (`bs-<stop id>`, status = the stop's tag), stays (`by-<first day>`,
+  consecutive nights at the same name merged), manual docs (租車 etc., `d/t` + `d2/t2` = pick-up / return), and `gone` docs whose stop was
+  removed (listed only if they hold files/no/url/amount/note). A `book` doc is written only when the user saves something.
+  Page: summary (ring, 已預約, 未預約, 已記入預算, 確認信), type chips with counts, 全部/未預約/已預約, 按日子/按類型, list grouped by day;
+  phone = sheet (`.modal.bkmodal`), desktop = list + right panel (`.bkpanel`, kept while editing). Form: 名稱, status + type, 在行程中
+  (在行程查看) or 日子及時間, 預訂編號, 連結 (開啟), 預約人, 確認信 (≤ 10 files, photo → RCPT.shrink, PDF ≤ 5 MB checked for `%PDF-`),
+  金額 + 已付/到場付/不記錄 + 付款人 → one linked exp (`book` = booking id, `later` = 到場付; deleted when 不記錄). A 未預約 item that
+  gets a confirmation becomes 已預約 (stop tag → bk). 預算: 「預訂」/「到場付」 tags, 已支出 notes 「含到場付」, settlement skips `later`;
+  editExp of a booked expense links back (查看預訂) and has the 到場付 switch. 行程: open card → `bkBox` (status, 編號, 確認信, 開啟連結,
+  amount, 查看及修改預訂); closed card → paperclip count; 修改行程 has 「預訂資料」 → the sheet. Offline download includes confirmations.
+  p_plan.js is a block, so it shares helpers through `PLAN` (core.js: `const PLAN = {}`; end of p_plan: `Object.assign(PLAN, {...})`;
+  p_book.js: `const { mseg, ... } = PLAN`). e2e: 19 new checks (desktop panel, PDF upload → 已預約, amount → exp in CAD, itinerary box +
+  clip, remove file, 租車 + 到場付, filters, delete, phone sheet, public/copy have no bookings) — ALL PASSED (170); offline ALL PASSED (23).
+  Next: deploy, then move the 11 iceland-2027 預約確認 info notes into `book` docs (SQL, no login).
 
 ### a) 今日匯率 (RateP1 phone 總覽, RateD1 desktop 總覽, also in InfoP1/InfoD1)
 - 總覽 phone: one slim card under the hero: 「今日匯率・12月9日」 「CA$1 = ISK 88.31」, right 「ISK 1,000 ≈ CA$11.32」. Desktop: top
@@ -714,7 +729,7 @@ Build log (newest last):
 - Question: add a 「改用座標導航」 fallback for places Google still mis-finds? (coords are exact but Google shows a dropped pin).
 
 ## Frontend conventions (src/app)
-- Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
+- Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js, p_book.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
 - Data: `T.meta()`, `T.days()`, `T.all(coll)` (array with `id`, `_by`, `_at`), `T.doc(c,i)`, `T.set/update/del(c,i,data)`, `T.canEdit`, `T.me`, `T.people()`, `T.members`, `T.pub`.
 - UI helpers: `h(tag, attrs, ...kids)`, `pageHead`, `seg`, `field`, `modal`, `confirmBox`, `toast`, `avatar`, `money`, `D.*` dates, `dur`, `hm`.
@@ -734,4 +749,5 @@ Build log (newest last):
 - `exp/<id>`: {date, item, cat, payer, amt, ccy, rate, base (amount in trip currency), split:'all'|'self'}
 - `info/<id>`: {cat, title, body, url, pin}
 - `book/<id>`: {type, name, ref?:{d: day id, s: stop id|'stay'|'from'|'end'}, status:'bk'|'need', no, url, who, files:[{id,name,mime,size,thumb?}],
-  amt, ccy, pay:'paid'|'later'|'none', payer, exp (exp id), note, at?:{d,t} / until?:{d,t} (rentals)}; linked exp carries `book`
+  amt, ccy, pay:'paid'|'later'|'none', payer, exp (exp id), note, d?/t? + d2?/t2? (manual items: day id + time; rentals: pick-up / return)};
+  ids: `bs-<stop id>`, `by-<day>` (stay / leaving airport), `bf-<day>` (arrival airport), uid (manual). Linked exp carries `book` (+ `later` = 到場付)

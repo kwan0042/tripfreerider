@@ -402,6 +402,7 @@ function settleCalc(exps, people) {
   let total = 0;
   for (const e of exps) {
     const b = baseOf(e), s = splitOf(e);
+    if (e.later) continue;                                   // 到場付: not paid yet
     if (s === 'all' && e.payer) { paid[e.payer] += b; net[e.payer] += b; total += b; }
     else if (s === 'settle' && e.payer && e.to) { net[e.payer] += b; net[e.to] -= b; }
   }
@@ -457,12 +458,13 @@ PAGES.budget = page => {
   const bud = m.budget || {}, total = Number(bud.total) || 0;
   const shared = exps.filter(e => splitOf(e) === 'all'), personal = exps.filter(e => splitOf(e) === 'self');
   const spent = shared.reduce((a, e) => a + baseOf(e), 0), pers = personal.reduce((a, e) => a + baseOf(e), 0);
+  const later = exps.filter(e => e.later && splitOf(e) === 'all').reduce((a, e) => a + baseOf(e), 0);
   const left = total - spent;
   const stat = (lead, v, k, cls, act, note) => h('div', { class: 'card stat' }, lead, h('div', { class: 'sv' }, h('span', { class: 'v' + (cls ? ' ' + cls : '') }, v), h('span', { class: 'k' }, k), note ? h('span', { class: 's' }, note) : null), act || null);
   const p = total ? pct(spent, total) : 0;
   const stats = h('div', { class: 'stats4' },
     stat(tile('target', 'budget', 40), total ? f(total) : '未設定', '總預算', '', T.canEdit ? penBtn('修改總預算', editBudget) : null),
-    stat(total ? h('span', { role: 'img', 'aria-label': '佔預算 ' + p + '%' }, ring(spent / total, p > 100 ? '#B42318' : '#9A6A00', 44, p + '%', 5)) : tile('wallet', 'budget', 40), f(spent), '已支出', '', null, pers ? '另有個人支出 ' + f(pers) : null),
+    stat(total ? h('span', { role: 'img', 'aria-label': '佔預算 ' + p + '%' }, ring(spent / total, p > 100 ? '#B42318' : '#9A6A00', 44, p + '%', 5)) : tile('wallet', 'budget', 40), f(spent), '已支出', '', null, later || pers ? [later ? h('span', { class: 'laterv' }, '含到場付 ' + f(later)) : null, later && pers ? '・' : null, pers ? '另有個人支出 ' + f(pers) : null] : null),
     stat(tile('pie', left < 0 ? 'red' : 'green', 40), total ? f(left) : '—', total && left < 0 ? '已超出預算' : '剩餘', total ? (left < 0 ? 'neg' : 'pos') : ''),
     stat(tile('users', 'members', 40), f(spent / n), '每人', '', null, n + ' 人平分'));
 
@@ -500,7 +502,8 @@ PAGES.budget = page => {
             T.canEdit ? h('button', { type: 'button', class: 'txt ell eit', onclick: edit }, e.item || '（未命名）') : h('b', { class: 'ell eit' }, e.item || '（未命名）'),
             h('div', { class: 'row esub' }, h('span', null, D.valid(e.date) ? D.short(e.date) : '—'),
               s === 'settle' ? h('span', { class: 'row xs' }, avatar(e.payer, 20), ic('chevr', 13), avatar(e.to, 20), h('span', { class: 'sr' }, e.payer + ' 付給 ' + e.to))
-                : h('span', { class: 'row xs' }, avatar(e.payer || '?', 20), h('span', { class: 'sr' }, '付款：' + (e.payer || '—'))), split)),
+                : h('span', { class: 'row xs' }, avatar(e.payer || '?', 20), h('span', { class: 'sr' }, '付款：' + (e.payer || '—'))), split,
+              e.book ? h('span', { class: 'tag c-booking etag' }, ic('ticket', 11), '預訂') : null, e.later ? h('span', { class: 'tag c-amber etag' }, '到場付') : null)),
           h('div', { class: 'eamt' }, h('b', { class: 'it' }, f(b, true)), e.ccy && e.ccy !== dc ? h('span', { class: 'muted' }, money(e.amt, e.ccy, true)) : null),
           e.rcpt && e.rcpt.id ? h('button', { type: 'button', class: 'rcmini', 'aria-label': '查看「' + (e.item || '') + '」收據相', title: '查看收據相', onclick: () => viewExpRcpt(e) },
             e.rcpt.thumb ? h('img', { src: e.rcpt.thumb, alt: '' }) : icon(I_IMG, 18)) : h('span', { class: 'rcpad' }),
@@ -511,7 +514,7 @@ PAGES.budget = page => {
   } else {
     const sc = settleCalc(exps, people);
     body = h('div', { class: 'col', style: 'gap:12px' },
-      h('p', { class: 'small muted' }, '只計算「全團」支出，由 ' + sc.names.length + ' 人平分（每人 ' + f(sc.share, true) + '）；個人支出不計算在內。'),
+      h('p', { class: 'small muted' }, '只計算「全團」支出，由 ' + sc.names.length + ' 人平分（每人 ' + f(sc.share, true) + '）；個人支出' + (later ? '及未付款的「到場付」預訂' : '') + '不計算在內。'),
       h('div', { class: 'grid', style: '--min:130px;gap:8px' }, sc.names.map(p => {
         const v = sc.net[p];
         return h('div', { class: 'bal' }, h('div', { class: 'row', style: 'gap:6px' }, avatar(p, 24), h('b', { class: 'ell' }, p)),
@@ -540,6 +543,7 @@ PAGES.budget = page => {
       catCard,
       h('section', { class: 'card col explist' },
         h('div', { class: 'row between' }, tabs, st.tab === 'l' && exps.length ? h('span', { class: 'small b muted' }, exps.length + ' 筆' + (exps.length > LIMIT && !st.more ? '・顯示最近 ' + LIMIT + ' 筆' : '')) : null),
+        st.tab === 'l' && exps.some(e => e.book) ? h('div', { class: 'row bktip' }, ic('ticket', 15), h('span', { class: 'grow' }, '帶「預訂」標記的支出由預訂頁記入；在任何一邊修改金額，兩邊都會更新。')) : null,
         body))
   ]);
 };
@@ -561,20 +565,21 @@ function pickPhoto(cb) {
   inp.addEventListener('cancel', () => inp.remove());
   document.body.append(inp); inp.click();
 }
-/* full-screen viewer: o = {title, sub: [text], url?, id?, thumb?, date?, onRemove?} */
+/* full-screen viewer: o = {title, sub: [text], url?, id?, thumb?, date?, onRemove?, what? (default 收據相)} */
 function rcptView(o) {
   const prev = document.activeElement;
   let z = 1, url = o.url || '';
-  const img = h('img', { alt: '收據相：' + o.title, src: url || o.thumb || '', class: url ? '' : 'lo' });
-  const stage = h('div', { class: 'rvstage', tabindex: '0', 'aria-label': '收據相，可捲動查看' }, img);
+  const W = o.what || '收據相';
+  const img = h('img', { alt: W + '：' + o.title, src: url || o.thumb || '', class: url ? '' : 'lo' });
+  const stage = h('div', { class: 'rvstage', tabindex: '0', 'aria-label': W + '，可捲動查看' }, img);
   const msg = h('p', { class: 'rvmsg', role: 'status' });
-  const fname = ('收據-' + o.title + (o.date ? '-' + o.date : '')).replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
+  const fname = ((o.what ? W : '收據') + '-' + o.title + (o.date ? '-' + o.date : '')).replace(/[\\/:*?"<>|\s]+/g, '-') + '.jpg';
   const dl = h('a', { class: 'btn ghost icon rvb', 'aria-label': '下載相片', title: '下載相片', download: fname, 'aria-disabled': url ? 'false' : 'true', href: url || '#',
     onclick: ev => { if (!url) ev.preventDefault(); } }, icon(I_DL, 21));
   const zout = ibtn(I_MINUS, '縮小', () => zoom(-1), 'rvb'), zin = ibtn(I_PLUS, '放大', () => zoom(1), 'rvb');
   function zoom(d) { z = Math.max(1, Math.min(4, z + d)); img.style.width = z > 1 ? (z * 100) + '%' : ''; stage.classList.toggle('zoomed', z > 1); zout.disabled = z <= 1; zin.disabled = z >= 4; }
-  const rm = o.onRemove ? ibtn(I_TRASH, '移除收據相', () => confirmBox('移除收據相', '移除「' + o.title + '」的收據相？支出記錄會保留。', '移除', () => { close(); o.onRemove(); }, true), 'rvb', 20) : null;
-  const box = h('div', { class: 'rview', role: 'dialog', 'aria-modal': 'true', 'aria-label': '收據相：' + o.title },
+  const rm = o.onRemove ? ibtn(I_TRASH, '移除' + W, () => confirmBox('移除' + W, o.what ? '移除「' + o.title + '」？' : '移除「' + o.title + '」的收據相？支出記錄會保留。', '移除', () => { close(); o.onRemove(); }, true), 'rvb', 20) : null;
+  const box = h('div', { class: 'rview', role: 'dialog', 'aria-modal': 'true', 'aria-label': W + '：' + o.title },
     h('header', { class: 'rvbar' }, ibtn(I_X, '關閉', () => close(), 'rvb', 21),
       h('div', { class: 'grow', style: 'min-width:0' }, h('b', { class: 'ell', style: 'display:block' }, o.title),
         h('span', { class: 'rvsub' }, (o.sub || []).filter(Boolean).map(t => h('span', null, t)))),
@@ -585,7 +590,7 @@ function rcptView(o) {
   const load = () => {
     msg.textContent = '正在載入…'; msg.className = 'rvmsg';
     RCPT.url(o.id).then(u => { url = u; img.src = u; img.classList.remove('lo'); dl.href = u; dl.setAttribute('aria-disabled', 'false'); msg.textContent = ''; })
-      .catch(x => { msg.className = 'rvmsg err'; msg.replaceChildren((x.offline ? '未能載入收據相（可能已離線）。' : errText(x)) + ' ', h('button', { type: 'button', class: 'btn sm', onclick: load }, '重試')); });
+      .catch(x => { msg.className = 'rvmsg err'; msg.replaceChildren((x.offline ? '未能載入' + W + '（可能已離線）。' : errText(x)) + ' ', h('button', { type: 'button', class: 'btn sm', onclick: load }, '重試')); });
   };
   document.addEventListener('keydown', esc, true);
   document.body.append(box);
@@ -631,6 +636,11 @@ function editExp(e) {
   const amt = h('input', { class: 'in big', type: 'number', inputmode: 'decimal', min: '0', step: '0.01', value: e.amt != null ? e.amt : '', placeholder: '0' });
   const ccy = h('select', { class: 'in' }, ccyOptions(e.ccy || LS.get('tfr.lccy.' + T.id, tripLccy(m))));
   const split = splitSeg(e.split === 'self' ? 'self' : 'all');
+  const bk = e.book ? T.doc('book', e.book) : null;
+  const laterC = h('input', { type: 'checkbox', role: 'switch', class: 'swi', 'aria-label': '到場才付款' }); laterC.checked = !!e.later;
+  const fromBk = bk || e.later ? h('div', { class: 'col bkfrom' }, bk ? h('div', { class: 'row', style: 'gap:6px' }, ic('ticket', 15), h('span', { class: 'grow' }, '來自預訂「' + (bk.name || '') + '」'),
+      h('a', { href: '#/t/' + T.id + '/booking', onclick: () => { UI.book = Object.assign(UI.book || {}, { sel: e.book, panel: null }); document.querySelectorAll('.modal-bg').forEach(x => x.remove()); } }, '查看預訂')) : null,
+    h('label', { class: 'row', style: 'gap:10px' }, h('span', { class: 'grow' }, h('b', null, '到場付'), h('span', { class: 'small muted', style: 'display:block' }, '未付款，結算時不計算')), laterC)) : null;
   const prev = h('p', { class: 'small muted' });
   const manual = h('input', { class: 'in', type: 'number', inputmode: 'decimal', min: '0', step: 'any' });
   const manualF = field('', manual, '未能取得今日匯率（可能已離線或沒有此貨幣的匯率），請手動輸入。');
@@ -694,11 +704,12 @@ function editExp(e) {
     h('div', { class: 'grid', style: '--min:150px' }, field('日期', date), field('付款人', payer)),
     h('div', { class: 'f' }, h('span', null, '類別'), cp.el),
     h('div', { class: 'f' }, h('span', null, '分攤'), split.el),
+    fromBk,
     err);
   const body = wide ? h('div', { class: 'rcgrid' }, phBox, form) : form;
   const dropPhoto = () => { if (ph.old) RCPT.del(ph.old.id); };
   modal(isNew ? '新增支出' : '編輯支出', body, [
-    isNew ? null : { label: '刪除', cls: 'danger', fn: () => { T.del('exp', e.id); dropPhoto(); toast('已刪除支出'); } },
+    isNew ? null : { label: '刪除', cls: 'danger', fn: () => { T.del('exp', e.id); dropPhoto(); if (bk && bk.exp === e.id) T.update('book', e.book, { exp: null, pay: 'none' }); toast('已刪除支出'); } },
     { label: '取消' },
     { label: '儲存', cls: 'pri', fn: async () => {
       if (ph.busy) return false;
@@ -729,6 +740,7 @@ function editExp(e) {
       }
       LS.set('tfr.lccy.' + T.id, c);
       const d = { date: date.value, item: item.value.trim(), cat: cp.value, payer: payer.value, amt: round2(a), ccy: c, rate: r, base: round2(round2(a) * r), split: split.value, rcpt: rc || null };
+      if (fromBk) d.later = laterC.checked;
       if (isNew) T.set('exp', uid(), d); else T.update('exp', e.id, d);
       if (ph.old && (!rc || rc.id !== ph.old.id)) RCPT.del(ph.old.id);
       toast(isNew ? '已新增支出' : '已更新支出');
@@ -778,7 +790,8 @@ const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } 
 const icoIn = (name, el) => h('label', { class: 'icoin' + (el.tagName === 'TEXTAREA' ? ' ta' : '') }, ic(name, 18), el);
 function infoFields(x) {
   x = x || {};
-  const c = h('select', { class: 'in', 'aria-label': '分類' }, INFO_CATS.map(k => h('option', { value: k, selected: k === (x.cat || INFO_CATS[0]) }, k)));
+  const cats = INFO_CATS.filter(k => k !== '預約確認' || x.cat === '預約確認');      // 預約確認 now lives in 預訂
+  const c = h('select', { class: 'in', 'aria-label': '分類' }, cats.map(k => h('option', { value: k, selected: k === (x.cat || cats[0]) }, k)));
   const cIc = h('span', { class: 'cic' });
   const drawC = () => { const k = infoCi(c.value); cIc.className = 'cic c-' + k[1]; cIc.replaceChildren(ic(k[0], 18)); };
   c.addEventListener('change', drawC); drawC();

@@ -1477,3 +1477,140 @@ input.swi:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
 .ratec .rin b { font-size: 13px; color: var(--mut); flex: none; }
 .ratec .rin input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 17px; font-weight: 800; text-align: right; color: var(--ink); }
 .ratec .rin:focus-within { border-color: var(--pri); box-shadow: 0 0 0 3px rgba(29, 111, 176, .18); }
+
+/* ---------- 預訂 (navy; red stays for 未預約 / warnings) ---------- */
+.c-booking { --c: #2D4F86; --t: #E6ECF6; --x: #223C66; }
+/* summary */
+.bksum { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
+.bkst1 { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.bkst1 > b { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.bkst1 > span { font-size: 12px; color: var(--mut); }
+.bkst1.ok > b { color: #24613D; } .bkst1.bad > b { color: var(--red); } .bkst1.bud > b { color: #7A5600; } .bkst1.bkc > b { color: #2D4F86; }
+.bksep { flex: none; width: 1px; align-self: stretch; background: #EEF0EC; }
+.bksum .ring small { font-size: 10px; color: var(--mut); font-weight: 700; }
+/* filters */
+.bkleft { gap: 10px; min-width: 0; }
+.bkchips { flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 1px; }
+.bkchips::-webkit-scrollbar { display: none; }
+.bkchips .chip.ftab { flex: none; }
+.addbk { gap: 6px; padding: 0 16px; }
+.bkchips .chip.ftab[aria-pressed=true] .tagic { color: #fff; }
+.bkchips .ccount { opacity: .75; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bkfrow { gap: 8px; }
+.seg2.mseg.bkfilt { display: flex; width: 100%; }
+.bkfilt .segbtn { flex: 1; height: 34px; }
+.bkfilt .segbtn[aria-pressed=true]:nth-child(2) { color: var(--red); }
+.bkfilt .segbtn[aria-pressed=true]:nth-child(3) { color: var(--grn); }
+.bkfilt .segbtn:first-child[aria-pressed=true] { color: var(--ink); }
+.chip.tog.bksort { flex: none; height: 40px; padding: 0 12px; }
+.bkfnote { gap: 8px; padding: 6px 6px 6px 10px; border-radius: 12px; background: var(--soft); font-size: 12px; color: var(--ink2); }
+.bkfnote > svg { flex: none; color: var(--mut); }
+/* list */
+.bklist { gap: 12px; }
+.bkgrp { display: flex; flex-direction: column; gap: 8px; }
+.bkdh { gap: 8px; padding: 4px 2px 0; font-size: 13px; }
+.bkdh > span:last-child { font-size: 12px; color: var(--mut); }
+.bkul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.bkrow { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 10px 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.bkrow.sel { border: 2px solid #2D4F86; padding: 9px 9px 9px 11px; }
+.bkmain { all: unset; cursor: pointer; display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.bkmain:focus-visible { outline: 2px solid var(--pri); outline-offset: 4px; border-radius: 8px; }
+.bkx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bkt { gap: 6px; min-width: 0; }
+.bkt > b { flex: 1; min-width: 0; font-size: 15px; }
+.bkt .tag { flex: none; }
+.bkw { font-size: 12px; color: var(--mut); }
+.bkm { flex-wrap: wrap; gap: 4px 12px; padding-left: 48px; font-size: 12px; color: var(--ink2); }
+.bkmi { gap: 3px; }
+.bkmi > svg { flex: none; color: #2D4F86; }
+.bkmi.lnk { color: var(--ink2); text-decoration: none; font-weight: 600; }
+.bkmi.amt { color: var(--ink); font-weight: 700; } .bkmi.amt > svg { color: #9A6A00; }
+.bkmi .paid { color: #24613D; } .bkmi .later { color: #6E4B00; }
+.btn.link.bkaddf { height: auto; padding: 0; font-size: 12px; font-weight: 700; color: #2D4F86; }
+.btn.link.bkaddf.need { color: #8F1C13; }
+/* desktop: list left, the chosen booking right */
+.bkgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 460px); gap: 20px; align-items: start; }
+.bkpanel { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 20px; padding: 14px; }
+.bkpanel.card.empty { background: var(--card); padding: 24px; color: var(--mut); }
+.bkph { gap: 10px; }
+.bkph > b { font-size: 18px; }
+.bkpanel .bksheet { display: flex !important; flex-direction: column; gap: 14px !important; }
+/* the form (sheet / panel) */
+.bksheet .bknm { padding: 0 4px; gap: 4px; }
+.in.bkname { height: 44px; font-size: 17px; font-weight: 800; }
+.bkhd { gap: 10px; }
+.seg2.mseg.bkst { display: flex; width: 100%; }
+.bkst .segbtn { flex: 1; height: 40px; gap: 6px; font-size: 14px; }
+.bkst .segbtn:first-child svg { color: var(--red); } .bkst .segbtn:last-child svg { color: var(--grn); }
+.bktypes { flex-wrap: wrap; gap: 6px; }
+.chip.bktc { display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 11px; font-size: 13px; font-weight: 700; }
+.chip.bktc > svg { color: var(--c); }
+.chip.bktc[aria-pressed=true] { border-color: var(--c); background: var(--c); color: #fff; }
+.chip.bktc[aria-pressed=true] > svg { color: #fff; }
+.seg2.mseg.bksub { display: flex; width: 100%; }
+.bksub .segbtn { flex: 1; }
+.bkwhen { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.bkgorow { align-items: center; }
+.bkgo { flex: none; }
+.bkgo > svg { color: #0F7C78; }
+.in.bkno { width: 170px; height: 40px; }
+.bkurlrow .fctl { gap: 6px; }
+.in.bkurl { flex: 1; min-width: 0; height: 40px; }
+.in.bkccy { width: 104px; flex: none; }
+.in.bkamt { width: 120px; height: 40px; flex: none; text-align: right; font-weight: 700; }
+.seg2.mseg.bkpay .segbtn[aria-pressed=true]:nth-child(1) { color: var(--grn); }
+.seg2.mseg.bkpay .segbtn[aria-pressed=true]:nth-child(2) { color: #6E4B00; }
+.bkbud { gap: 8px; padding: 9px 12px; font-size: 13px; background: #FFF2CC; color: #7A5600; }
+.bkbud > svg { flex: none; color: #9A6A00; }
+.bkbud a { font-weight: 700; color: #7A5600; }
+/* 確認信 */
+.bkfiles { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; }
+.bkf { position: relative; width: 96px; display: flex; flex-direction: column; gap: 3px; }
+.bkfv { all: unset; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 96px; height: 120px; border-radius: 12px; border: 1px solid var(--line); background: #fff; overflow: hidden; }
+.bkfv:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+.bkfv img { width: 100%; height: 100%; object-fit: cover; }
+.bkpdf { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--red); }
+.bkfn { font-size: 11px; color: var(--mut); }
+.bkfx { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: rgba(26, 31, 35, .72); color: #fff; cursor: pointer; }
+.bkfadd { width: 96px; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px; border: 2px dashed #A6AFA8; border-radius: 12px; background: transparent; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--ink2); text-align: center; }
+.bkfadd > svg { color: #2D4F86; }
+.bkfadd:disabled { cursor: default; opacity: .6; }
+.bkfmsg { padding: 0 12px; font-size: 12px; }
+.bkfmsg:empty { display: none; }
+.bkfmsg.err { color: var(--red); padding-bottom: 10px; } .bkfmsg.muted { padding-bottom: 10px; }
+/* 加入預訂 */
+.bknew { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.chip.catc.bknewc { display: inline-flex; align-items: center; gap: 10px; height: 54px; padding: 0 10px; border-radius: 14px; font-size: 15px; font-weight: 700; color: var(--ink); }
+/* 行程 cards */
+.tag.bkclip { gap: 2px; }
+.bkbox { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #E6ECF6; }
+.bkbh { gap: 6px; color: #223C66; font-size: 13px; }
+.bkbh > svg { flex: none; color: #2D4F86; }
+.bkbh .tag.w { background: #fff; }
+.bkno2 { font-size: 12px; font-weight: 700; }
+.bkbh .btn.okbtn { height: 30px; }
+.bkbb { flex-wrap: wrap; gap: 6px; }
+.bkbb .btn.sm { background: #fff; }
+.bkbb .btn.sm > svg { color: #2D4F86; }
+.bkamt2 { gap: 4px; font-size: 13px; font-weight: 700; }
+.bkamt2 > svg { color: #9A6A00; }
+.btn.link.bkmore { align-self: flex-start; height: auto; padding: 0; gap: 2px; font-size: 13px; font-weight: 700; color: #2D4F86; }
+/* 預算 */
+.tag.etag { padding: 0 6px; font-size: 11px; }
+.laterv { color: #6E4B00; font-weight: 700; }
+.bktip { gap: 8px; padding: 8px 10px; border-radius: 12px; background: #E6ECF6; color: #223C66; font-size: 12px; }
+.bktip > svg { flex: none; color: #2D4F86; }
+.bkfrom { gap: 10px; padding: 10px 12px; border-radius: 12px; background: #E6ECF6; color: #223C66; font-size: 13px; }
+.bkfrom svg { flex: none; color: #2D4F86; }
+.bkfrom a { font-weight: 700; color: #2D4F86; }
+@media (max-width: 1100px) { .bkgrid { grid-template-columns: minmax(0, 1fr) 400px; } }
+@media (max-width: 860px) {
+  .addbk .dsk { display: none; }
+  .page-booking .ph > .row.wrap { width: auto; flex-wrap: nowrap; }
+  .bksum { gap: 10px; padding: 10px 12px; }
+  .bkst1 > b { font-size: 17px; }
+  .bkm { padding-left: 0; }
+  .bksheet .fctl { flex-wrap: wrap; }
+  .in.bkno { width: 100%; max-width: 200px; }
+}

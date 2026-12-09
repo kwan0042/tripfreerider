@@ -5,6 +5,7 @@
 const SB = 'https://gxpprixomvlkwqqlbuiu.supabase.co';
 const SBK = 'sb_publishable_mCKiEiIk7m_cEN1QMNGPcA_DGthWRj2';
 const PAGES = {};          // name -> function (main element) ; trip pages get T loaded
+const PLAN = {};           // itinerary form helpers p_book.js shares (filled at the end of p_plan.js)
 const UI = {};             // per-page UI state that survives re-renders, e.g. UI.itin = {day: 0}
 
 /* ---------- tiny helpers ---------- */
@@ -141,7 +142,7 @@ function ic(name, size = 18, sw) {
   const s = icon(IC[name] || IC.q, size); if (sw || IC_THICK[name]) s.setAttribute('stroke-width', sw || 3); return s;
 }
 /* one colour per section (CSS classes .c-<key> set --c graphic, --t tint, --x text on tint) */
-const SECI = { mycolor: 'palette', overview: 'home', itinerary: 'list', calendar: 'cal', map: 'map', checklist: 'checksq', packing: 'suitcase', budget: 'wallet', info: 'info', members: 'users', more: 'grid' };
+const SECI = { mycolor: 'palette', overview: 'home', itinerary: 'list', calendar: 'cal', map: 'map', checklist: 'checksq', booking: 'ticket', packing: 'suitcase', budget: 'wallet', info: 'info', members: 'users', more: 'grid' };
 const SECC = { more: 'members', mycolor: 'members' };
 const secOf = k => SECC[k] || k;
 /* one colour per day (day chips, calendar, map routes); no red / orange: those mean 須預約 / 住宿 */
@@ -319,7 +320,7 @@ function applyTheme(th) {
   if (!el) { el = h('style', { id: 'tfr-theme' }); document.head.append(el); }
   const rule = (ks, c) => { const s = SWATCH.find(x => x[1] === c); return s ? ks.map(k => '.c-' + k).join(',') + '{--c:' + s[1] + ';--t:' + s[2] + ';--x:' + s[3] + '}\n' : ''; };
   let css = '';
-  if (th && th.mode === 'mono') css = rule(SECS9.map(x => x[0]).concat(CAT_CLS), th.mono || '#1D6FB0');
+  if (th && th.mode === 'mono') css = rule(SECS9.map(x => x[0]).concat(['booking'], CAT_CLS), th.mono || '#1D6FB0');
   else if (th && th.mode === 'custom' && th.custom) css = SECS9.map(([k]) => th.custom[k] ? rule([k], th.custom[k]) : '').join('');
   if (el.textContent !== css) el.textContent = css;
 }
@@ -366,7 +367,7 @@ const ERR = {
   bad_pass: '密碼需為 4 至 100 個字元。', not_yours: '這是其他成員的個人項目或你不在其中的共享清單，不能修改。', not_member: '共享清單必須包括你自己。', too_large: '資料太大，未能儲存。',
   too_many: '此旅程的項目數量已達上限。', offline: '未能連線，變更已暫存於此裝置。', bad_confirm: '輸入的名稱不符。',
   no_request: '目前沒有公開申請。', last_editor: '旅程最少要有一位可編輯的成員。', bad_data: '資料格式不正確。', try_again: '請再試一次。',
-  not_found: '找不到項目。', files_full: '此旅程的收據相已達上限，請先移除一些。', bad_image: '未能讀取這張相片，請改用 JPG 或 PNG 相片。'
+  not_found: '找不到項目。', files_full: '此旅程的收據相及確認信已達上限，請先移除一些。', bad_image: '未能讀取這張相片，請改用 JPG 或 PNG 相片。'
 };
 const errText = e => ERR[e && e.message] || ('發生錯誤：' + ((e && e.message) || e));
 async function rpc(fn, args) {
@@ -694,11 +695,11 @@ function dayPoints(days, i) {
 const routeSig = pts => fnv(pts.map(p => Number(p[0]).toFixed(5) + ',' + Number(p[1]).toFixed(5)).join(';'));
 
 /* ---------- app: router + shell ---------- */
-const NAV = [['overview', 'itinerary', 'calendar', 'map'], ['checklist', 'packing', 'budget'], ['info', 'members']];
-const TITLES = { overview: '總覽', itinerary: '行程', calendar: '日曆', map: '地圖', checklist: '待辦', packing: '行李', budget: '預算', info: '資訊', members: '成員與設定', mycolor: '我的顏色', more: '更多' };
+const NAV = [['overview', 'itinerary', 'calendar', 'map'], ['checklist', 'booking', 'packing', 'budget'], ['info', 'members']];
+const TITLES = { overview: '總覽', itinerary: '行程', calendar: '日曆', map: '地圖', checklist: '待辦', booking: '預訂', packing: '行李', budget: '預算', info: '資訊', members: '成員與設定', mycolor: '我的顏色', more: '更多' };
 /* phones: bottom tabs; 準備 and 更多 group the other pages */
 const TABS = [['overview', '總覽', ['overview']], ['itinerary', '行程', ['itinerary']], ['map', '地圖', ['map']],
-  ['checklist', '準備', ['checklist', 'packing', 'budget']], ['more', '更多', ['more', 'calendar', 'info', 'members', 'mycolor']]];
+  ['checklist', '準備', ['checklist', 'booking', 'packing', 'budget']], ['more', '更多', ['more', 'calendar', 'info', 'members', 'mycolor']]];
 
 const App = {
   route: { name: 'home', args: [] },
@@ -743,8 +744,8 @@ const App = {
       const page = h('div', { class: 'page page-' + r.name });
       main.append(h('div', { id: 'offban', class: 'offban', role: 'status', hidden: true }), page);
       /* phones: 準備 pages share one segment; 更多 pages get a way back */
-      if (['checklist', 'packing', 'budget'].includes(r.name)) page.append(h('nav', { class: 'seg prepseg', 'aria-label': '準備' },
-        [['checklist', '待辦'], ['packing', '行李'], ['budget', '預算']].map(([k, l]) => h('a', { href: '#/t/' + T.id + '/' + k, class: 'c-' + k, role: 'tab', 'aria-selected': k === r.name ? 'true' : 'false' }, ic(SECI[k], 18), l))));
+      if (['checklist', 'booking', 'packing', 'budget'].includes(r.name)) page.append(h('nav', { class: 'seg prepseg', 'aria-label': '準備' },
+        [['checklist', '待辦'], ['booking', '預訂'], ['packing', '行李'], ['budget', '預算']].map(([k, l]) => h('a', { href: '#/t/' + T.id + '/' + k, class: 'c-' + k, role: 'tab', 'aria-selected': k === r.name ? 'true' : 'false' }, ic(SECI[k], 18), l))));
       if (['calendar', 'info', 'members'].includes(r.name)) page.append(h('a', { class: 'mobonly backlnk', href: '#/t/' + T.id + '/more' }, ic('chevl', 18), '更多'));
       if (r.name === 'mycolor') page.append(h('a', { class: 'mobonly backlnk', href: '#/t/' + T.id + '/members' }, ic('chevl', 18), '成員與設定'));
       try { PAGES[r.name](page, r.args); } catch (e) { console.error(e); page.append(h('p', { class: 'err' }, '此頁未能顯示：' + e.message)); }
@@ -774,7 +775,8 @@ const App = {
     const m = T.meta(), r = App.route;
     const todos = T.all('todo').filter(t => !t.hidden && !t.done && (t.scope !== 'p' || t.owner === T.me)).length + T.bookings().filter(b => !b.done).length;
     const pack = T.all('pack').filter(t => !t.hidden && !t.done && (t.scope !== 'p' || t.owner === T.me)).length;
-    const badges = { itinerary: T.days().length + ' 天', checklist: todos || '', packing: pack || '' };
+    const bkNeed = typeof bookItems === 'function' ? bookItems().filter(x => x.status !== 'bk').length : 0;
+    const badges = { itinerary: T.days().length + ' 天', checklist: todos || '', booking: bkNeed || '', packing: pack || '' };
     $('#topname').textContent = m.name;
     const me = $('#topme'); if (me) { me.textContent = ''; me.append(h('button', { type: 'button', id: 'topsync', class: 'topsync', onclick: () => OFF.sheet() }), h('a', { class: 'mylink', href: '#/t/' + T.id + '/mycolor', 'aria-label': '我的顏色', title: '我的顏色' }, avatar(T.me, 32))); }
     const tabs = $('#tabs');
@@ -845,7 +847,9 @@ const OFF = {
   st() { return T.id ? LS.get('tfr.off.' + T.id, null) : null; },             // {at, auto}
   cname() { return 'tfr-rcpt-' + T.id; },
   ok: () => typeof caches !== 'undefined',
-  rcpts() { return T.all('exp').filter(e => e.rcpt && e.rcpt.id && !/^L/.test(e.rcpt.id)).map(e => e.rcpt.id); },
+  /* receipt photos and booking confirmations (photos / PDFs) kept on the device */
+  rcpts() { return T.all('exp').filter(e => e.rcpt && e.rcpt.id && !/^L/.test(e.rcpt.id)).map(e => e.rcpt.id)
+    .concat(T.all('book').flatMap(b => Array.isArray(b.files) ? b.files.map(f => f && f.id).filter(id => id && !/^L/.test(id)) : [])); },
   async have() {
     if (!OFF.ok()) return new Set();
     const c = await caches.open(OFF.cname());
@@ -910,8 +914,8 @@ const OFF = {
       if (off) body.append(h('div', { class: 'offban in' }, ic('cloudoff', 18), h('span', null, h('b', null, '離線中'), '・可以照常查看及修改' + (n ? '；你的 ' + n + ' 項改動會在上線後自動同步。' : '。'))));
       if (!s) {
         add(body, [h('p', { class: 'small' }, '下載後，即使沒有網絡，也可以打開這個旅程的所有頁，照常查看及修改；重新上線後自動同步，不會蓋掉其他人的改動。'),
-          row('list', 'blue', '全部頁面及資料', '總覽、行程、日曆、待辦、行李、預算、資訊、成員'),
-          nR ? row('receipt', 'blue', '收據相片', nR + ' 張') : null,
+          row('list', 'blue', '全部頁面及資料', '總覽、行程、日曆、待辦、預訂、行李、預算、資訊、成員'),
+          nR ? row('receipt', 'blue', '收據及確認信', nR + ' 個檔案') : null,
           row('map', 'gray', '地圖底圖及路線圖', '要上網（Mapbox 地圖不可預先下載）；離線時地圖頁仍有地點清單及導航按鈕'),
           row('nav', 'gray', '導航', '開 Google 地圖；可在 Google 地圖 app 另外下載離線地圖'),
           ios ? h('div', { class: 'offtip' }, ic('info', 16), h('span', null, 'iPhone：請先在 Safari 按「分享」→「加至主畫面」，之後由主畫面圖示打開，離線資料才會一直保留。')) : null,
@@ -921,19 +925,19 @@ const OFF = {
         add(body, [h('div', { class: 'offok' }, ic('cloudok', 26), h('span', { class: 'grow' }, h('b', null, '已可離線使用'),
             h('span', null, '更新於 ' + whenTxt(T.syncedAt) + '・此裝置'))),
           row('list', 'blue', '全部頁面及資料', days + ' 天行程・' + todo + ' 項待辦・' + pack + ' 件行李・' + exps.length + ' 筆支出', tick),
-          nR ? row('receipt', 'blue', '收據相片', nR + ' 張', tick) : null,
-          row('refresh', 'blue', '有網絡時自動更新', '其他人的改動及新收據相，上線時自動下載到此裝置',
+          nR ? row('receipt', 'blue', '收據及確認信', nR + ' 個檔案', tick) : null,
+          row('refresh', 'blue', '有網絡時自動更新', '其他人的改動、新收據相及確認信，上線時自動下載到此裝置',
             h('button', { type: 'button', class: 'tgl', role: 'switch', 'aria-checked': s.auto !== false ? 'true' : 'false', 'aria-label': '有網絡時自動更新',
               onclick: () => { LS.set('tfr.off.' + T.id, Object.assign({}, s, { auto: s.auto === false })); OFF.sig = ''; draw(); } }, h('i'))),
           row('map', 'gray', '地圖', '要上網'),
           h('div', { class: 'row offbtns' },
-            h('button', { type: 'button', class: 'btn danger', onclick: () => confirmBox('移除離線資料', '移除後，收據相片不會再存在此裝置。行程等資料照常保留及同步。', '移除', async () => { await OFF.remove(); App.sidebarStatus(); draw(); }, true) }, '移除離線資料'),
+            h('button', { type: 'button', class: 'btn danger', onclick: () => confirmBox('移除離線資料', '移除後，收據相片及確認信不會再存在此裝置。行程等資料照常保留及同步。', '移除', async () => { await OFF.remove(); App.sidebarStatus(); draw(); }, true) }, '移除離線資料'),
             h('button', { type: 'button', class: 'btn', disabled: busy || off, onclick: go }, ic('refresh', 16), busy ? (prog || '更新中…') : '立即更新'))]);
       }
     };
     const go = async () => {
       busy = true; prog = ''; draw();
-      try { await OFF.download((i, n) => { prog = '下載收據相片 ' + i + ' / ' + n; draw(); }); toast('已可離線使用'); }
+      try { await OFF.download((i, n) => { prog = '下載收據及確認信 ' + i + ' / ' + n; draw(); }); toast('已可離線使用'); }
       catch (e) { toast(e.offline ? '未能連線，請上網後再試。' : errText(e), 'err'); }
       busy = false; App.sidebarStatus(); draw();
     };

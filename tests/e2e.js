@@ -309,6 +309,72 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     ok(st3.kind === 'air' && st3.flight === 'FI 603' && st3.ckLast === '00:05' && !('ci' in st3), '終點 saved as 機場 with the flight (upper case) and 最遲辦理登機');
     ok((await A.locator('.latenote').innerText()).includes('遲過最遲辦理登機 00:05') && (await A.locator('.it-stay .kl').innerText()).includes('遲過辦理登機')
       && (await A.locator('.it-stay .dl').innerText()).includes('FI 603'), 'arriving after the latest check-in: red note at the top, 「遲過辦理登機」 and the flight on the 終點 card');
+    /* 預訂: 須預約 stops, 住宿 and 機場 are listed by themselves; each keeps confirmations (PDF / photo), number, link and an amount that goes into 預算 */
+    const pdfBuf = Buffer.from('%PDF-1.4\n' + '1 0 obj << /Type /Catalog >> endobj\n'.repeat(6) + '%%EOF\n');
+    const bkS = await A.evaluate(() => { const d = TFR.T.days()[0], s = d.stops.find(x => x.name && x.kind !== 'meal') || d.stops[0];
+      TFR.T.setStop(d.id, s.id, { tag: 'need' }); return { id: s.id, name: s.name, day: d.id, ids: TFR.T.days().map(x => x.id), stay: d.stay.name }; });
+    const bookRow = n => A.locator('li.bkrow').filter({ has: A.locator('.bkmain b', { hasText: n }) }).first();
+    { const before = errsA.length;
+      await A.goto(BASE + '#/t/' + trip + '/booking'); await settle(A);
+      ok(await A.locator('#main h1').first().innerText() === '預訂' && errsA.length === before, 'page booking renders without errors' + (errsA.length > before ? ' :: ' + errsA.slice(before).join(' | ') : '')); }
+    ok((await bookRow(bkS.name).innerText()).includes('未預約') && (await bookRow(bkS.stay).innerText()).includes('23:55 起入住') && await bookRow('FI 603').count() === 1,
+      '預訂 lists the 須預約 stop (未預約), the 住宿 with its 最早入住 and the 機場 with its flight by themselves');
+    await bookRow(bkS.name).locator('.bkmain').click();
+    const bkP = A.locator('.bkpanel[aria-label="預訂：' + bkS.name + '"]');
+    ok(await bkP.count() === 1, 'desktop: choosing a booking opens it on the right');
+    { const [fc] = await Promise.all([A.waitForEvent('filechooser'), bkP.locator('.bkfadd').click()]); await fc.setFiles({ name: 'confirm.pdf', mimeType: 'application/pdf', buffer: pdfBuf }); }
+    await bkP.locator('.bkf').first().waitFor({ timeout: 15000 });
+    ok(await A.evaluate(s => TFR.T.days()[0].stops.find(x => x.id === s).tag, bkS.id) === 'bk' && await bkP.locator('.bkst .segbtn[aria-pressed=true]').innerText() === '已預約',
+      'adding a confirmation (PDF) to a 未預約 booking marks it 已預約 (the stop too)');
+    await bkP.locator('input[aria-label="預訂編號"]').fill('AB-123');
+    await bkP.locator('input[aria-label="連結"]').fill('https://example.com/booking/AB-123');
+    await bkP.locator('select[aria-label="貨幣"]').selectOption('USD'); await bkP.locator('input[aria-label="金額"]').fill('120');
+    await bkP.locator('.bkpay .segbtn:has-text("已付")').click();
+    await bkP.locator('.fsave').click(); await settle(A);
+    const bk1 = await A.evaluate(id => { const b = TFR.T.doc('book', id); return { b, e: b && b.exp ? TFR.T.doc('exp', b.exp) : null }; }, 'bs-' + bkS.id);
+    ok(bk1.b && bk1.b.no === 'AB-123' && bk1.b.url === 'https://example.com/booking/AB-123' && bk1.b.files.length === 1 && bk1.b.files[0].mime === 'application/pdf' && bk1.b.ref.s === bkS.id,
+      'booking saved with its number, link and the PDF (linked to the stop)');
+    ok(bk1.e && bk1.e.book === 'bs-' + bkS.id && bk1.e.amt === 120 && bk1.e.ccy === 'USD' && Math.abs(bk1.e.base - 166.67) < 0.02 && !bk1.e.later && /活動及門票|餐飲/.test(bk1.e.cat),
+      '已付 amount goes into 預算 as an expense in CAD (US$120 = CA$166.67)');
+    ok((await rpc('tfr_file_get', { p_token: sA.token, p_id: bk1.b.files[0].id })).mime === 'application/pdf', 'the PDF is stored on the server');
+    ok(/bad_data/.test(await rpcErr('tfr_file_put', { p_token: sA.token, p_b64: Buffer.alloc(800, 7).toString('base64'), p_mime: 'application/pdf' })), 'bytes that are not a PDF refused');
+    await A.goto(BASE + '#/t/' + trip + '/budget'); await settle(A);
+    ok(await A.locator('li.exprow', { hasText: bkS.name }).locator('.etag:has-text("預訂")').count() === 1, '預算 marks the expense as from 預訂');
+    await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
+    { const li = A.locator('li.it-item[data-sid="' + bkS.id + '"]');
+      ok((await li.locator('.kl .bkclip').innerText()).includes('1'), 'itinerary: the closed card shows a paperclip with 1 confirmation');
+      await openCard(li);
+      const bx = await li.locator('.bkbox').innerText();
+      ok(bx.includes('已預約') && bx.includes('AB-123') && bx.includes('確認信（1）') && bx.includes('開啟連結') && bx.includes('US$120') && bx.includes('已付'), 'itinerary: the open card has a 預訂 box (status, number, confirmation, link, amount)'); }
+    await A.goto(BASE + '#/t/' + trip + '/booking'); await settle(A);
+    await bookRow(bkS.name).locator('.bkmain').click();
+    await bkP.locator('.bkfx').click(); await A.locator('.modal button:has-text("移除")').click(); await settle(A);
+    ok(await A.evaluate(id => (TFR.T.doc('book', id).files || []).length, 'bs-' + bkS.id) === 0 && /not_found/.test(await rpcErr('tfr_file_get', { p_token: sA.token, p_id: bk1.b.files[0].id })),
+      'removing a confirmation deletes the file');
+    /* a booking outside the itinerary: 租車, paid on arrival (到場付) */
+    await A.click('.addbk'); await A.click('.modal .bknewc:has-text("租車")');
+    await A.fill('.modal input[aria-label="名稱"]', 'E2E 租車公司');
+    await A.selectOption('.modal select[aria-label="日子"]', bkS.ids[0]); await A.selectOption('.modal select[aria-label="還車日子"]', bkS.ids[2]);
+    await A.selectOption('.modal select[aria-label="貨幣"]', 'CAD'); await A.fill('.modal input[aria-label="金額"]', '900');
+    await A.click('.modal .bkpay .segbtn:has-text("到場付")'); await A.click('.modal .fsave'); await settle(A);
+    const car = await A.evaluate(() => { const b = TFR.T.all('book').find(x => x.name === 'E2E 租車公司'); return { b, e: b && TFR.T.doc('exp', b.exp) }; });
+    ok(car.b && car.b.type === 'trans' && car.b.sub === 'car' && car.b.status === 'need' && car.b.d === bkS.ids[0] && car.b.d2 === bkS.ids[2] && car.e && car.e.later === true && car.e.base === 900 && car.e.cat === '租車及油費',
+      '加入 → 租車: pick-up / return days and a 到場付 amount (expense marked 到場付)');
+    ok((await bookRow('E2E 租車公司').innerText()).includes('第 1 天 取車') && (await bookRow('E2E 租車公司').innerText()).includes('到場付'), 'the rental is listed with its days and 到場付');
+    await A.click('.bkchips .ftab[aria-label^="交通"]');
+    { const names = await A.locator('li.bkrow .bkmain b').allInnerTexts();
+      ok(names.length >= 2 && names.includes('E2E 租車公司') && !names.includes(bkS.name) && names.some(n => n.includes('FI 603')), 'type chip 交通 shows only flights and the rental'); }
+    await A.click('.bkfnote button:has-text("清除篩選")'); await A.click('.bkfilt .segbtn:has-text("已預約")');
+    { const rs = await A.locator('li.bkrow').allInnerTexts();
+      ok(rs.length >= 1 && rs.every(t => t.includes('已預約') && !t.includes('未預約')) && rs.some(t => t.includes(bkS.name)) && !rs.some(t => t.includes('E2E 租車公司')), 'status filter 已預約 shows only booked items'); }
+    await A.click('.bkfnote button:has-text("清除篩選")');
+    await A.goto(BASE + '#/t/' + trip + '/budget'); await settle(A);
+    ok(await A.locator('li.exprow', { hasText: 'E2E 租車公司' }).locator('.etag:has-text("到場付")').count() === 1 && (await A.locator('#main').innerText()).includes('含到場付 CA$900'),
+      '預算: the rental shows 到場付 and the total notes it');
+    await A.goto(BASE + '#/t/' + trip + '/booking'); await settle(A);
+    await bookRow('E2E 租車公司').locator('.bkmain').click();
+    await A.click('.bkpanel button[aria-label="刪除"]'); await A.click('.modal button:has-text("刪除")'); await settle(A);
+    ok(await A.evaluate(id => !TFR.T.all('book').some(x => x.name === 'E2E 租車公司') && !TFR.T.doc('exp', id), car.e.id), 'deleting the rental removes it and its expense');
     await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
     /* phones: same cards, touch drag on the handle, floating 加入行程 */
     await A.setViewportSize({ width: 390, height: 844 }); await A.goto(BASE + '#/t/' + trip + '/itinerary/1'); await settle(A);
@@ -333,6 +399,11 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await drag(A, lunch.id, lb.y + 6, true); await settle(A);
     ids = await order();
     ok(ids.length === before.length && ids[ids.length - 2] === lunch.id && ids[ids.length - 1] === before[before.length - 2], 'phone: touch drag on the handle moves the item up one place');
+    await A.goto(BASE + '#/t/' + trip + '/booking'); await settle(A);
+    ok(await A.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'phone: 預訂 fits the screen (no sideways scroll)');
+    await bookRow(bkS.name).locator('.bkmain').click();
+    ok(await A.locator('.modal.bkmodal').count() === 1 && await A.locator('.modal.bkmodal input[aria-label="預訂編號"]').inputValue() === 'AB-123', 'phone: tapping a booking opens it in a sheet');
+    await A.keyboard.press('Escape');
     await A.setViewportSize({ width: 1280, height: 900 });
     await A.unroute(/api\.mapbox\.com\/directions/);
 
@@ -346,7 +417,7 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await B.click('.whonew');
     await B.fill('#w-name', '測試乙'); await B.fill('#w-npin', PIN_B); await B.fill('#w-npin2', PIN_B);
     await B.click('text=加入旅程');
-    await B.waitForURL(/overview/, { timeout: 15000 });
+    await B.waitForURL(/overview/, { timeout: 15000 }).catch(async e => { throw new Error(e.message.split('\n')[0] + ' :: on screen: ' + (await B.locator('.err, .note').allInnerTexts()).join(' / ')); });
     let sB = await sess(B, trip);
     ok(sB && sB.role === 'edit' && sB.name === '測試乙', 'new member 乙 joined (self-join, edit role)');
     await B.goto(BASE + '#/t/' + trip + '/checklist'); await settle(B);
@@ -368,7 +439,7 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     const pub = await rpc('tfr_public_get', { p_trip: trip });
     const pubS = JSON.stringify(pub);
     ok(!!pub && pub.days.length === 3, 'public after all edit members agree');
-    ok(!/甲的私人待辦|乙新增的全團待辦|租車|secret1/.test(pubS), 'public data has no todos or expenses');
+    ok(!/甲的私人待辦|乙新增的全團待辦|租車|secret1|AB-123/.test(pubS), 'public data has no todos, expenses or bookings');
     ok(pub.budget && pub.budget.lo > 0 && pub.budget.hi > pub.budget.lo, 'public budget is only a range (' + pub.budget.lo + '–' + pub.budget.hi + ')');
 
     /* 6. a stranger views the public page and copies it */
@@ -395,7 +466,7 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     const cs = await rpc('tfr_sync', { p_token: sC.token, p_since: 0 });
     const cDays = cs.docs.filter(d => d.c === 'day');
     ok(copy !== trip && cDays.length === 3 && JSON.stringify(cDays).includes('Brúarfoss'), 'copy created a new private trip with the stops');
-    ok(!cs.docs.some(d => d.c === 'todo' || d.c === 'exp'), 'copy has no todos or expenses');
+    ok(!cs.docs.some(d => d.c === 'todo' || d.c === 'exp' || d.c === 'book'), 'copy has no todos, expenses or bookings');
 
     /* 7. log out -> 「你是誰？」 (no trip password needed) -> pick name + PIN */
     await B.goto(BASE + '#/t/' + trip + '/overview'); await settle(B);
@@ -565,7 +636,8 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
 
     ok(errsB.length === 0 && errsC.length === 0, 'no browser errors for 乙 / visitor' + (errsB.concat(errsC).length ? ' :: ' + errsB.concat(errsC).join(' | ') : ''));
   } catch (e) {
-    ok(false, 'unexpected: ' + e.message);
+    const ers = errsA.concat(errsB, errsC);
+    ok(false, 'unexpected: ' + e.message + (ers.length ? ' :: browser errors: ' + ers.join(' | ') : ''));
   } finally {
     for (const [tok, name] of made) {
       try { await rpc('tfr_delete', { p_token: tok, p_confirm: name }); console.log('cleanup: deleted', name); } catch (e) { console.log('cleanup FAILED for', name, e.message); fails++; }

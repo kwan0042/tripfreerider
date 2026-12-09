@@ -339,7 +339,7 @@ PAGES.itinerary = (page, args) => {
   const lateNote = lateMsg.length ? h('div', { class: 'latenote' }, ic('alert', 18), h('span', { class: 'grow' }, lateMsg.join('；'))) : null;
 
   /* the day's cards: one per item, all the same height; tap to see the details */
-  const nums = stopNums(stops);
+  const nums = stopNums(stops), BKM = bookMap();
   const inf = T.status === 'offline' ? T.info('day', d.id) : null;
   const baseS = inf && inf.p ? new Map(((inf.o || {}).stops || []).map(y => [y.id, stable(y)])) : null;
   const pend = s => !!baseS && baseS.get(s.id) !== stable(s);
@@ -396,11 +396,12 @@ PAGES.itinerary = (page, args) => {
     tl.append(h('li', { class: 'it-item it-start' }, itCard({
       key: 'start:' + d.id, cls: 'startc' + (SH.late ? ' islate' : ''), tm: tmEl(hm(startX.arr)), name: p.name || '出發地點',
       dl: SH.air ? dlEl('plane', 'air', SH.air) : placeLine(p, canNav(p) ? '' : '未定位'),
-      kl: [SH.co ? SH.late ? h('span', { class: 'tag late', title: '出發時間遲過最晚退房 ' + SH.co }, ic('alert', 12), '遲過退房 ' + SH.co)
+      kl: [bkClip(BKM['from:' + d.id]), SH.co ? SH.late ? h('span', { class: 'tag late', title: '出發時間遲過最晚退房 ' + SH.co }, ic('alert', 12), '遲過退房 ' + SH.co)
         : h('span', { class: 'tag okt', title: '最晚退房 ' + SH.co }, ic('checkc', 12), SH.co + ' 前退房') : null, h('span', null, lbl)],
       dot: h('span', { class: 'dot s', role: 'img', 'aria-label': '出發', title: '出發' }, ic('flag', 15)), nav: navBtn(p),
       rows: [drow('clock', '', hm(startX.arr) + ' 出發'), SH.air ? drow('plane', '', SH.air) : null,
         SH.co ? drow('bed', SH.late ? 'bad' : '', '最晚退房 ' + SH.co + (SH.late ? '・出發時間遲 ' + durS(SH.late) : '')) : null,
+        BKM['from:' + d.id] ? bkBox(BKM['from:' + d.id], ed) : null,
         d.from && d.from.note ? drow('doc', 'memo', d.from.note) : null, p.nav ? drow('pin', 'addr', p.nav) : null, !canNav(p) ? drow('pin', 'muted', '未定位') : null],
       acts: [fullNav(p), ed ? h('span', { class: 'grow' }) : null, ed ? h('button', { type: 'button', class: 'btn editb', 'aria-label': '修改出發地點', onclick: () => placeSheet(i, 'from') }, ic('pen', 15), '修改') : null]
     })));
@@ -413,7 +414,7 @@ PAGES.itinerary = (page, args) => {
       'aria-label': '調整「' + s.name + '」的次序：拖曳，或按上下方向鍵' }, GRIP()) : null;
     /* the key line: what needs doing first (late, 須預約), then the length; whatever does not fit drops out whole */
     const kl = [pend(s) ? h('span', { class: 'tag pend', title: '離線時的改動，上線後自動同步' }, ic('refresh', 12), '未上載') : null,
-      x.late ? h('span', { class: 'tag late' }, ic('alert', 12), '遲 ' + durS(x.late)) : null, tagEl(s.tag),
+      x.late ? h('span', { class: 'tag late' }, ic('alert', 12), '遲 ' + durS(x.late)) : null, tagEl(s.tag), bkClip(BKM[s.id]),
       s.dur ? h('span', { class: 'row mi' }, ic('watch', 14), h('span', { class: 'sr' }, '停留 '), durS(s.dur)) : null,
       !n && KINDS[s.kind] && !s.dur ? h('span', { class: 'row mi' }, KINDS[s.kind][0]) : null,
       doList(s.must).length && doList(s.may).length ? h('span', { class: 'row mi may' }, ic('sparkle', 13), '可做 ' + doList(s.may).length + ' 項') : null];
@@ -422,9 +423,7 @@ PAGES.itinerary = (page, args) => {
     const rows = [
       drow('clock', '', hm(x.arr) + (s.dur ? '–' + end + '・停留 ' + durS(s.dur) : ' 到達')),
       fx ? drow('pinned', x.late ? 'bad' : 'fxrow', '固定 ' + hm(x.fixed) + ' 到達' + (x.late ? '・按車程預計 ' + hm(x.eta) + ' 到，遲 ' + durS(x.late) : x.gap ? '・之前有空白時間 ' + durS(x.gap) : '')) : null,
-      s.tag === 'need' ? drow('ticket', 'need', h('b', null, '須預約'), ed ? h('button', { type: 'button', class: 'btn sm okbtn', 'aria-label': '「' + s.name + '」已預約',
-        onclick: () => setStops(stops.map(y => y.id === s.id ? Object.assign({}, y, { tag: 'bk' }) : y)) }, ic('check', 15, 2.5), '已預約') : null) : null,
-      s.tag === 'bk' ? drow('checkc', 'bk', '已預約') : s.tag === 'opt' ? drow('q', '', '可選行程') : null,
+      BKM[s.id] ? bkBox(BKM[s.id], ed) : s.tag === 'opt' ? drow('q', '', '可選行程') : null,
       s.note ? drow('doc', 'memo', s.note) : null,
       s.nav ? drow('pin', 'addr', s.nav) : null,
       !n ? drow('pin', 'muted', canNav(s) ? '未定位，不計車程' : '未設地點，不計車程') : null];
@@ -456,12 +455,13 @@ PAGES.itinerary = (page, args) => {
         : EH.early ? h('span', { class: 'tag amb', title: '早到：' + EH.early + (d.stay.kind === 'air' ? ' 起可辦理登機' : ' 起可入住') }, ic('alert', 12),
           '早到・' + EH.early + (d.stay.kind === 'air' ? ' 登機' : ' 入住'))
           : EH.inTime ? h('span', { class: 'tag okt' }, ic('checkc', 12), '登機時間內') : null,
-      h('span', null, sl + (hasStay && !canNav(d.stay) ? '（未定位）' : ''))],
+      bkClip(BKM['stay:' + d.id]), h('span', null, sl + (hasStay && !canNav(d.stay) ? '（未定位）' : ''))],
     dot: h('span', { class: 'dot stay', role: 'img', 'aria-label': sl, title: sl }, ic(hasStay && d.stay.kind === 'air' ? 'plane' : 'house', 15)), nav: hasStay ? navBtn(d.stay) : null,
     rows: [drow('clock', '', stayX ? hm(stayX.arr) + ' 抵達' : '未設定' + sl), EH.air ? drow('plane', '', EH.air) : null,
       EH.ck ? drow('clock', EH.late ? 'bad' : '', EH.ck + (EH.late ? '・遲 ' + durS(EH.arr - toMin(EH.late)) : '')) : null,
       EH.inout ? drow('bed', '', EH.inout) : null,
       EH.early && d.stay.kind !== 'air' ? drow('alert', 'amb', '早到：' + EH.early + ' 起可入住，可先寄存行李') : null,
+      BKM['stay:' + d.id] ? bkBox(BKM['stay:' + d.id], ed) : null,
       hasStay && d.stay.note ? drow('doc', 'memo', d.stay.note) : null, hasStay && d.stay.nav ? drow('pin', 'addr', d.stay.nav) : null],
     acts: [hasStay ? fullNav(d.stay) : null, ed ? h('span', { class: 'grow' }) : null,
       ed ? h('button', { type: 'button', class: 'btn editb', 'aria-label': isEnd ? '修改終點' : '修改住宿', onclick: () => placeSheet(i, 'stay') }, ic('pen', 15), '修改') : null]
@@ -902,7 +902,11 @@ function editStop(i, sid) {
     days.map((x, j) => h('option', { value: j, selected: j === i }, '第 ' + (j + 1) + ' 天・' + D.short(T.dayDate(j)) + (x.title ? '・' + x.title : ''))));
   const body = h('div', { class: 'itemsheet fsheet' },
     h('div', { class: 'fcol' }, NP.el, fgrp('時間', null, ...TR.rows)),
-    h('div', { class: 'fcol' }, fgrp('要做甚麼', null, h('div', { class: 'fdo' }, MU.el, MA.el)), fgrp('預約', null, ...BK.rows),
+    h('div', { class: 'fcol' }, fgrp('要做甚麼', null, h('div', { class: 'fdo' }, MU.el, MA.el)),
+      (() => { const bit = s.tag === 'need' || s.tag === 'bk' ? bookMap()[s.id] : null;
+        const r = bit ? frow('ticket', 'booking', '預訂資料', bit.files.length ? '確認信 ' + bit.files.length + ' 個' : '編號、連結、確認信、金額',
+          h('button', { type: 'button', class: 'btn sm', onclick: () => bookSheet(bit) }, '開啟', ic('chevr', 14))) : null;
+        return fgrp('預約', null, ...BK.rows, r); })(),
       fgrp('其他', null, h('div', { class: 'frow top' }, h('span', { class: 'fic c-gray', 'aria-hidden': 'true' }, ic('doc', 19)), h('span', { class: 'flab' }, '備註'), h('span', { class: 'fctl' }, no)),
         BK.optRow, hasXY(s) ? null : frow('tag', 'gray', '類型', null, ksel), frow('cal', 'calendar', '日子', null, dsel))));
   modal(['pen', 'itinerary', '修改行程'], body, sheetActs(() => confirmBox('刪除行程', '確定刪除「' + s.name + '」？', '刪除', () => {
@@ -949,8 +953,7 @@ function placeSheet(i, mode) {
   if (mode === 'stop') { addSheet(i); return; }
   const isEnd = mode === 'stay' && i === days.length - 1;
   const cur0 = d[mode] && d[mode].name ? d[mode] : null;
-  const looksAir = p => /機場|airport|flugv[öo]llur/i.test((p.name || '') + ' ' + (p.nav || ''));
-  let kind = cur0 ? (PKIND[cur0.kind] ? cur0.kind : looksAir(cur0) ? 'air' : mode === 'from' ? 'other' : 'stay')
+  let kind = cur0 ? placeKind(cur0, mode === 'from')
     : mode === 'from' ? (i === 0 ? 'air' : 'other') : isEnd && i > 0 ? 'air' : 'stay';
   const word = mode === 'from' ? '出發地點' : isEnd ? '終點' : '住宿';
   const NP = namePlace(i, { name: cur0 ? cur0.name : '', loc: cur0 && hasXY(cur0) ? cur0 : null, label: '名稱', keepName: !!cur0, open: !cur0,
@@ -1380,4 +1383,5 @@ PAGES.map = page => {
   if (S.map) { requestAnimationFrame(() => { S.map.resize(); mapUpdate(); }); }
   else if (!S.err) mapInit();
 };
+Object.assign(PLAN, { mseg, frow, fgrp, PKIND, okT, dayPlan, durS, infoRow, sheetActs });
 }
