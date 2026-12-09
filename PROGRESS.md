@@ -539,7 +539,9 @@ open), ActP3 (修改行程 with 要做甚麼), ActP4 (360 wide, text 130%), ActD
 - Question for the user: A (recommended) a new optional stop field (e.g. `act`), 備註 stays for practical details; or
   B reuse the existing 備註 as that line (no new field). No DB change either way (stops live in the day doc).
 
-## Next request (2026-12-09) — 必做／可做 + 離線使用 — PREVIEW, PENDING APPROVAL (build nothing yet)
+## Next request (2026-12-09) — 必做／可做 + 離線使用 — ALL APPROVED 2026-12-09 (「全批 遲改嘅贏 做完哂就deploy」), BUILDING
+Decisions: icons/colours as previewed; card shows 必做 + 「可做 N 項」; same field changed by both -> later edit wins + 「改用我的」.
+Deploy to main once everything is built and the e2e passes.
 User: 「A 分必做同可做 比edit/add preview我睇下張form / 另外可唔可以加一個btn係 nav/頂 按下就可以離線冇上網都可以用到所有該個旅程所有頁?
 做左更改再上線就同步 其他user都改動都唔好撞?」
 Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e62), generator scratchpad `fun/pages_j.py`.
