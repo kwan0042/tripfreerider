@@ -684,6 +684,10 @@ Build log (newest last):
   「11:00 前退房」 green / 「遲過退房」 red; stay card: 「早到・15:00 入住」 amber (+ detail row 可先寄存行李), airport 「遲過辦理登機」 red
   (+ red banner with the other 趕不及 notes) / 「早到・登機」 / 「登機時間內」. Public view still shows only the stay name.
   e2e: 5 new checks — ALL PASSED (151).
+- 預訂 server APPLIED (migration `20261214000000_tfr_book.sql`): coll `book` allowed in tfr_write2; tfr.files takes `application/pdf`;
+  tfr_file_put accepts PDFs ≤ 5 MB (magic `%PDF-`, b64 ≤ 7,000,000) and keeps photos ≤ 600 KB; its clean-up also keeps files named in
+  `book.files[].id`. Checked on a throwaway trip (PDF in, fake PDF refused, 3 MB PDF in, book write, tfr_file_get), trip deleted.
+  Client (page, sheet, itinerary box, budget link, offline, 預約確認 move) is next.
 
 ### a) 今日匯率 (RateP1 phone 總覽, RateD1 desktop 總覽, also in InfoP1/InfoD1)
 - 總覽 phone: one slim card under the hero: 「今日匯率・12月9日」 「CA$1 = ISK 88.31」, right 「ISK 1,000 ≈ CA$11.32」. Desktop: top
@@ -729,3 +733,5 @@ Build log (newest last):
 - `plist/<id>`: {name, members:[person]} — shared packing list; non-members get only members + progress (tfr.view_doc)
 - `exp/<id>`: {date, item, cat, payer, amt, ccy, rate, base (amount in trip currency), split:'all'|'self'}
 - `info/<id>`: {cat, title, body, url, pin}
+- `book/<id>`: {type, name, ref?:{d: day id, s: stop id|'stay'|'from'|'end'}, status:'bk'|'need', no, url, who, files:[{id,name,mime,size,thumb?}],
+  amt, ccy, pay:'paid'|'later'|'none', payer, exp (exp id), note, at?:{d,t} / until?:{d,t} (rentals)}; linked exp carries `book`
