@@ -608,6 +608,46 @@ Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e6
   - 2026-12-09: e2e ALL PASSED (143 checks) and tests/offline.js ALL PASSED (23 checks), temp trips deleted. DEPLOYED: live site serves app.0db3dc38a4.js, smoke test no errors.
   Users: reopen the app once to get the new version; press the header 「離線」 button before the trip (iPhone: Safari 加至主畫面).
 
+## Next request (2026-12-09, after the offline deploy) — 入住／退房時間 + 預訂頁 + 新行程表格 — PREVIEW, PENDING APPROVAL
+User: 「我想酒店/機埸 可以手動加最早checkin同最晚checkout時間 / 另外加多一個booking頁 link去行程 每個book 可以加upload confirm圖/pdf
+錢link去budget ,要加一欄入link比activites link/酒店link/book車個D link / 要改加/改行程modal form 太亂 簡單易用又齊func / 比preview我先改」
+and 「另外預訂頁都有唔同type 要加fitler 可能要搬資訊頁D booking去預訂頁」.
+Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796850117-07fa), pages `staytime` (opens there), `booking`, `stopform`.
+Generator: session scratchpad `fun/pages_k.py` + `fun/build_k.py` (not committed).
+
+### 1) 入住／退房時間 (StayP1–P5)
+- Start / end place sheet gets a type switch 住宿／機場／其他. 住宿: 最早入住 + 最晚退房 (next day). 機場 as day start: flight no., arrival
+  time, 離開機場 time, switch 「第 1 天行程由離開機場時間開始」. 機場 as last end: flight no., 起飛, 最早辦理登機, 最遲辦理登機.
+- Itinerary hints only (no auto changes): amber 「早到：15:00 起可入住」, amber/green checkout line on the next day's start card, red
+  「遲過最遲辦理登機」 on the airport card + a red banner on the day.
+- Question: is the airport interpretation right (or just two fields check-in / check-out like hotels)?
+- Data idea: fields on `day.stay` / `day.from` (`kind:'stay'|'air'`, `ci`, `co`, `flight`, `arr`, `out`, `dep`, `ckFirst`, `ckLast`). No DB change.
+
+### 2) 預訂頁 (BookP1–P6, BookD1)
+- New page 預訂 in the 準備 group (phone 準備 segment: 待辦・預訂・行李・預算; desktop sidebar under 待辦). Section colour navy #2D4F86
+  (red stays for 未預約 / warnings). Summary (已預約 n/N, 未預約, 已記入預算), filters: type chips 全部/住宿/交通/活動/餐廳(/其他) +
+  status 全部/未預約/已預約 + sort 按日子/按類型. List grouped by day.
+- Auto-listed: stops tagged need/bk, each stay (consecutive nights merged), airport flights. 「加入」 for things outside the itinerary
+  (租車 with 取車/還車 day+time, 航班, 巴士／船, 其他).
+- Booking detail: 未預約/已預約, type, link to its itinerary stop (在行程查看), 預訂編號, 連結 (開啟), 預約人, 確認信 photos/PDFs
+  (several; PDF ≤ 5 MB, same storage as receipts, offline after download), 金額 + 貨幣 + 付款 已付/到場付/不記錄 → an `exp` doc
+  linked both ways (到場付 marked amber in 預算), 備註.
+- Itinerary open card shows a 預訂 box (status, 編號, 確認信, 開啟連結, amount); collapsed card shows a paperclip count.
+- 資訊 page 「預約確認」 (11 notes) move to 預訂, matched by name + day (Sky Lagoon → day 1 and day 9); body → 備註, url → 連結;
+  show the user the mapping before moving. 資訊 keeps 交通, 實用資訊, 文件, 緊急聯絡.
+- Questions: navy colour OK? 到場付 counted in 預算? move all 預約確認?
+- Data idea: new collection `book/<id>` {type, sub, name, ref:{day, sid|'stay'|'from'}, status, no, url, who, files:[{id,name,kind,size}],
+  amt, ccy, pay:'paid'|'later'|'none', payer, exp:'<exp id>', note, from/to day+time for rentals}. Server: allow coll 'book' in
+  tfr_write2 / views; PDF support in tfr_file_put (size limit).
+
+### 3) 新行程表格 (FormP1–P3, FormD1)
+- 修改行程: place card on top (name editable, 更改地點), grouped rows: 時間 (到達 自動/固定, 停留 −/+, live 11:16 – 14:16),
+  要做甚麼 (必做 / 可做 as item lists with × and 「加一項」), 預約 (需要預約 switch, 未預約/已預約, 預訂資料 → 預訂頁),
+  其他 (備註, 可選行程 switch, 類型, 日子, 導航地址). Sticky footer: trash + 儲存. Desktop: same groups in two columns.
+- 加入行程 in two steps: ① search result or a quick no-place chip (早餐/午餐/晚餐/休息/購物/自由時間), 「只用名稱加入」;
+  ② place card + 時間 (放在, 到達, 停留 + quick chips) and 「＋ 必做／可做」「＋ 預約」「＋ 備註」 chips that open those groups.
+- Question: grouped style OK? two-step add OK?
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
