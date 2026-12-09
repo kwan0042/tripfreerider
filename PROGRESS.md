@@ -599,6 +599,8 @@ Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e6
   - build.py exports `window.TFR` (T, App, OFF, RCPT, mergeDoc, …) for tests.
   - Tested with scratchpad `offtest.js` (two members on a temp trip, both edit while one is offline, photo taken offline): 20 checks
     pass, temp trip deleted. Fixed: header pill showed 「null」 (native `append(null)`).
+  - That test is now `tests/offline.js` (port 8796, own temp trip, deleted at the end). Before a deploy run BOTH:
+    `NODE_PATH=$(npm root -g) node tests/e2e.js` and `NODE_PATH=$(npm root -g) node tests/offline.js`.
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
