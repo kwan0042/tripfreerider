@@ -608,7 +608,7 @@ Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e6
   - 2026-12-09: e2e ALL PASSED (143 checks) and tests/offline.js ALL PASSED (23 checks), temp trips deleted. DEPLOYED: live site serves app.0db3dc38a4.js, smoke test no errors.
   Users: reopen the app once to get the new version; press the header 「離線」 button before the trip (iPhone: Safari 加至主畫面).
 
-## Next request (2026-12-09, after the offline deploy) — 入住／退房時間 + 預訂頁 + 新行程表格 — APPROVED 2026-12-09 (「做得」, all defaults), BUILDING
+## Next request (2026-12-09, after the offline deploy) — 入住／退房時間 + 預訂頁 + 新行程表格 — APPROVED 2026-12-09 (「做得」, all defaults), DEPLOYED 2026-12-09
 User: 「我想酒店/機埸 可以手動加最早checkin同最晚checkout時間 / 另外加多一個booking頁 link去行程 每個book 可以加upload confirm圖/pdf
 錢link去budget ,要加一欄入link比activites link/酒店link/book車個D link / 要改加/改行程modal form 太亂 簡單易用又齊func / 比preview我先改」
 and 「另外預訂頁都有唔同type 要加fitler 可能要搬資訊頁D booking去預訂頁」.
@@ -649,7 +649,7 @@ Generator: session scratchpad `fun/pages_k.py` + `fun/build_k.py` (not committed
   ② place card + 時間 (放在, 到達, 停留 + quick chips) and 「＋ 必做／可做」「＋ 預約」「＋ 備註」 chips that open those groups.
 - Question: grouped style OK? two-step add OK?
 
-## Next request (2026-12-09, while viewing the stopform FormD1 board) — 今日匯率 + 資訊收合 + 行程名／地點分開 — APPROVED 2026-12-09 (「做得」), BUILDING
+## Next request (2026-12-09, while viewing the stopform FormD1 board) — 今日匯率 + 資訊收合 + 行程名／地點分開 — APPROVED 2026-12-09 (「做得」), DEPLOYED 2026-12-09
 Approval 「做得」 (while viewing the stopform page) is read as: all of both previews, every question answered with the proposed default:
 airport = flight arrival/leave + departure/check-in window; navy 預訂 colour; 到場付 counted in 預算 (amber); move all 11 預約確認 to 預訂
 (show the mapping in the reply); grouped form + two-step add; 首頁 = 總覽; converter only on 資訊; 資訊 starts collapsed; no 座標導航
@@ -702,7 +702,14 @@ Build log (newest last):
   p_plan.js is a block, so it shares helpers through `PLAN` (core.js: `const PLAN = {}`; end of p_plan: `Object.assign(PLAN, {...})`;
   p_book.js: `const { mseg, ... } = PLAN`). e2e: 19 new checks (desktop panel, PDF upload → 已預約, amount → exp in CAD, itinerary box +
   clip, remove file, 租車 + 到場付, filters, delete, phone sheet, public/copy have no bookings) — ALL PASSED (170); offline ALL PASSED (23).
-  Next: deploy, then move the 11 iceland-2027 預約確認 info notes into `book` docs (SQL, no login).
+  DEPLOYED 2026-12-09 (main 0cc36e4, live app.7cd330dd99.js).
+- iceland-2027 預約確認 → 預訂 DONE 2026-12-09 (one SQL statement, no login; by = Daniel, revs from tfr.rev_seq): the 11 info notes were
+  how-to-book notes (price, where, how early), not confirmations, so nothing is marked 已預約. 12 `book` docs, note = full body, url kept:
+  Sky Lagoon → bs-s101 (d01) + bs-s901 (d09); Skaftafell 冰川健行 → bs-s402 (d04); Sólheimajökull 冰川健行 → bs-4cpakhjgsz (d03 「Day Trip」,
+  INFERRED); Jökulsárlón 遊船 → bs-s501 (d05); Friðheimar・午餐 → bs-jlc93jx4p2 (d02); Pakkhús Höfn・午餐 → bs-jhfnn0ga17 (d05);
+  Earth Lagoon Mývatn → manual `lp3q4e9sie` (d06, no stop for it); Strikið Akureyri・晚餐 → bs-k0k2r4tacv (d06); Messinn Reykjavík・晚餐 →
+  bs-57k0h9nxb6 (d01 「晚餐」); Bjargarsteinn Grundarfjörður・午餐 → bs-katyrmlvcl (d08); Sjávarborg Hvammstangi・晚餐 → bs-k6son17f2w (d07).
+  The 11 info docs deleted (data null); stops 午餐 Pakkhús (d05) and 晚餐 Hvammstangi (d07) tagged need (were untagged). 11 info notes remain.
 
 ### a) 今日匯率 (RateP1 phone 總覽, RateD1 desktop 總覽, also in InfoP1/InfoD1)
 - 總覽 phone: one slim card under the hero: 「今日匯率・12月9日」 「CA$1 = ISK 88.31」, right 「ISK 1,000 ≈ CA$11.32」. Desktop: top
