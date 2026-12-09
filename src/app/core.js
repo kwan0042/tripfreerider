@@ -55,6 +55,8 @@ const IC = {
   clip: 'M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8',
   clock: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 7v5l3 2',
   cloudok: 'M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9zM9.5 13.5l2 2 3.5-3.5',
+  clouddl: 'M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9zM12 10.5v6M9.5 14l2.5 2.5 2.5-2.5',
+  cloudoff: 'M7 18a4 4 0 0 1-.6-8 6 6 0 0 1 1.5-2.7M10.7 4.3A6 6 0 0 1 18 9a4.5 4.5 0 0 1 2.6 8.2M3 3l18 18',
   coffee: 'M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2M8 3v3M12 3v3',
   compass: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM15.5 8.5l-2 5-5 2 2-5z',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
@@ -396,6 +398,108 @@ const MY = {
   signOut(id) { LS.del('tfr.s.' + id); LS.del('tfr.c.' + id); LS.del('tfr.q.' + id); }
 };
 
+/* ---------- merging: two people changed the same item (e.g. one of them was offline) ----------
+   Three-way: base (the copy the change was made on) / mine / theirs (what the server has now).
+   Stops are merged one by one (added, deleted, moved, field by field); other items field by field.
+   Only when both changed the same field does the later change win (listed in 同步完成, with 「改用我的」). */
+const stable = v => v === undefined ? 'u' : v === null || typeof v !== 'object' ? JSON.stringify(v)
+  : Array.isArray(v) ? '[' + v.map(stable).join(',') + ']' : '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+const same = (a, b) => stable(a) === stable(b);
+const clone = v => v == null ? null : JSON.parse(JSON.stringify(v));
+const FLABEL = { name: '名稱', dur: '停留時間', tag: '預約', note: '備註', must: '必做', may: '可做', at: '到達時間', done: '已去', nav: '導航地址', lon: '地點', lat: '地點',
+  kind: '類別', title: '標題', start: '出發時間', stay: '住宿', from: '出發地點', text: '內容', due: '日期', who: '負責人', qty: '數量', cat: '類別', item: '項目',
+  amt: '金額', ccy: '貨幣', payer: '付款人', split: '分攤', rcpt: '收據相', date: '日期', members: '成員', bkwho: '預約人', end: '結束日期', cur: '貨幣', budget: '預算' };
+const SILENT = new Set(['route']);            // recalculated anyway: never reported
+function fmtVal(k, v) {
+  if (v === undefined || v === null || v === '') return '（空白）';
+  if (k === 'dur') return dur(v);
+  if (k === 'done') return v ? '已去' : '未去';
+  if (k === 'tag') return { need: '須預約', bk: '已預約', opt: '可選' }[v] || '不用';
+  if (typeof v === 'boolean') return v ? '是' : '否';
+  if (typeof v === 'object') return v.name || (Array.isArray(v) ? v.length + ' 項' : '已修改');
+  const s = String(v).replace(/\s+/g, ' ');
+  return s.length > 40 ? s.slice(0, 39) + '…' : s;
+}
+function docTitle(c, i, d) {
+  d = d || {};
+  if (c === 'day') { const k = T.days().findIndex(x => x.id === i); return (k >= 0 ? '第 ' + (k + 1) + ' 天' : '一天') + (d.title ? '・' + d.title : ''); }
+  if (c === 'meta') return '旅程資料';
+  const t = String(d.text || d.item || d.name || d.title || '').trim();
+  return t ? (t.length > 30 ? t.slice(0, 29) + '…' : t) : { todo: '待辦', pack: '行李', exp: '支出', info: '資訊', plist: '共享清單' }[c] || '項目';
+}
+/* what changed between two copies of an item, in words: 「第 1 天：Blue Lagoon（停留時間、備註）、新增 Bónus」 */
+function changeText(c, i, a, b) {
+  const t = docTitle(c, i, b || a);
+  if (!a && b) return '新增「' + t + '」';
+  if (a && !b) return '刪除「' + t + '」';
+  if (!a || !b) return t;
+  const fl = (x, y) => Array.from(new Set(Object.keys(Object.assign({}, x, y)).filter(k => !SILENT.has(k) && !same(x[k], y[k])).map(k => FLABEL[k] || '內容')));
+  if (c !== 'day') { const f = fl(a, b); return t + (f.length ? '（' + f.join('、') + '）' : ''); }
+  const out = [], A = new Map((a.stops || []).map(s => [s.id, s])), B = new Map((b.stops || []).map(s => [s.id, s]));
+  for (const [id, s] of B) { const o = A.get(id); if (!o) out.push('新增 ' + s.name); else { const f = fl(o, s); if (f.length) out.push(s.name + '（' + f.join('、') + '）'); } }
+  for (const [id, s] of A) if (!B.has(id)) out.push('刪除 ' + s.name);
+  const f = fl(Object.assign({}, a, { stops: 0 }), Object.assign({}, b, { stops: 0 }));
+  if (f.length) out.unshift(f.join('、'));
+  if (!out.length && !same(a.stops, b.stops)) out.push('景點次序');
+  return t + (out.length ? '：' + out.join('、') : '');
+}
+/* ctx: { c, i, later: 'm' | 't', who, at, mu (my time), conf: [] } */
+function mergeField(ctx, k, o, m, t, where) {
+  if (same(m, t)) return m;
+  if (same(o, m)) return t;
+  if (same(o, t)) return m;
+  const v = ctx.later === 'm' ? m : t;
+  if (!SILENT.has(k)) ctx.conf.push({ c: ctx.c, i: ctx.i, sid: where && where.sid, k, title: (where ? where.name + '・' : docTitle(ctx.c, ctx.i, v === undefined ? m : v) + '・') + (FLABEL[k] || '內容'),
+    mine: m, theirs: t, mineV: fmtVal(k, m), theirsV: fmtVal(k, t), who: ctx.who, at: ctx.at, mu: ctx.mu, won: ctx.later });
+  return v;
+}
+function mergeObj(ctx, o, m, t, where) {
+  o = o || {};
+  const out = {};
+  for (const k of new Set([...Object.keys(m), ...Object.keys(t), ...Object.keys(o)])) {
+    const v = k === 'stops' && !where && Array.isArray(m[k]) && Array.isArray(t[k]) ? mergeStops(ctx, Array.isArray(o[k]) ? o[k] : [], m[k], t[k])
+      : mergeField(ctx, k, o[k], m[k], t[k], where);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+function mergeStops(ctx, o, m, t) {
+  const O = new Map(o.map(s => [s.id, s])), M = new Map(m.map(s => [s.id, s])), Tm = new Map(t.map(s => [s.id, s]));
+  const res = new Map();
+  for (const id of new Set([...O.keys(), ...M.keys(), ...Tm.keys()])) {
+    const ov = O.get(id), mv = M.get(id), tv = Tm.get(id);
+    if (mv && tv) res.set(id, mergeObj(ctx, ov, mv, tv, { sid: id, name: tv.name || mv.name }));
+    else if (mv) { if (!ov || !same(ov, mv)) { res.set(id, mv); if (ov) ctx.conf.push({ c: ctx.c, i: ctx.i, k: 'del', title: mv.name + '・' + ctx.who + '刪除了，但你改了：已保留', won: 'm', who: ctx.who, at: ctx.at }); } }
+    else if (tv) { if (!ov || !same(ov, tv)) { res.set(id, tv); if (ov) ctx.conf.push({ c: ctx.c, i: ctx.i, sid: id, k: 'del', title: tv.name + '・你刪除了，但' + ctx.who + '改了：已保留', won: 't', who: ctx.who, at: ctx.at, delMine: true }); } }
+  }
+  /* order: whoever moved things keeps their order; both moved -> the later one */
+  const common = l => l.map(s => s.id).filter(id => O.has(id) && M.has(id) && Tm.has(id));
+  const oo = common(o), om = common(m), ot = common(t);
+  const first = same(om, oo) ? t : same(ot, oo) ? m : ctx.later === 'm' ? m : t, other = first === m ? t : m;
+  const seq = first.map(s => s.id).filter(id => res.has(id));
+  other.forEach((s, j) => {
+    if (!res.has(s.id) || seq.includes(s.id)) return;
+    let at = 0;
+    for (let q = j - 1; q >= 0; q--) { const p = seq.indexOf(other[q].id); if (p >= 0) { at = p + 1; break; } }
+    seq.splice(at, 0, s.id);
+  });
+  for (const id of res.keys()) if (!seq.includes(id)) seq.push(id);
+  return seq.map(id => res.get(id));
+}
+/* base o, mine m, theirs t (null = deleted); mu / tu = when each was changed; who = who changed theirs */
+function mergeDoc(c, i, o, m, t, mu, tu, who) {
+  const ctx = { c, i, who: who || '其他成員', at: tu, mu, conf: [], later: (Date.parse(mu) || 0) > (Date.parse(tu) || 0) ? 'm' : 't' };
+  let d;
+  if (same(m, t)) d = m;
+  else if (same(o, m)) d = t;
+  else if (same(o, t)) d = m;
+  else if (!m || !t) {              // one side deleted, the other changed it: keep the change
+    d = m || t;
+    ctx.conf.push({ c, i, k: 'del', title: docTitle(c, i, d) + '・' + (m ? ctx.who + '刪除了，但你改了：已保留' : '你刪除了，但' + ctx.who + '改了：已保留'), won: m ? 'm' : 't', who: ctx.who, at: tu, delMine: !m });
+  } else d = mergeObj(ctx, o, m, t, null);
+  return { d, conf: ctx.conf };
+}
+
 /* ---------- the open trip (store + sync) ---------- */
 const T = {
   id: null, token: null, me: '', role: 'view', rev: 0, docs: {}, members: [], pub: null, owner: '', join: true, q: [], theme: null,
@@ -407,14 +511,17 @@ const T = {
     if (!s) return false;
     if (this.id === id && this.token === s.token) return true;
     const c = LS.get('tfr.c.' + id, {});
-    Object.assign(this, { id, token: s.token, me: s.name, role: s.role, rev: c.rev || 0, docs: c.docs || {}, members: c.members || [], pub: c.pub || null, owner: c.owner || s.owner || '', join: c.join !== false, q: LS.get('tfr.q.' + id, []), status: 'ok', syncedAt: c.at || 0, theme: c.theme || null });
+    const q = [], seen = new Set();                    // the queue holds which items wait to be sent (older versions kept each write)
+    for (const w of LS.get('tfr.q.' + id, [])) { const k = w.c + '/' + w.i; if (!seen.has(k)) { seen.add(k); q.push({ c: w.c, i: w.i }); } }
+    Object.assign(this, { id, token: s.token, me: s.name, role: s.role, rev: c.rev || 0, docs: c.docs || {}, members: c.members || [], pub: c.pub || null, owner: c.owner || s.owner || '', join: c.join !== false, q, status: 'ok', syncedAt: c.at || 0, theme: c.theme || null,
+      rep: null, wasOff: q.length > 0 });
     setMemColors(this.members);
     return true;
   },
   close() { this.id = null; this.token = null; },
   persist() { LS.set('tfr.c.' + this.id, { rev: this.rev, docs: this.docs, members: this.members, pub: this.pub, owner: this.owner, join: this.join, at: this.syncedAt, theme: this.theme }); LS.set('tfr.q.' + this.id, this.q); },
   doc(c, i) { const x = this.docs[c + '/' + i]; return x && x.d ? x.d : null; },
-  info(c, i) { return this.docs[c + '/' + i] || null; },          // {d, r, b (by), u (updated), p (pending)}
+  info(c, i) { return this.docs[c + '/' + i] || null; },          // {d, r, b (by), u (updated), p (pending), o (the copy it was changed from)}
   all(c) {
     const out = [];
     for (const k in this.docs) {
@@ -451,8 +558,11 @@ const T = {
     const k = c + '/' + i, old = this.docs[k];
     let nd = mode === 'delete' ? null : mode === 'update' ? Object.assign({}, (old && old.d) || {}, data) : data;
     if (nd && (c === 'todo' || c === 'pack') && nd.scope === 'p') nd = Object.assign({}, nd, { owner: this.me });
-    this.docs[k] = { d: nd, r: old ? old.r : 0, b: this.me, u: new Date().toISOString(), p: 1 };
-    this.q.push({ c, i, d: mode === 'delete' ? null : data, m: mode });
+    const x = { d: nd, r: old ? old.r : 0, b: this.me, u: new Date().toISOString(), p: 1 };
+    if (!old || !old.p) x.o = old && old.d ? clone(old.d) : null;   // the server copy this change starts from (for merging)
+    else if ('o' in old) x.o = old.o;
+    this.docs[k] = x;
+    if (!this.q.some(w => w.c === c && w.i === i)) this.q.push({ c, i });
     this.persist();
     App.changed();
     this.flush();
@@ -460,21 +570,41 @@ const T = {
   set(c, i, d) { this.write(c, i, d, 'set'); },
   update(c, i, d) { this.write(c, i, d, 'update'); },
   del(c, i) { this.write(c, i, null, 'delete'); },
+  /* send the waiting items one by one, each with the rev it was changed from; if someone changed it meanwhile,
+     merge (mergeDoc) and send again. this.rep collects what happened for the 同步完成 sheet. */
   async flush() {
     if (this.flushing || !this.q.length) return;
     this.flushing = true; const id = this.id;
+    const rep = this.rep || (this.rep = { up: [], conf: [], recv: [], merged: 0, due: false, at: 0 });
+    let tries = 0;
     try {
       while (this.q.length && this.id === id) {
-        const w = this.q[0];
+        const w = this.q[0], k = w.c + '/' + w.i;
+        if (!this.docs[k] || !this.docs[k].p) { this.q.shift(); continue; }
         try {
-          const rev = await rpc('tfr_write', { p_token: this.token, p_coll: w.c, p_id: w.i, p_data: w.d, p_mode: w.m });
+          if (w.c === 'exp') await RCPT.upLocal(k);            // a receipt photo taken offline goes up first
+          const cur = this.docs[k], sent = cur.d;
+          const res = await rpc('tfr_write2', { p_token: this.token, p_coll: w.c, p_id: w.i, p_data: sent, p_mode: sent ? 'set' : 'delete', p_base: 'o' in cur ? cur.r || 0 : null });
           if (this.id !== id) break;
-          this.q.shift();
-          const x = this.docs[w.c + '/' + w.i];
-          if (x && !this.q.some(o => o.c === w.c && o.i === w.i)) { x.r = rev; delete x.p; }
+          const now = this.docs[k];
+          if (res && res.conflict) {
+            if (++tries > 6) throw new Error('try_again');
+            const mg = mergeDoc(w.c, w.i, now.o, now.d, res.d, now.u, res.u, res.b);
+            rep.conf.push(...mg.conf); rep.merged++;
+            if (res.b && res.b !== this.me) rep.recv.push({ who: res.b, t: changeText(w.c, w.i, now.o, res.d) });
+            if (same(mg.d, res.d)) { this.docs[k] = { d: res.d, r: res.r, b: res.b, u: res.u }; this.q.shift(); tries = 0; }
+            else this.docs[k] = { d: mg.d, r: res.r, b: this.me, u: now.u, p: 1, o: clone(res.d) };
+            App.changed(true);
+          } else {
+            tries = 0;
+            const txt = changeText(w.c, w.i, cur.o, sent);
+            if (!rep.up.includes(txt)) rep.up.push(txt);
+            if (now.d === sent) { this.docs[k] = { d: sent, r: res.r, b: this.me, u: now.u }; this.q.shift(); }
+            else { now.r = res.r; now.o = clone(sent); }   // changed again while it was being sent: the newer copy goes next
+          }
           this.status = 'ok';
         } catch (e) {
-          if (e.offline) { this.status = 'offline'; break; }
+          if (e.offline) { this.status = 'offline'; this.wasOff = true; break; }
           this.q.shift();
           toast(errText(e), 'err');
           if (e.message === 'bad_session') { this.expired(); break; }
@@ -483,8 +613,10 @@ const T = {
         this.persist();
       }
     } finally { this.flushing = false; }
+    if (rep.conf.length || (this.wasOff && rep.up.length && !this.q.length)) { rep.due = true; rep.at = Date.now(); }
+    else if (!this.q.length) this.rep = null;
     App.sidebarStatus();
-    if (this.rev === 0) this.sync();
+    if (this.rev === 0 || rep.due) this.sync();
   },
   async sync() {
     if (!this.id || this.busy) return;
@@ -495,10 +627,12 @@ const T = {
       const r = await rpc('tfr_sync', { p_token: this.token, p_since: since });
       if (this.id !== id) return;
       let changed = false;
+      const rep = this.rep && this.rep.due ? this.rep : null;
       if (since === 0) { this.docs = {}; changed = true; }
       for (const x of r.docs) {
         const k = x.c + '/' + x.i, cur = this.docs[k];
-        if (cur && cur.p) continue;                 // our newer local write is still queued
+        if (cur && cur.p) continue;                 // our newer local write is still queued (merged when it is sent)
+        if (rep && since && x.b && x.b !== r.name && (!cur || cur.r !== x.r)) rep.recv.push({ who: x.b, t: changeText(x.c, x.i, cur && cur.d, x.d) });
         this.docs[k] = { d: x.d, r: x.r, b: x.b, u: x.u };
         changed = true;
       }
@@ -511,6 +645,8 @@ const T = {
       MY.put({ id, name: m.name, dest: m.dest, start: m.start, end: m.end, n: this.people().length, role: r.role });
       this.persist();
       if (changed) App.changed(true);
+      if (rep) { this.rep = null; this.wasOff = false; App.syncReport(rep); }
+      OFF.after();
     } catch (e) {
       if (e.message === 'bad_session') this.expired();
       else this.status = 'offline';
@@ -590,13 +726,14 @@ const App = {
       const keep = App.lastPage === r.name + r.trip ? window.scrollY : 0;
       main.textContent = '';
       const page = h('div', { class: 'page page-' + r.name });
-      main.append(page);
+      main.append(h('div', { id: 'offban', class: 'offban', role: 'status', hidden: true }), page);
       /* phones: 準備 pages share one segment; 更多 pages get a way back */
       if (['checklist', 'packing', 'budget'].includes(r.name)) page.append(h('nav', { class: 'seg prepseg', 'aria-label': '準備' },
         [['checklist', '待辦'], ['packing', '行李'], ['budget', '預算']].map(([k, l]) => h('a', { href: '#/t/' + T.id + '/' + k, class: 'c-' + k, role: 'tab', 'aria-selected': k === r.name ? 'true' : 'false' }, ic(SECI[k], 18), l))));
       if (['calendar', 'info', 'members'].includes(r.name)) page.append(h('a', { class: 'mobonly backlnk', href: '#/t/' + T.id + '/more' }, ic('chevl', 18), '更多'));
       if (r.name === 'mycolor') page.append(h('a', { class: 'mobonly backlnk', href: '#/t/' + T.id + '/members' }, ic('chevl', 18), '成員與設定'));
       try { PAGES[r.name](page, r.args); } catch (e) { console.error(e); page.append(h('p', { class: 'err' }, '此頁未能顯示：' + e.message)); }
+      App.sidebarStatus();
       window.scrollTo(0, keep);
       App.lastPage = r.name + r.trip;
     } else {
@@ -624,7 +761,7 @@ const App = {
     const pack = T.all('pack').filter(t => !t.hidden && !t.done && (t.scope !== 'p' || t.owner === T.me)).length;
     const badges = { itinerary: T.days().length + ' 天', checklist: todos || '', packing: pack || '' };
     $('#topname').textContent = m.name;
-    const me = $('#topme'); if (me) { me.textContent = ''; me.append(h('span', { id: 'topsync', class: 'topsync', role: 'img' }), h('a', { class: 'mylink', href: '#/t/' + T.id + '/mycolor', 'aria-label': '我的顏色', title: '我的顏色' }, avatar(T.me, 32))); }
+    const me = $('#topme'); if (me) { me.textContent = ''; me.append(h('button', { type: 'button', id: 'topsync', class: 'topsync', onclick: () => OFF.sheet() }), h('a', { class: 'mylink', href: '#/t/' + T.id + '/mycolor', 'aria-label': '我的顏色', title: '我的顏色' }, avatar(T.me, 32))); }
     const tabs = $('#tabs');
     if (tabs) {
       tabs.textContent = '';
@@ -643,7 +780,7 @@ const App = {
           tile(SECI[id], id, 30), h('span', { class: 'grow' }, TITLES[id]), h('span', { class: 'badge' }, badges[id] || ''))))]),
       h('div', { class: 'grow' }),
       h('div', { class: 'navfoot' },
-        h('div', { id: 'syncst', class: 'syncst' }),
+        h('button', { type: 'button', id: 'syncst', class: 'syncst', onclick: () => OFF.sheet() }),
         h('div', { class: 'row', style: 'gap:8px' }, h('a', { class: 'mylink', href: '#/t/' + T.id + '/mycolor', 'aria-label': '我的顏色', title: '我的顏色' }, avatar(T.me, 30)), h('b', { class: 'grow ell' }, T.me),
           T.isOwner ? tagIc('crown', 'budget', '擁有人', 18) : !T.canEdit ? tagIc('eye', 'gray', '只可檢視', 18) : null,
           h('button', { type: 'button', class: 'btn ghost icon', 'aria-label': '登出', title: '登出', onclick: App.askLogout }, ic('logout', 18))))
@@ -661,18 +798,179 @@ const App = {
     App.go('#/j/' + id);
   },
   sidebarStatus() {
-    const el = $('#syncst'); if (!el) return;
-    const n = T.q.length;
-    let cls = 'ok', txt = '已同步・' + ago(T.syncedAt);
-    if (T.status === 'offline') { cls = 'off'; txt = '離線' + (n ? '・' + n + ' 項未上載' : '・顯示已儲存資料'); }
-    else if (n) { cls = 'busy'; txt = '同步中…'; }
-    el.className = 'syncst ' + cls;
-    el.textContent = '';
-    add(el, [ic(cls === 'ok' ? 'cloudok' : cls === 'off' ? 'alert' : 'refresh', 16), txt]);
+    const st = OFF.state();
+    const el = $('#syncst');
+    if (el) {
+      el.className = 'syncst ' + st.cls; el.setAttribute('aria-label', st.title + (st.sub ? '・' + st.sub : ''));
+      el.textContent = '';
+      add(el, [ic(st.icn, 20), h('span', { class: 'grow' }, h('b', null, st.title), st.sub ? h('span', null, st.sub) : null), ic('chevr', 16)]);
+    }
     const ts = $('#topsync');
-    if (ts) { ts.className = 'topsync ' + cls; ts.setAttribute('aria-label', txt); ts.title = txt; ts.textContent = ''; ts.append(ic(cls === 'ok' ? 'cloudok' : cls === 'off' ? 'alert' : 'refresh', 20)); }
+    if (ts) {
+      ts.className = 'topsync ' + st.cls; ts.setAttribute('aria-label', st.title + (st.sub ? '・' + st.sub : '')); ts.title = ts.getAttribute('aria-label'); ts.textContent = '';
+      ts.append(...[ic(st.icn, 21), st.short ? h('span', null, st.short) : null, st.cls === 'ok ready' ? h('i', { class: 'tbadge', 'aria-hidden': 'true' }, ic('check', 9, 3.5)) : null].filter(Boolean));
+    }
+    /* 離線中 banner on every page */
+    const ban = $('#offban');
+    if (ban) {
+      const off = T.status === 'offline', n = T.q.length;
+      ban.hidden = !off; ban.textContent = '';
+      if (off) add(ban, [ic('cloudoff', 18), h('span', null, h('b', null, '離線中'), '・可以照常查看及修改' + (n ? '；你的 ' + n + ' 項改動會在上線後自動同步。' : '。'))]);
+    }
+    /* going offline / back online: redraw once, so 「未上載」 marks show or go */
+    const k = T.status === 'offline' ? 'off' : 'on';
+    if (App._net && App._net !== k) setTimeout(() => App.changed(true), 0);
+    App._net = k;
   }
 };
+/* ---------- 離線使用: this trip on this device without internet ----------
+   Every item is already kept on the device (tfr.c.<id>) and changes wait in a queue; 下載此旅程 also saves the receipt
+   photos (Cache Storage 'tfr-rcpt-<trip>') and asks the browser to keep the data. Maps stay online only (Mapbox). */
+const OFF = {
+  st() { return T.id ? LS.get('tfr.off.' + T.id, null) : null; },             // {at, auto}
+  cname() { return 'tfr-rcpt-' + T.id; },
+  ok: () => typeof caches !== 'undefined',
+  rcpts() { return T.all('exp').filter(e => e.rcpt && e.rcpt.id && !/^L/.test(e.rcpt.id)).map(e => e.rcpt.id); },
+  async have() {
+    if (!OFF.ok()) return new Set();
+    const c = await caches.open(OFF.cname());
+    return new Set((await c.keys()).map(r => decodeURIComponent(new URL(r.url).pathname.split('/').pop())));
+  },
+  async fetchOne(c, id) {
+    const r = await rpc('tfr_file_get', { p_token: T.token, p_id: id });
+    const bin = atob(r.b64), a = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    await c.put('/__rcpt/' + id, new Response(new Blob([a], { type: r.mime }), { headers: { 'Content-Type': r.mime } }));
+  },
+  async download(prog) {
+    await T.sync();
+    if (T.status === 'offline' || T.q.length) { const x = new Error('offline'); x.offline = true; throw x; }
+    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { }
+    const ids = OFF.rcpts();
+    if (OFF.ok() && ids.length) {
+      const c = await caches.open(OFF.cname()), have = await OFF.have();
+      let n = 0;
+      for (const id of ids) { if (!have.has(id)) await OFF.fetchOne(c, id); prog(++n, ids.length); }
+    }
+    const s = OFF.st();
+    LS.set('tfr.off.' + T.id, { at: Date.now(), auto: !s || s.auto !== false });
+    OFF.sig = ids.join();
+  },
+  async remove() { if (OFF.ok()) await caches.delete(OFF.cname()).catch(() => { }); LS.del('tfr.off.' + T.id); },
+  /* after each sync: new receipt photos come down by themselves (有網絡時自動更新) */
+  after() {
+    const s = OFF.st();
+    if (!s || s.auto === false || OFF.busy || !OFF.ok()) return;
+    const ids = OFF.rcpts(), sig = ids.join();
+    if (sig === OFF.sig) return;
+    OFF.busy = true;
+    (async () => {
+      const have = await OFF.have(), miss = ids.filter(id => !have.has(id));
+      if (miss.length) { const c = await caches.open(OFF.cname()); for (const id of miss) await OFF.fetchOne(c, id); }
+      OFF.sig = sig;
+    })().catch(() => { }).finally(() => { OFF.busy = false; });
+  },
+  /* the status shown at the top (phones) and in the sidebar (desktop) */
+  state() {
+    const n = T.q.length;
+    if (T.status === 'offline') return { cls: 'off', icn: 'cloudoff', short: '離線' + (n ? '・' + n : ''), title: '離線中', sub: n ? n + ' 項改動未上載' : '顯示已儲存的資料' };
+    if (n) return { cls: 'busy', icn: 'refresh', short: '', title: '同步中…', sub: '' };
+    if (OFF.st()) return { cls: 'ok ready', icn: 'cloudok', short: '', title: '已可離線使用', sub: '已同步・' + ago(T.syncedAt) };
+    return { cls: 'dl', icn: 'clouddl', short: '離線', title: '已同步・' + ago(T.syncedAt), sub: '離線使用：按此下載' };
+  },
+  sheet() {
+    if (!T.id) return;
+    const body = h('div', { class: 'col offsheet' });
+    let busy = false, prog = '';
+    const exps = T.all('exp'), nR = OFF.rcpts().length;
+    const mb = b => b < 1e6 ? '不足 1 MB' : '約 ' + (Math.round(b / 1e5) / 10) + ' MB';
+    const size = () => JSON.stringify(T.docs).length + nR * 220000;
+    const row = (icn, cls, t, sub, right) => h('div', { class: 'offrow' }, h('span', { class: 'oic ' + cls, 'aria-hidden': 'true' }, ic(icn, 17)),
+      h('span', { class: 'grow' }, h('b', null, t), h('span', null, sub)), right || null);
+    const tick = h('span', { class: 'otick', role: 'img', 'aria-label': '已下載', title: '已下載' }, ic('checkc', 22));
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+    const draw = () => {
+      const s = OFF.st(), off = T.status === 'offline', n = T.q.length;
+      body.textContent = '';
+      if (off) body.append(h('div', { class: 'offban in' }, ic('cloudoff', 18), h('span', null, h('b', null, '離線中'), '・可以照常查看及修改' + (n ? '；你的 ' + n + ' 項改動會在上線後自動同步。' : '。'))));
+      if (!s) {
+        add(body, [h('p', { class: 'small' }, '下載後，即使沒有網絡，也可以打開這個旅程的所有頁，照常查看及修改；重新上線後自動同步，不會蓋掉其他人的改動。'),
+          row('list', 'blue', '全部頁面及資料', '總覽、行程、日曆、待辦、行李、預算、資訊、成員'),
+          nR ? row('receipt', 'blue', '收據相片', nR + ' 張') : null,
+          row('map', 'gray', '地圖底圖及路線圖', '要上網（Mapbox 地圖不可預先下載）；離線時地圖頁仍有地點清單及導航按鈕'),
+          row('nav', 'gray', '導航', '開 Google 地圖；可在 Google 地圖 app 另外下載離線地圖'),
+          ios ? h('div', { class: 'offtip' }, ic('info', 16), h('span', null, 'iPhone：請先在 Safari 按「分享」→「加至主畫面」，之後由主畫面圖示打開，離線資料才會一直保留。')) : null,
+          h('button', { type: 'button', class: 'btn pri big offgo', disabled: busy || off, onclick: go }, ic('download', 18), busy ? (prog || '下載中…') : off ? '要上網才可下載' : '下載此旅程（' + mb(size()) + '）')]);
+      } else {
+        const days = T.days().length, todo = T.all('todo').filter(t => !t.hidden).length, pack = T.all('pack').filter(t => !t.hidden).length;
+        add(body, [h('div', { class: 'offok' }, ic('cloudok', 26), h('span', { class: 'grow' }, h('b', null, '已可離線使用'),
+            h('span', null, '更新於 ' + whenTxt(T.syncedAt) + '・此裝置'))),
+          row('list', 'blue', '全部頁面及資料', days + ' 天行程・' + todo + ' 項待辦・' + pack + ' 件行李・' + exps.length + ' 筆支出', tick),
+          nR ? row('receipt', 'blue', '收據相片', nR + ' 張', tick) : null,
+          row('refresh', 'blue', '有網絡時自動更新', '其他人的改動及新收據相，上線時自動下載到此裝置',
+            h('button', { type: 'button', class: 'tgl', role: 'switch', 'aria-checked': s.auto !== false ? 'true' : 'false', 'aria-label': '有網絡時自動更新',
+              onclick: () => { LS.set('tfr.off.' + T.id, Object.assign({}, s, { auto: s.auto === false })); OFF.sig = ''; draw(); } }, h('i'))),
+          row('map', 'gray', '地圖', '要上網'),
+          h('div', { class: 'row offbtns' },
+            h('button', { type: 'button', class: 'btn danger', onclick: () => confirmBox('移除離線資料', '移除後，收據相片不會再存在此裝置。行程等資料照常保留及同步。', '移除', async () => { await OFF.remove(); App.sidebarStatus(); draw(); }, true) }, '移除離線資料'),
+            h('button', { type: 'button', class: 'btn', disabled: busy || off, onclick: go }, ic('refresh', 16), busy ? (prog || '更新中…') : '立即更新'))]);
+      }
+    };
+    const go = async () => {
+      busy = true; prog = ''; draw();
+      try { await OFF.download((i, n) => { prog = '下載收據相片 ' + i + ' / ' + n; draw(); }); toast('已可離線使用'); }
+      catch (e) { toast(e.offline ? '未能連線，請上網後再試。' : errText(e), 'err'); }
+      busy = false; App.sidebarStatus(); draw();
+    };
+    draw();
+    modal([OFF.st() ? 'cloudok' : 'clouddl', OFF.st() ? 'map' : 'overview', '離線使用'], body, [], false);
+  }
+};
+
+/* 同步完成: what went up, what came down, what was merged, and same-field clashes (the later change won) */
+App.syncReport = rep => {
+  if (!T.id) return;
+  const who = {};
+  for (const r of rep.recv) (who[r.who] = who[r.who] || []).includes(r.t) || who[r.who].push(r.t);
+  const tm = iso => { const d = new Date(iso); return isNaN(d) ? '' : hm(d.getHours() * 60 + d.getMinutes()); };
+  const row = (icn, cls, t, sub) => h('div', { class: 'offrow' }, h('span', { class: 'oic ' + cls, 'aria-hidden': 'true' }, ic(icn, 17)), h('span', { class: 'grow' }, h('b', null, t), h('span', null, sub)));
+  const fix = c => {
+    if (c.k === 'del') {
+      if (c.sid) { const d = T.doc(c.c, c.i); if (d) T.update(c.c, c.i, { stops: (d.stops || []).filter(s => s.id !== c.sid) }); }
+      else T.del(c.c, c.i);
+      return;
+    }
+    const d = T.doc(c.c, c.i); if (!d) return;
+    if (c.sid) T.update(c.c, c.i, { stops: (d.stops || []).map(s => { if (s.id !== c.sid) return s; const n = Object.assign({}, s); if (c.mine === undefined) delete n[c.k]; else n[c.k] = c.mine; return n; }) });
+    else { const n = Object.assign({}, d); if (c.mine === undefined) delete n[c.k]; else n[c.k] = c.mine; T.set(c.c, c.i, n); }
+  };
+  const confs = rep.conf.slice(0, 8).map(c => {
+    const box = h('div', { class: 'confrow' }, h('b', { class: 'ct' }, c.title));
+    if (c.k !== 'del') box.append(h('div', { class: 'cgrid' },
+      h('div', { class: 'cv' + (c.won === 'm' ? ' won' : '') }, h('span', { class: 'cw' }, avatar(T.me, 20), '你' + (c.mu ? '（' + tm(c.mu) + '）' : '')), h('b', null, c.mineV), c.won === 'm' ? h('span', { class: 'cwin' }, '較遲・已採用') : null),
+      h('div', { class: 'cv' + (c.won === 't' ? ' won' : '') }, h('span', { class: 'cw' }, avatar(c.who, 20), c.who + (c.at ? '（' + tm(c.at) + '）' : '')), h('b', null, c.theirsV), c.won === 't' ? h('span', { class: 'cwin' }, '較遲・已採用') : null)));
+    if (c.won === 't' && (c.k !== 'del' || c.delMine)) {
+      const b = h('button', { type: 'button', class: 'btn sm', onclick: () => { fix(c); b.disabled = true; b.textContent = '已改用你的'; } }, c.k === 'del' ? '照樣刪除' : '改用我的（' + c.mineV + '）');
+      box.append(b);
+    }
+    return box;
+  });
+  const recv = Object.keys(who).map(n => n + '：' + who[n].slice(0, 4).join('、') + (who[n].length > 4 ? ' 等 ' + who[n].length + ' 項' : '')).join('；');
+  modal(['cloudok', 'map', '同步完成'], h('div', { class: 'col offsheet' },
+    h('div', { class: 'offok' }, ic('cloudok', 26), h('span', { class: 'grow' }, h('b', null, rep.up.length ? '已重新上線並同步' : '已同步'), h('span', null, whenTxt(rep.at || Date.now())))),
+    rep.up.length ? row('upload', 'blue', '已上載你的改動（' + rep.up.length + ' 個項目）', rep.up.slice(0, 6).join('；') + (rep.up.length > 6 ? ' 等' : '')) : null,
+    recv ? row('download', 'blue', '收到其他人的改動', recv) : null,
+    rep.merged ? row('checkc', 'green', '已自動合併', '不同景點、不同欄位的改動全部保留，不會互相覆蓋') : null,
+    confs.length ? h('div', { class: 'confbox' }, h('b', { class: 'row ch' }, ic('alert', 17), '同一欄同時被改（' + rep.conf.length + ' 項）'), confs) : null),
+  [{ label: '知道了', cls: 'pri' }]);
+};
+
+/* 「今日 15:40」, else 「3 日前」 */
+function whenTxt(t) {
+  if (!t) return '—';
+  const d = new Date(t);
+  return d.toDateString() === new Date().toDateString() ? '今日 ' + hm(d.getHours() * 60 + d.getMinutes()) : ago(+d);
+}
 function ago(t) {
   if (!t) return '未同步';
   const s = (Date.now() - t) / 1000;
@@ -764,7 +1062,8 @@ PAGES.more = page => {
       cell('#/', 'home', 'overview', '所有旅程', trips > 1 ? h('span', { 'aria-label': trips + ' 個旅程' }, trips) : null)),
     h('button', { type: 'button', class: 'btn morelogout', onclick: App.askLogout }, ic('logout', 18), '登出',
       h('span', { class: 'grow' }), h('span', { class: 'small muted' }, T.me)),
-    h('div', { id: 'syncst2', class: 'syncline' }, ic('cloudok', 18), T.q.length ? '同步中…' : '已同步・' + ago(T.syncedAt))]);
+    (st => h('button', { type: 'button', id: 'syncst2', class: 'btn syncline ' + st.cls, onclick: () => OFF.sheet() }, ic(st.icn, 18),
+      h('span', { class: 'grow' }, st.title + (st.sub ? '・' + st.sub : '')), ic('chevr', 16)))(OFF.state())]);
 };
 
 /* ---------- boot ---------- */

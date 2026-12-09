@@ -672,10 +672,15 @@ function editExp(e) {
       let rc = ph.gone ? null : ph.old;
       if (ph.neu) {
         ph.busy = true; err.className = 'small muted'; err.textContent = '正在上載收據相…';
+        let fail = null;
         try { rc = await RCPT.put(ph.neu); }
         catch (x) {
+          fail = x;
+          if (x.offline) { try { rc = await RCPT.putLocal(ph.neu); fail = null; } catch (y) { } }   // offline: kept on this device, uploaded when back online
+        }
+        if (fail) {
           ph.busy = false; err.className = 'err small';
-          err.textContent = x.offline ? '未能上載收據相（可能已離線）。請稍後再試，或先移除相片再儲存。' : x.message === 'files_full' ? '此旅程的收據相已達上限，請先移除一些。' : errText(x);
+          err.textContent = fail.offline ? '未能上載收據相（可能已離線）。請稍後再試，或先移除相片再儲存。' : fail.message === 'files_full' ? '此旅程的收據相已達上限，請先移除一些。' : errText(fail);
           return false;
         }
         ph.busy = false; err.className = 'err small'; err.textContent = '';

@@ -7,7 +7,7 @@ S = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'app')
 R = sys.argv[1] if len(sys.argv) > 1 else os.path.join(S, '..', '..')
 ORDER = ['core.js', 'services.js', 'p_home.js', 'p_plan.js', 'p_prep.js']
 js = '\n'.join(open(os.path.join(S, f), encoding='utf-8').read() for f in ORDER if os.path.exists(os.path.join(S, f)))
-js = "(() => {\n" + js + "\nwindow.TFR = { T, App, MB, FX, D, LS, MY, rpc, routeSig, dayPoints };\n})();\n"
+js = "(() => {\n" + js + "\nwindow.TFR = { T, App, MB, FX, D, LS, MY, rpc, routeSig, dayPoints, OFF, RCPT, mergeDoc };\n})();\n"
 css = '\n'.join(open(os.path.join(S, f), encoding='utf-8').read() for f in ['app.css', 'plan.css', 'prep.css'] if os.path.exists(os.path.join(S, f)))
 hj = hashlib.sha256(js.encode()).hexdigest()[:10]; hc = hashlib.sha256(css.encode()).hexdigest()[:10]
 A = os.path.join(R, 'assets'); os.makedirs(A, exist_ok=True)

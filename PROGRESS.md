@@ -539,7 +539,7 @@ open), ActP3 (修改行程 with 要做甚麼), ActP4 (360 wide, text 130%), ActD
 - Question for the user: A (recommended) a new optional stop field (e.g. `act`), 備註 stays for practical details; or
   B reuse the existing 備註 as that line (no new field). No DB change either way (stops live in the day doc).
 
-## Next request (2026-12-09) — 必做／可做 + 離線使用 — ALL APPROVED 2026-12-09 (「全批 遲改嘅贏 做完哂就deploy」), BUILDING
+## Next request (2026-12-09) — 必做／可做 + 離線使用 — ALL APPROVED 2026-12-09 (「全批 遲改嘅贏 做完哂就deploy」), BUILT, e2e next
 Decisions: icons/colours as previewed; card shows 必做 + 「可做 N 項」; same field changed by both -> later edit wins + 「改用我的」.
 Deploy to main once everything is built and the e2e passes.
 User: 「A 分必做同可做 比edit/add preview我睇下張form / 另外可唔可以加一個btn係 nav/頂 按下就可以離線冇上網都可以用到所有該個旅程所有頁?
@@ -582,7 +582,23 @@ Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e6
 - Question: same field changed by both -> 「較遲的贏＋可改用我的」 OK? (alternative: always ask which one).
 - BUILD LOG: migration `20261213000000_tfr_write2.sql` APPLIED to Supabase 2026-12-09 (tfr_write2 with p_base; tfr_write now wraps
   it with p_base null, same behaviour for old clients). Checked with a temp trip: stale base -> {conflict,d,r,b,u}; ok base -> {r}.
-  Next: client (core.js T.write/flush/sync merge, OFF module + header button + sheets, RCPT cache + offline upload), e2e.
+- BUILT 2026-12-09 (not deployed yet), client:
+  - core.js store: queue `tfr.q.<id>` is now a deduped list of `{c,i}`; a pending doc entry keeps `o` = the server copy it was
+    based on. `T.flush` sends `tfr_write2` with `p_base` (= `r` when `o` is kept); on `{conflict}` it runs `mergeDoc(c,i,o,mine,
+    theirs,myAt,theirAt,who)` (three-way: stops by id = add/delete/field/order, other docs field by field, nested objects atomic,
+    delete vs edit keeps the edit, same field -> later `u` wins and is listed; `route` merged silently) and resends (max 6 tries).
+  - Report `T.rep {up, conf, recv, merged}` -> `App.syncReport(rep)` 「同步完成」 sheet (上載 / 收到 / 已自動合併 / 同一欄同時被改
+    with 「改用我的」 or 「照樣刪除」). Shown only after an offline spell with uploads, or when there was a clash.
+  - OFF module (core.js): LS `tfr.off.<id>` = {at, auto}; `OFF.download()` syncs all docs and puts every receipt photo in Cache
+    Storage `tfr-rcpt-<trip>` (key `/__rcpt/<id>`), asks `navigator.storage.persist()`; `OFF.after()` caches new photos after each
+    sync when auto is on. `OFF.state()` drives the phone header pill `#topsync`, the desktop sidebar button `#syncst`, the 更多
+    line `#syncst2` and the amber `#offban` banner. `OFF.sheet()` = the 離線使用 sheet (before / after download).
+  - services.js RCPT: `url()` reads the cache first; offline save keeps the photo locally (`putLocal`, id `L…`), `T.flush` uploads it
+    first (`upLocal`) and swaps the id in the expense. Itinerary cards show 「未上載」 while offline and changed. Map page says
+    「離線中：地圖要上網才可顯示」.
+  - build.py exports `window.TFR` (T, App, OFF, RCPT, mergeDoc, …) for tests.
+  - Tested with scratchpad `offtest.js` (two members on a temp trip, both edit while one is offline, photo taken offline): 20 checks
+    pass, temp trip deleted. Fixed: header pill showed 「null」 (native `append(null)`).
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.

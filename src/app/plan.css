@@ -101,6 +101,8 @@ a.plain { color: var(--ink); text-decoration: none; } a.plain:hover { color: var
 .kl .mi.may { color: #3F4A52; font-weight: 700; } .kl .mi.may svg { color: #59646D; }
 .tag.late { display: inline-flex; align-items: center; gap: 3px; border-radius: 999px; background: var(--redL); color: #8F1C13; font-weight: 700; }
 .tag.late svg { color: var(--red); flex: none; }
+.tag.pend { display: inline-flex; align-items: center; gap: 3px; border-radius: 999px; background: #FFF4D6; color: #6E4B00; font-weight: 700; }
+.tag.pend svg { color: #9A6A00; flex: none; }
 .ich > .navbtn, .ich > .nav-ph { flex: none; width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 10px; }
 .ich > .navbtn svg { width: 17px; height: 17px; }
 .ich > .chev { flex: none; display: inline-flex; width: 18px; color: #8C968F; transition: transform .15s; }

@@ -202,14 +202,50 @@ const RCPT = {
     RCPT.urls[id] = p.url;
     return { id, thumb: p.thumb, w: p.w, h: p.h };
   },
-  /* object URL of the full photo (fetched once per page load) */
+  /* the copy kept on this device (離線使用, or a photo taken offline), else null */
+  async cached(id) {
+    if (typeof caches === 'undefined' || !T.id) return null;
+    try { const r = await (await caches.open('tfr-rcpt-' + T.id)).match('/__rcpt/' + id); return r ? await r.blob() : null; } catch (e) { return null; }
+  },
+  /* object URL of the full photo (fetched once per page load; kept on the device when the trip is saved for offline use) */
   async url(id) {
     if (RCPT.urls[id]) return RCPT.urls[id];
+    const kept = await RCPT.cached(id);
+    if (kept) return (RCPT.urls[id] = URL.createObjectURL(kept));
     const r = await rpc('tfr_file_get', { p_token: T.token, p_id: id });
     const bin = atob(r.b64), a = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-    return (RCPT.urls[id] = URL.createObjectURL(new Blob([a], { type: r.mime })));
+    const blob = new Blob([a], { type: r.mime });
+    if (OFF.st() && OFF.ok()) caches.open(OFF.cname()).then(c => c.put('/__rcpt/' + id, new Response(blob, { headers: { 'Content-Type': r.mime } }))).catch(() => { });
+    return (RCPT.urls[id] = URL.createObjectURL(blob));
+  },
+  /* offline: the photo stays on this device under a local id (L…); T.flush uploads it just before its expense */
+  async putLocal(p) {
+    if (typeof caches === 'undefined') { const x = new Error('offline'); x.offline = true; throw x; }
+    const id = 'L' + uid();
+    await (await caches.open('tfr-rcpt-' + T.id)).put('/__rcpt/' + id, new Response(p.blob, { headers: { 'Content-Type': 'image/jpeg' } }));
+    RCPT.urls[id] = p.url;
+    return { id, thumb: p.thumb, w: p.w, h: p.h };
+  },
+  async upLocal(k) {
+    const x = T.docs[k], rc = x && x.d && x.d.rcpt;
+    if (!rc || !/^L/.test(rc.id || '')) return;
+    const c = await caches.open('tfr-rcpt-' + T.id), r = await c.match('/__rcpt/' + rc.id);
+    let nid = null;
+    if (r) {
+      const blob = await r.blob();
+      nid = await rpc('tfr_file_put', { p_token: T.token, p_b64: await RCPT.b64(blob), p_mime: 'image/jpeg' });
+      await c.put('/__rcpt/' + nid, new Response(blob, { headers: { 'Content-Type': 'image/jpeg' } }));
+      c.delete('/__rcpt/' + rc.id).catch(() => { });
+      if (RCPT.urls[rc.id]) RCPT.urls[nid] = RCPT.urls[rc.id];
+    }
+    const y = T.docs[k];                      // the photo was lost (storage cleared): the expense goes up without it
+    if (y && y.d && y.d.rcpt && y.d.rcpt.id === rc.id) { y.d = Object.assign({}, y.d, { rcpt: nid ? Object.assign({}, y.d.rcpt, { id: nid }) : null }); T.persist(); }
   },
   /* best effort: if this fails (offline), the server drops photos no expense points to after a day */
-  del(id) { if (id) rpc('tfr_file_del', { p_token: T.token, p_id: id }).catch(() => { }); }
+  del(id) {
+    if (!id) return;
+    if (typeof caches !== 'undefined' && T.id) caches.open('tfr-rcpt-' + T.id).then(c => c.delete('/__rcpt/' + id)).catch(() => { });
+    if (!/^L/.test(id)) rpc('tfr_file_del', { p_token: T.token, p_id: id }).catch(() => { });
+  }
 };

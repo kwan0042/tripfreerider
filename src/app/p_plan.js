@@ -309,6 +309,9 @@ PAGES.itinerary = (page, args) => {
 
   /* the day's cards: one per item, all the same height; tap to see the details */
   const nums = stopNums(stops);
+  const inf = T.status === 'offline' ? T.info('day', d.id) : null;
+  const baseS = inf && inf.p ? new Map(((inf.o || {}).stops || []).map(y => [y.id, stable(y)])) : null;
+  const pend = s => !!baseS && baseS.get(s.id) !== stable(s);
   const OPEN = UI.itOpen = UI.itOpen || {};
   const keys = [];
   /* the drive between two cards: a dotted line under the dots (same columns as a card, so it lines up at any text size) */
@@ -373,7 +376,8 @@ PAGES.itinerary = (page, args) => {
     const grip = ed ? h('button', { type: 'button', class: 'grip noprint', 'data-sid': s.id, title: '拖曳以調整次序',
       'aria-label': '調整「' + s.name + '」的次序：拖曳，或按上下方向鍵' }, GRIP()) : null;
     /* the key line: what needs doing first (late, 須預約), then the length; whatever does not fit drops out whole */
-    const kl = [x.late ? h('span', { class: 'tag late' }, ic('alert', 12), '遲 ' + durS(x.late)) : null, tagEl(s.tag),
+    const kl = [pend(s) ? h('span', { class: 'tag pend', title: '離線時的改動，上線後自動同步' }, ic('refresh', 12), '未上載') : null,
+      x.late ? h('span', { class: 'tag late' }, ic('alert', 12), '遲 ' + durS(x.late)) : null, tagEl(s.tag),
       s.dur ? h('span', { class: 'row mi' }, ic('watch', 14), h('span', { class: 'sr' }, '停留 '), durS(s.dur)) : null,
       !n && KINDS[s.kind] && !s.dur ? h('span', { class: 'row mi' }, KINDS[s.kind][0]) : null,
       doList(s.must).length && doList(s.may).length ? h('span', { class: 'row mi may' }, ic('sparkle', 13), '可做 ' + doList(s.may).length + ' 項') : null];
@@ -1158,8 +1162,9 @@ PAGES.map = page => {
         return h('button', { type: 'button', class: 'mday', role: 'tab', 'aria-selected': S.day === i ? 'true' : 'false', 'aria-label': l, title: l, onclick: () => pick(i) }, dayBadge(i, 38)); })), '日子')
   ]);
   const box = h('section', { class: 'card pad0 mapsec' }, S.el);
-  if (S.err) box.append(h('div', { class: 'maperr' }, h('b', null, '未能載入互動地圖'),
-    h('p', { class: 'small' }, '可能處於離線狀態或網絡受限制（' + S.err + '）。行程頁的每日路線圖仍可使用。'),
+  if (S.err) box.append(h('div', { class: 'maperr' }, h('b', null, T.status === 'offline' || !navigator.onLine ? '離線中：地圖要上網才可顯示' : '未能載入互動地圖'),
+    h('p', { class: 'small' }, T.status === 'offline' || !navigator.onLine ? '下面的地點清單及導航按鈕照常可用；導航可配合 Google 地圖 app 的離線地圖。'
+      : '可能處於離線狀態或網絡受限制（' + S.err + '）。行程頁的每日路線圖仍可使用。'),
     h('button', { type: 'button', class: 'btn sm', onclick: () => { S.err = ''; App.render(); } }, ic('refresh', 15), '重試')));
   /* side panel */
   const panel = h('div', { class: 'card mpanel' });
