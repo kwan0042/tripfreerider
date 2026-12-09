@@ -612,7 +612,8 @@ Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e6
 User: 「我想酒店/機埸 可以手動加最早checkin同最晚checkout時間 / 另外加多一個booking頁 link去行程 每個book 可以加upload confirm圖/pdf
 錢link去budget ,要加一欄入link比activites link/酒店link/book車個D link / 要改加/改行程modal form 太亂 簡單易用又齊func / 比preview我先改」
 and 「另外預訂頁都有唔同type 要加fitler 可能要搬資訊頁D booking去預訂頁」.
-Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796850117-07fa), pages `staytime` (opens there), `booking`, `stopform`.
+Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (now version 1796851193-202a), pages `staytime`, `booking`, `stopform`
+(3) is revised by the next section).
 Generator: session scratchpad `fun/pages_k.py` + `fun/build_k.py` (not committed).
 
 ### 1) 入住／退房時間 (StayP1–P5)
@@ -647,6 +648,37 @@ Generator: session scratchpad `fun/pages_k.py` + `fun/build_k.py` (not committed
 - 加入行程 in two steps: ① search result or a quick no-place chip (早餐/午餐/晚餐/休息/購物/自由時間), 「只用名稱加入」;
   ② place card + 時間 (放在, 到達, 停留 + quick chips) and 「＋ 必做／可做」「＋ 預約」「＋ 備註」 chips that open those groups.
 - Question: grouped style OK? two-step add OK?
+
+## Next request (2026-12-09, while viewing the stopform FormD1 board) — 今日匯率 + 資訊收合 + 行程名／地點分開 — PREVIEW, PENDING APPROVAL
+User: 「首頁同資訊都要有當日$1 deflaut貨幣=幾多當地貨幣 / 資訊 要有filter 同閉合card唔係show哂出黎太多 / 行程表格 加行程同改行為應該要分
+行程名同address(自動fill address 同名 唔比人手改 但要確保google搵岩), edit可以改行程名」.
+Canvas version 1796851193-202a: new page `rateinfo` 「匯率・資訊」 (opens there: RateP1, RateD1, InfoP1, InfoP2, InfoD1); `stopform`
+redone (FormP1–P4, FormD1); `staytime` StayP1–P3 use the same 名稱及地點 block. Generator: scratchpad `fun/pages_k.py` (section
+"request C"), not committed.
+
+### a) 今日匯率 (RateP1 phone 總覽, RateD1 desktop 總覽, also in InfoP1/InfoD1)
+- 總覽 phone: one slim card under the hero: 「今日匯率・12月9日」 「CA$1 = ISK 88.31」, right 「ISK 1,000 ≈ CA$11.32」. Desktop: top
+  of the right column. 資訊: same card + a two-way converter (type CA$ or ISK, the other side updates).
+- Default currency = the member's 預算 display currency, else the trip's settle currency; local = the trip country's currency.
+  Hidden when both are the same. Source = the existing FX (Frankfurter/ECB, cached once a day, free); offline shows the last rate + date.
+- Interpretation: 「首頁」 = the trip 總覽 page (first tab, home icon), not the trip list. Asked the user to say if they meant the list.
+- Questions: converter only on 資訊 OK? (總覽 shows the rate only)
+
+### b) 資訊: filter + collapsed cards (InfoP1, InfoP2, InfoD1)
+- Category chips with counts (全部 11, 交通 4, 實用 5, 文件 1, 緊急 1); empty categories hidden. 「全部」 = grouped by category with
+  a heading + count. Cards collapsed by default: tile, title, first line of the body, link icon; tap to open (full body, 開啟連結,
+  who/when, 修改, 更多). 「全部展開／全部收起」 toggle. Pinned items still first. 預約確認 leaves for 預訂 (if that page is approved).
+- Question: start all collapsed (or remember each card's open state)?
+
+### c) 行程名 and 地點 separate (FormP1 edit, FormP2/P3 add, FormP4 no place, FormD1 desktop; StayP1–P3)
+- Top group 「名稱及地點」: 行程名 = editable input (add flow: prefilled from the picked place, 「已按地點自動填入，可修改」);
+  地點 = official name + address from the search result, read-only, tag 「由搜尋自動填入」, buttons 「在 Google 地圖查看」 (opens the
+  same name+address query that 導航 uses, so the user can check Google finds it) and 「更改地點」/「重新選擇」 (search again).
+- Search results each get a Google-maps icon to check before choosing. No-place items show 「未選擇地點（不計車程、不能導航）」 +
+  「選擇地點」. 「只用名稱加入」 kept.
+- The editable 導航地址 row is removed (住宿 and 機場 too). Data unchanged: `name` = 行程名, `nav` = 地點 name + address (set only by
+  picking a search result). iceland-2027's hand-checked `nav` values stay as they are.
+- Question: add a 「改用座標導航」 fallback for places Google still mis-finds? (coords are exact but Google shows a dropped pin).
 
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
