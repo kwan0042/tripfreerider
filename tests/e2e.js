@@ -134,9 +134,14 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     ok(await A.locator('.modal .resbtn[aria-checked=true]').count() === 1 && await A.locator('.modal .navf input').inputValue() === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland',
       'picking a result shows its 導航地址 (editable)');
     await A.click('.modal .chip:has-text("45分")'); await A.click('.modal .chip:has-text("已預約")');
+    await A.fill('.modal textarea[aria-label^="必做"]', '浸溫泉\n\n  拍照  '); await A.fill('.modal textarea[aria-label^="可做"]', '買手信');
     await A.click('.modal > .row.end button:has-text("加入行程")'); await settle(A);
     const bon = await A.evaluate(() => TFR.T.days()[0].stops.find(s => s.name === 'Bónus'));
     ok(bon && bon.nav === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland' && bon.dur === 45 && bon.tag === 'bk', 'a place added from search keeps its name + address for navigation, stay 45 min, 已預約');
+    ok(bon && bon.must === '浸溫泉\n拍照' && bon.may === '買手信', '必做／可做 saved one item per line (blank lines and spaces dropped)');
+    const bli = A.locator('li.it-item[data-sid="' + bon.id + '"]');
+    ok((await bli.locator('.dl').innerText()).includes('浸溫泉・拍照') && (await bli.locator('.kl').innerText()).includes('可做 1 項'),
+      'card line 2 shows 必做 joined with ・, the key line ends with 「可做 1 項」');
     const bonNav = await A.locator('li.it-item[data-sid="' + bon.id + '"] a.navbtn').getAttribute('href').catch(() => '');
     ok(new URL(bonNav || 'http://x').searchParams.get('destination') === 'Bónus, Larsenstræti 5, 800 Selfoss, Iceland', 'its row has a direct 導航 button to Google Maps');
     const navRows = await A.evaluate(() => [...document.querySelectorAll('.tl2 .it-card')].map(r => ({ nav: !!r.querySelector('.ich a.navbtn[href^="https://www.google.com/maps/dir/"]'),
@@ -207,13 +212,17 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await A.click('.modal button:has-text("儲存")'); await settle(A);
     ok(await A.evaluate(() => TFR.T.days()[0].start) === '07:45', 'time picker sheet sets the day start (07:45)');
     await A.locator('li.it-item[data-sid="' + bon.id + '"] .ibt').click();
+    ok(await bli.locator('.dobox.must li').count() === 2 && await bli.locator('.dobox.may li').count() === 1, 'the open card lists 必做 (2 items) and 可做 (1 item)');
     await A.click('.editb[aria-label="修改「Bónus」"]'); await A.click('.modal .stepper button[aria-label^="增加"]');
     await A.click('.modal .chip:has-text("可選")'); await A.fill('.modal .navf input', 'Bónus Selfoss, Iceland');
+    ok(await A.locator('.modal textarea[aria-label^="必做"]').inputValue() === '浸溫泉\n拍照', 'the edit sheet shows the saved 必做');
+    await A.fill('.modal textarea[aria-label^="必做"]', '  ');
     ok(new URL(await A.locator('.modal .navf a').getAttribute('href')).searchParams.get('destination') === 'Bónus Selfoss, Iceland', '「在 Google 地圖試開」 follows the typed 導航地址');
     await A.selectOption('.modal select[aria-label="日子"]', '1'); await A.click('.modal button:has-text("儲存")'); await settle(A);
     const moved = await A.evaluate(() => { const ds = TFR.T.days(); return { gone: !ds[0].stops.some(s => s.name === 'Bónus'), s: ds[1].stops.find(s => s.name === 'Bónus') }; });
     ok(moved.gone && moved.s && moved.s.dur === 60 && moved.s.tag === 'opt' && moved.s.nav === 'Bónus Selfoss, Iceland' && moved.s.lon != null,
       'edit sheet: +15 min, tag 可選, new 導航地址 and move to day 2 in one save (place kept)');
+    ok(moved.s && !('must' in moved.s) && moved.s.may === '買手信', 'clearing 必做 removes it; 可做 stays');
     /* 固定時間: arriving earlier leaves 空白時間, later is late (day 1, drives mocked away: arrival = end of the item before) */
     const hmS = m => String(Math.floor(((m % 1440) + 1440) % 1440 / 60)).padStart(2, '0') + ':' + String(((m % 60) + 60) % 60).padStart(2, '0');
     const toM = v => +v.slice(0, 2) * 60 + +v.slice(3, 5);
@@ -502,9 +511,13 @@ const sess = (p, id) => p.evaluate(id => JSON.parse(localStorage.getItem('tfr.s.
     await E.goto(BASE + '#/t/' + trip + '/mycolor'); await settle(E);
     await E.click('.swgrid[aria-label="頭像顏色"] .swb[aria-label="玫紅"]');
     await E.click('.segbtn:has-text("單色")');
-    await E.waitForTimeout(1500);
     {
-      const yE = await rpc('tfr_sync', { p_token: sE.token, p_since: 0 });
+      let yE = null;
+      for (let k = 0; k < 16; k++) {   // two saves in a row: wait until the server has both (up to 8 s)
+        await E.waitForTimeout(500);
+        yE = await rpc('tfr_sync', { p_token: sE.token, p_since: 0 });
+        if ((yE.members.find(m => m.name === sE.name) || {}).color === '#B3306B' && yE.theme && yE.theme.mode === 'mono') break;
+      }
       ok((yE.members.find(m => m.name === sE.name) || {}).color === '#B3306B' && yE.theme && yE.theme.mode === 'mono', '我的顏色 page saves the avatar colour and icon mode');
       ok(await E.evaluate(() => /--c:/.test((document.getElementById('tfr-theme') || {}).textContent || '')), '單色 theme recolours the icons on this screen');
     }

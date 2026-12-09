@@ -558,6 +558,11 @@ Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma (version 1796831680-9e6
   可做 (2 rows), hint 「一定要做／有時間先做，每行一項」 and 「行程卡只顯示必做一行；按卡打開看全部。」
 - Questions: icons/colours OK? Card shows only 必做 + 「可做 N 項」 (alternative: both on one line)?
 
+- BUILT 2026-12-09 (not deployed yet): p_plan.js `doList`/`doClean`, card `.dl` line (必做 / 可做 / 備註 / address / 未寫要做甚麼),
+  `.kl .mi.may` 「可做 N 項」, open card `.doboxes` (`.dobox.must` / `.dobox.may`), itemFields `doEl` (`.dogroup` with textareas
+  aria-label 「必做（每行一項）」 / 「可做（每行一項）」), empty fields removed on save, ics export lists them. Card head 84px.
+  TAGI.opt icon is now `q` (sparkle = 可做). e2e: 5 new checks pass (1 unrelated flaky 我的顏色 timing check fixed with a poll).
+
 ### 2) 離線使用 (canvas page `offline`: OffP1–P4, OffD1)
 - Header button (phone top bar, replaces the sync cloud; desktop: sidebar foot): blue 「離線」 (not downloaded) -> green cloud + ✓
   (saved) -> amber 「離線・N」 (offline, N edits waiting). Sheet: what is saved (all pages and data, receipt photos ~3 MB) and what
