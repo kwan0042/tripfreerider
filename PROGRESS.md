@@ -735,6 +735,18 @@ Build log (newest last):
   picking a search result). iceland-2027's hand-checked `nav` values stay as they are.
 - Question: add a 「改用座標導航」 fallback for places Google still mis-finds? (coords are exact but Google shows a dropped pin).
 
+## Next request (2026-12-10) — 機票分開付款 — PREVIEW SENT, PENDING APPROVAL
+User: 「機票可能分開買分開比錢有唔同pdf」. Canvas https://claude.ai/artifact/9f8x6HsGtffV3p9NVUdDma page `splitpay` (機票分開付款),
+version 1796874679-4685: SplitP1 (booking sheet, 付款及機票: 一次付款／分開付款, one row per ticket), SplitP2 (one ticket: 乘客, 金額,
+付款人, 已付/到場付/不記錄, 代付 note, 機票編號, 電子機票 PDF), SplitP3 (預訂 list: per-person chips, red when no e-ticket; return flight row
+「來回機票」), SplitP4 (預算: one exp per ticket, 個人 / 代付 tags, 結算 includes 代付). Generator: scratchpad fun/pages_l.py + build_l.py.
+Proposed data: `book.pay2 = 'split'` + `book.tix: [{id, who (passenger), amt, ccy, pay, payer, no (e-ticket no), files:[...], exp}]`;
+each ticket → its own exp: payer = passenger → split 'self' (個人); payer ≠ passenger → new split 'for' with `for: passenger`
+(settlement: passenger owes payer); 「每位成員各一張」 makes one per member. Return flight: `by-<last day>` item can point at the
+arrival booking (`book.ret = 'by-d09'`) so it shows 「來回機票」 and shares files. Server: file GC must also keep `book.tix[].files[].id`.
+Questions asked: (1) 代付 → passenger pays back payer OK? (2) merge 來回機票 into one booking? (3) 分開付款 for all booking types
+(suggested yes) or flights only? Build only after approval.
+
 ## Frontend conventions (src/app)
 - Build: `python3 tools/build.py` concatenates core.js, services.js, p_home.js, p_plan.js, p_prep.js, p_book.js into one IIFE -> `assets/app.<hash>.js`; commit the outputs.
 - A page is `PAGES.<name> = (page, args) => {...}` filling the given element; it is re-run on every data change (App.render), so keep UI state in `UI.<page>`.
